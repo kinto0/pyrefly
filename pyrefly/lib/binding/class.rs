@@ -251,16 +251,10 @@ impl<'a> BindingsBuilder<'a> {
             );
             return;
         }
-        let synthesized_base_classes = self.prescan_synthesized_bases(&mut x, parent);
-        self.class_def_inner(x, parent, synthesized_base_classes);
+        self.class_def_inner(x, parent);
     }
 
-    fn class_def_inner(
-        &mut self,
-        mut x: StmtClassDef,
-        parent: &NestingContext,
-        synthesized_base_classes: Vec<(TextRange, Idx<KeyClass>)>,
-    ) {
+    fn class_def_inner(&mut self, mut x: StmtClassDef, parent: &NestingContext) {
         let (mut class_object, class_indices) = self.class_object_and_indices(&x.name);
         let deprecation = x
             .decorator_list
@@ -303,6 +297,8 @@ impl<'a> BindingsBuilder<'a> {
                 self.type_params(tp, QuantifiedAnchor::Class(class_indices.def_index), owner)
             })
             .unwrap_or_default();
+        // The bases are evaluated in the annotation scope, where the type parameters are bound.
+        let synthesized_base_classes = self.prescan_synthesized_bases(&mut x, parent);
         let mut legacy = LegacyTParamCollector::new(
             x.type_params.is_some(),
             QuantifiedAnchor::Class(class_indices.def_index),

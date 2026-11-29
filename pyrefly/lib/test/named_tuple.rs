@@ -1499,3 +1499,23 @@ T = NamedTuple("T", [("a", (x := int)), (x := ("b", str))])  # E: Expected a tup
 assert_type(x, tuple[Literal["b"], type[str]])
 "#,
 );
+
+// The bases of a generic class are evaluated where its type parameters are bound, including the
+// fields of a functional named tuple base.
+testcase!(
+    test_functional_named_tuple_base_of_generic_class,
+    r#"
+from typing import NamedTuple, assert_type
+from collections import namedtuple
+
+class Point[T](NamedTuple("Point", [("x", T)])):
+    pass
+
+assert_type(Point(1).x, int)
+assert_type(Point[str]("a").x, str)
+
+class Pair[T](namedtuple("Pair", ["a", "b"])):
+    def first(self, v: T) -> T:
+        return v
+    "#,
+);
