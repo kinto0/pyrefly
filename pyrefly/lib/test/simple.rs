@@ -2103,8 +2103,7 @@ testcase!(
     r#"
 from typing import cast
 cast(lambda x: x, 1)  # E: First argument to `typing.cast` must be a type
-# Passing a listcomp as a type is nonsense; it's okay if we don't handle it optimally as long as we don't crash.
-cast([x for x in []], 1)  # E: First argument to `typing.cast` must be a type  # E: Could not find name `x`
+cast([x for x in []], 1)  # E: First argument to `typing.cast` must be a type
     "#,
 );
 

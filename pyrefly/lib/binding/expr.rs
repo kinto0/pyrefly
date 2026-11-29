@@ -1470,8 +1470,13 @@ impl<'a> BindingsBuilder<'a> {
                     }
                 }
             }
-            // Bind the lambda so we don't crash on undefined parameter names.
-            Expr::Lambda(_) => self.ensure_expr(x, &mut usage.as_static_value()),
+            // Bind the lambda so we don't crash on undefined parameter names, and comprehensions
+            // so that their targets are bound in a scope of their own. Neither is a valid type.
+            Expr::Lambda(_)
+            | Expr::ListComp(_)
+            | Expr::SetComp(_)
+            | Expr::DictComp(_)
+            | Expr::Generator(_) => self.ensure_expr(x, &mut usage.as_static_value()),
             // Bind the call so we generate all expected bindings. See
             // test::class_super::test_super_in_base_classes for an example of a SuperInstance
             // binding that we crash looking for if we don't do this.

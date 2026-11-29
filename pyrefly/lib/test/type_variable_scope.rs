@@ -692,3 +692,17 @@ import foo
 class Bar(foo.One[foo.T]): ...
     "#,
 );
+
+// A comprehension in a type parameter's bound or in an annotation is no type, but its targets are
+// bound in a scope of its own, as at runtime.
+testcase!(
+    test_comprehension_in_type_parameter_bound,
+    r#"
+type Alias[T: ([T for T in (int, str)], int)] = list[T]  # E: Expected a type form, got instance of `list[type[int] | type[str]]`
+class Box[U: [u for u in (1, 2)]]:  # E: Expected a type form, got instance of `list[int]`
+    pass
+def foo[V: {k: k for k in "ab"}](v: V) -> V:  # E: Expected a type form, got instance of `dict[str, LiteralString]`
+    return v
+x: [y for y in (1, 2)] = []  # E: List comprehension cannot be used in annotations
+    "#,
+);
