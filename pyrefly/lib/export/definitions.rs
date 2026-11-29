@@ -15,7 +15,6 @@ use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_python::sys_info::SysInfo;
 use pyrefly_types::function::Deprecation;
 use pyrefly_util::visit::Visit;
-use ruff_python_ast::Decorator;
 use ruff_python_ast::ExceptHandler;
 use ruff_python_ast::Expr;
 use ruff_python_ast::ExprAttribute;
@@ -520,65 +519,47 @@ impl Definitions {
 }
 
 impl DefinitionsBuilder {
-    fn resolves_to_special(
-        &self,
-        expr: &Expr,
-        special: SpecialExport,
-        name: &str,
-        modules: &[ModuleName],
-    ) -> bool {
-        if SpecialExport::from_syntax(expr) == Some(special) {
-            return true;
-        }
-        match expr {
-            Expr::Name(id) => {
-                if let Some(def) = self.inner.definitions.get(&id.id) {
-                    match &def.style {
-                        DefinitionStyle::Import(m) => modules.contains(m) && id.id.as_str() == name,
-                        DefinitionStyle::ImportAs(m, upstream_name) => {
-                            modules.contains(m) && upstream_name.as_str() == name
-                        }
-                        _ => false,
-                    }
-                } else {
-                    false
-                }
+    fn decorator_special_export(&self, expr: &Expr) -> Option<SpecialExport> {
+        let (name, member) = match expr {
+            Expr::Name(name) => (&name.id, None),
+            Expr::Attribute(ExprAttribute { value, attr, .. })
+                if let Expr::Name(base) = &**value =>
+            {
+                (&base.id, Some(&attr.id))
             }
-            Expr::Attribute(ExprAttribute { value, attr, .. }) if attr.id.as_str() == name => {
-                if let Expr::Name(base) = &**value
-                    && let Some(def) = self.inner.definitions.get(&base.id)
-                {
-                    match &def.style {
-                        DefinitionStyle::Import(m) | DefinitionStyle::ImportAs(m, _) => {
-                            modules.contains(m)
-                        }
-                        _ => false,
-                    }
-                } else {
-                    false
-                }
+            _ => return None,
+        };
+        let Some(def) = self.inner.definitions.get(name) else {
+            return SpecialExport::from_syntax(expr);
+        };
+        let (module, exported_name) = match (&def.style, member) {
+            (DefinitionStyle::Import(module) | DefinitionStyle::ImportAsEq(module), None) => {
+                (*module, name)
             }
-            _ => false,
-        }
+            (DefinitionStyle::ImportAs(module, original), None) => (*module, original),
+            (DefinitionStyle::ImportModule(_), Some(member)) => {
+                (ModuleName::from_name(name), member)
+            }
+            (DefinitionStyle::ImportAs(module, original), Some(member))
+                if ModuleName::from_name(original) == *module =>
+            {
+                (*module, member)
+            }
+            (DefinitionStyle::ImportAsEq(module), Some(member))
+                if ModuleName::from_name(name) == *module =>
+            {
+                (*module, member)
+            }
+            _ => return None,
+        };
+        SpecialExport::new(exported_name).filter(|special| special.defined_in(module))
     }
 
     fn is_deprecated_decorator(&self, func: &Expr) -> bool {
-        self.resolves_to_special(
-            func,
-            SpecialExport::Deprecated,
-            "deprecated",
-            &[ModuleName::warnings(), ModuleName::typing_extensions()],
-        )
+        SpecialExport::from_syntax(func) == Some(SpecialExport::Deprecated)
+            || self.decorator_special_export(func) == Some(SpecialExport::Deprecated)
     }
 
-    fn is_overload_decorator(&self, decorator: &Decorator) -> bool {
-        self.resolves_to_special(
-            &decorator.expression,
-            SpecialExport::Overload,
-            "overload",
-            &[ModuleName::typing(), ModuleName::typing_extensions()],
-        )
-    }
     fn stmts(&mut self, xs: &[Stmt]) {
         for x in xs {
             let previous = self.inner.last_finally_or_class;
@@ -1068,7 +1049,9 @@ impl DefinitionsBuilder {
                 let mut deprecated_decoration = None;
                 for d in decorator_list {
                     self.named_in_expr(&d.expression);
-                    is_overload = is_overload || self.is_overload_decorator(d);
+                    is_overload = is_overload
+                        || self.decorator_special_export(&d.expression)
+                            == Some(SpecialExport::Overload);
                     if deprecated_decoration.is_none() {
                         deprecated_decoration = parse_deprecation(&d.expression, |func| {
                             self.is_deprecated_decorator(func)
