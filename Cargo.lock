@@ -2339,6 +2339,7 @@ dependencies = [
  "codspeed-criterion-compat",
  "configparser",
  "crossbeam-channel",
+ "crossbeam-utils",
  "dashmap",
  "dupe",
  "enum-iterator",

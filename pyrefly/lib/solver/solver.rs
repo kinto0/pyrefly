@@ -16,6 +16,7 @@ use std::hash::Hash;
 use std::mem;
 use std::sync::Arc;
 
+use crossbeam_utils::CachePadded;
 use itertools::Either;
 use itertools::Itertools;
 use pyrefly_types::dimension::ShapeError;
@@ -586,15 +587,18 @@ fn effective_restriction<'a>(
 
 #[derive(Debug)]
 pub struct Solver {
-    variables: Mutex<Variables>,
-    instantiation_errors: RwLock<SmallMap<Var, TypeVarSpecializationError>>,
+    /// On cache lines of its own, like every lock that solves write: solves on many threads
+    /// write the lock word, and a write invalidates the whole cache line for the threads reading
+    /// the fields next to it.
+    variables: CachePadded<Mutex<Variables>>,
+    instantiation_errors: CachePadded<RwLock<SmallMap<Var, TypeVarSpecializationError>>>,
     /// Cross-call cache for protocol conformance results.
     /// Only caches results for types that contain no Vars, to ensure
     /// soundness across different subset contexts.
-    protocol_cache: Mutex<HashMap<(Type, Type), Result<(), SubsetError>>>,
+    protocol_cache: CachePadded<Mutex<HashMap<(Type, Type), Result<(), SubsetError>>>>,
     /// Cross-call cache for TypedDict subset results.
     /// Like protocol_cache, only caches Var-free types.
-    typed_dict_cache: Mutex<HashMap<(ClassType, ClassType), Result<(), SubsetError>>>,
+    typed_dict_cache: CachePadded<Mutex<HashMap<(ClassType, ClassType), Result<(), SubsetError>>>>,
     pub heap: TypeHeap,
     pub config: SolverConfig,
 }

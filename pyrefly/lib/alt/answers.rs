@@ -25,6 +25,7 @@ use std::thread::yield_now;
 use std::time::Duration;
 use std::time::Instant;
 
+use crossbeam_utils::CachePadded;
 use dupe::Dupe;
 use dupe::OptionDupedExt;
 use pyrefly_build::handle::Handle;
@@ -423,12 +424,15 @@ pub struct Answers {
     solver: Solver,
     table: AnswerTable,
     solutions: Arc<SolutionsData>,
-    errors: ErrorCollector,
+    /// On cache lines of its own, like the solver's locks, because solves write its lock. Only
+    /// the module's collector is padded: the collectors that solves create per key stay small.
+    errors: CachePadded<ErrorCollector>,
     index: Option<Arc<Mutex<Index>>>,
     trace: Option<Mutex<Traces>>,
     /// The contextual types of lambda parameters, published by the solve that computed each
     /// lambda's owner, for reading by other solves. See `AnswersSolver::resolve_lambda_param_type`.
-    lambda_param_types: Mutex<SmallMap<LambdaParamId, Type>>,
+    /// On cache lines of its own, like the solver's locks.
+    lambda_param_types: CachePadded<Mutex<SmallMap<LambdaParamId, Type>>>,
 }
 
 const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -850,8 +854,15 @@ impl<T: Send> Debug for AnswerSlot<T> {
 }
 
 /// Result slots indexed identically to `Bindings`.
+///
+/// Aligned so that no entry of an `AnswerTable` straddles two cache lines: every lookup of an
+/// answer reads its entry, and an entry across a line boundary costs a second line per lookup.
 #[derive(Debug)]
+#[repr(align(32))]
 pub struct AnswerEntry<K: Keyed>(Vec<AnswerSlot<K::Answer>>);
+
+// An entry fills its aligned slot exactly, so entries in sequence never cross a cache line.
+const _: () = assert!(size_of::<AnswerEntry<Key>>() == 32);
 
 impl<K: Keyed> Default for AnswerEntry<K> {
     fn default() -> Self {
@@ -1522,10 +1533,10 @@ impl Answers {
             solver,
             table,
             solutions,
-            errors,
+            errors: CachePadded::new(errors),
             index,
             trace,
-            lambda_param_types: Mutex::new(SmallMap::new()),
+            lambda_param_types: CachePadded::new(Mutex::new(SmallMap::new())),
         }
     }
 
