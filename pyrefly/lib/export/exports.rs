@@ -192,13 +192,6 @@ impl Exports {
         for (i, stmt) in x.iter().enumerate() {
             visit_trailing_docstring(stmt, &x[i + 1..], |name, docstring| {
                 declaration_docstrings.insert(name.range, docstring);
-                if let Some(definition) = definitions.definitions.get_mut(&name.id)
-                    && definition.range == name.range
-                    && !definition.needs_anywhere
-                {
-                    // A rebound export's canonical declaration may not supply its final value.
-                    definition.doc_ranges = DocRanges::of_docstring(Some(docstring));
-                }
             });
         }
         definitions.inject_implicit_globals();
@@ -617,7 +610,16 @@ impl Exports {
                         ExportLocation::ThisModule(Export {
                             location: definition.range,
                             symbol_kind: Some(*symbol_kind),
-                            doc_ranges: definition.doc_ranges.clone(),
+                            // A rebound export's canonical declaration may not supply its final value.
+                            doc_ranges: if definition.doc_ranges.is_empty()
+                                && !definition.needs_anywhere
+                            {
+                                DocRanges::of_docstring(
+                                    self.declaration_docstring(definition.range),
+                                )
+                            } else {
+                                definition.doc_ranges.clone()
+                            },
                             deprecation,
                             is_final,
                             special_export,
