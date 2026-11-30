@@ -1298,3 +1298,25 @@ testcase!(
 def f[* *]() -  # E: Expected an identifier # E: duplicate type parameter # E: Expected an identifier # E: Expected `:`, found `-` # E: Expected an expression
 "#,
 );
+
+// https://github.com/pyrefly-org/pyrefly/issues/5413
+testcase!(
+    bug = "The `Any` member of a union argument is dropped when it solves `T` through a protocol",
+    test_union_argument_with_any_through_protocol,
+    r#"
+from typing import Any, Protocol, assert_type
+
+class SupportsAbs[T](Protocol):
+    def __abs__(self) -> T: ...
+
+def my_abs[T](x: SupportsAbs[T]) -> T: ...
+def identity[T](x: T) -> T: ...
+def pair[T](x: T, y: T) -> T: ...
+
+def f(u: int | Any, a: Any) -> None:
+    assert_type(identity(u), int | Any)
+    assert_type(my_abs(u), int)  # should be int | Any
+    assert_type(abs(u), int)  # should be int | Any
+    assert_type(pair(1, a), int)  # correct: an `Any` argument alone does not widen `T`
+"#,
+);
