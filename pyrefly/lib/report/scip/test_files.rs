@@ -17,8 +17,7 @@ use glob::Pattern;
 use pyrefly_util::fs_anyhow;
 use pyrefly_util::unix_path::path_to_unix_string;
 
-/// The file that pytest loads fixtures and hooks from, in every directory it collects.
-const CONFTEST: &str = "conftest.py";
+use crate::config::config::ConfigFile;
 
 /// How a file that pytest reads its configuration from stores its settings.
 #[derive(Clone, Copy)]
@@ -42,7 +41,7 @@ const CONFIG_FILES: [(&str, ConfigFormat); 7] = [
     (".pytest.toml", ConfigFormat::PytestToml),
     ("pytest.ini", ConfigFormat::PytestIni),
     (".pytest.ini", ConfigFormat::PytestIni),
-    ("pyproject.toml", ConfigFormat::Pyproject),
+    (ConfigFile::PYPROJECT_FILE_NAME, ConfigFormat::Pyproject),
     ("tox.ini", ConfigFormat::SharedIni("pytest")),
     ("setup.cfg", ConfigFormat::SharedIni("tool:pytest")),
 ];
@@ -67,6 +66,7 @@ enum FilePattern {
 /// The `.py` files that pytest collects tests from, as its `python_files` setting names them,
 /// and the `conftest.py` files it loads fixtures and hooks from.
 pub struct TestFiles {
+    /// The `python_files` patterns, and `conftest.py`.
     patterns: Vec<FilePattern>,
 }
 
@@ -93,13 +93,17 @@ impl TestFiles {
         Self::new(&default_python_files())
     }
 
+    /// Adds `conftest.py` to the `python_files` patterns, because pytest loads fixtures and hooks
+    /// from it whatever `python_files` says.
     fn new(python_files: &[String]) -> anyhow::Result<Self> {
         let patterns = python_files
             .iter()
+            .map(String::as_str)
+            .chain(["conftest.py"])
             .map(|pattern| {
                 let file_pattern = if !pattern.contains('/') {
                     Pattern::new(pattern).map(FilePattern::Name)
-                } else if pattern.starts_with('/') {
+                } else if Path::new(pattern).is_absolute() {
                     Pattern::new(pattern).map(FilePattern::Path)
                 } else {
                     Pattern::new(&format!("*/{pattern}")).map(FilePattern::Path)
@@ -113,19 +117,19 @@ impl TestFiles {
 
     /// Whether `path` is a `.py` file that pytest collects tests from, or a `conftest.py`.
     pub fn contains(&self, path: &Path) -> bool {
+        // pytest collects only `.py` files, even for a pattern such as `check_*`.
         if path.extension().is_none_or(|extension| extension != "py") {
             return false;
         }
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             return false;
         };
-        name == CONFTEST
-            || self.patterns.iter().any(|pattern| match pattern {
-                FilePattern::Name(pattern) => pattern.matches_with(name, MATCH_OPTIONS),
-                FilePattern::Path(pattern) => {
-                    pattern.matches_with(&path_to_unix_string(path), MATCH_OPTIONS)
-                }
-            })
+        self.patterns.iter().any(|pattern| match pattern {
+            FilePattern::Name(pattern) => pattern.matches_with(name, MATCH_OPTIONS),
+            FilePattern::Path(pattern) => {
+                pattern.matches_with(&path_to_unix_string(path), MATCH_OPTIONS)
+            }
+        })
     }
 }
 
@@ -215,89 +219,141 @@ fn split_patterns(patterns: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// Which of some candidate files are test files in a project with these configuration files.
+    /// Files of a project, some of which are test files.
+    const CANDIDATES: [&str; 9] = [
+        "test_app.py",
+        "app_test.py",
+        "check_app.py",
+        "check_app.pyi",
+        "tests.py",
+        "conftest.py",
+        "app.py",
+        "test_suite/app.py",
+        "suite/check_app.py",
+    ];
+
+    /// The test files with pytest's default patterns.
+    const DEFAULTS: [&str; 3] = ["test_app.py", "app_test.py", "conftest.py"];
+
+    /// The test files when `python_files` is `tests.py`.
+    const TESTS_PY: [&str; 2] = ["tests.py", "conftest.py"];
+
+    /// The candidates that are test files in `root`.
+    fn matching(root: &Path) -> Vec<&'static str> {
+        let test_files = TestFiles::project(root).unwrap();
+        CANDIDATES
+            .into_iter()
+            .filter(|path| test_files.contains(&root.join(path)))
+            .collect()
+    }
+
+    /// The candidates that are test files in a project with these configuration files.
     fn test_files(config: &[(&str, &str)]) -> Vec<&'static str> {
         let root = tempfile::tempdir().unwrap();
         for (name, contents) in config {
             fs_anyhow::write(&root.path().join(name), contents).unwrap();
         }
-        let test_files = TestFiles::project(root.path()).unwrap();
-        [
-            "test_app.py",
-            "app_test.py",
-            "check_app.py",
-            "tests.py",
-            "conftest.py",
-            "test_app.pyi",
-            "app.py",
-            "suite/check_app.py",
-        ]
-        .into_iter()
-        .filter(|path| test_files.contains(&root.path().join(path)))
-        .collect()
+        matching(root.path())
     }
 
     #[test]
     fn test_default_patterns() {
-        let expected = ["test_app.py", "app_test.py", "conftest.py"];
-        assert_eq!(test_files(&[]), expected);
-        // A `pyproject.toml` without pytest settings, and a `tox.ini` without a `[pytest]`
-        // section, don't hold pytest's configuration.
-        let unrelated = [
-            ("pyproject.toml", "[project]\nname = \"app\"\n"),
-            ("tox.ini", "[tox]\nenvlist = py313\n"),
+        // A pattern without a `/` matches the file name, so `test_suite/app.py` is not a test
+        // file.
+        assert_eq!(test_files(&[]), DEFAULTS);
+    }
+
+    #[test]
+    fn test_each_configuration_file() {
+        // Each file pytest reads its configuration from sets `python_files`, and `conftest.py`
+        // is a test file whatever `python_files` says.
+        for (name, contents) in [
+            ("pytest.toml", "[pytest]\npython_files = [\"tests.py\"]\n"),
+            (".pytest.toml", "[pytest]\npython_files = [\"tests.py\"]\n"),
+            ("pytest.ini", "[pytest]\npython_files = tests.py\n"),
+            (".pytest.ini", "[pytest]\npython_files = tests.py\n"),
+            (
+                "pyproject.toml",
+                "[tool.pytest]\npython_files = [\"tests.py\"]\n",
+            ),
+            (
+                "pyproject.toml",
+                "[tool.pytest.ini_options]\npython_files = \"tests.py\"\n",
+            ),
+            ("tox.ini", "[pytest]\npython_files = tests.py\n"),
+            ("setup.cfg", "[tool:pytest]\npython_files = tests.py\n"),
+        ] {
+            assert_eq!(
+                test_files(&[(name, contents)]),
+                TESTS_PY,
+                "{name}: {contents}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_which_configuration_file_is_used() {
+        let tox_ini = ("tox.ini", "[pytest]\npython_files = tests.py\n");
+        // A file dedicated to pytest is its configuration even without pytest's table or
+        // section, so the defaults apply rather than `tox.ini`.
+        for dedicated in [("pytest.toml", ""), ("pytest.ini", "")] {
+            assert_eq!(test_files(&[dedicated, tox_ini]), DEFAULTS, "{dedicated:?}");
+        }
+        // A shared file is pytest's configuration only with pytest's table or section, which an
+        // empty `[tool.pytest]` is not, so pytest reads the next file.
+        for pyproject in ["[project]\nname = \"app\"\n", "[tool.pytest]\n"] {
+            assert_eq!(
+                test_files(&[("pyproject.toml", pyproject), tox_ini]),
+                TESTS_PY,
+                "{pyproject}"
+            );
+        }
+        let setup_cfg = ("setup.cfg", "[tool:pytest]\npython_files = tests.py\n");
+        assert_eq!(
+            test_files(&[("tox.ini", "[tox]\nenvlist = py313\n"), setup_cfg]),
+            TESTS_PY
+        );
+    }
+
+    #[test]
+    fn test_pattern_strings() {
+        // A string of patterns is split on whitespace, including line breaks in an INI value.
+        let expected = [
+            "check_app.py",
+            "tests.py",
+            "conftest.py",
+            "suite/check_app.py",
         ];
-        assert_eq!(test_files(&unrelated), expected);
+        let pytest_ini = "[pytest]\npython_files =\n    check_*.py\n    tests.py\n";
+        assert_eq!(test_files(&[("pytest.ini", pytest_ini)]), expected);
+        let pyproject = "[tool.pytest.ini_options]\npython_files = \"tests.py check_*.py\"\n";
+        assert_eq!(test_files(&[("pyproject.toml", pyproject)]), expected);
     }
 
     #[test]
-    fn test_ini_files() {
-        let multiline = "[pytest]\npython_files =\n    check_*.py\n    tests.py\n";
+    fn test_only_python_files() {
+        // pytest collects `check_app.py` but not `check_app.pyi`, although both match.
         assert_eq!(
-            test_files(&[("pytest.ini", multiline)]),
-            [
-                "check_app.py",
-                "tests.py",
-                "conftest.py",
-                "suite/check_app.py"
-            ]
-        );
-        let setup_cfg = "[tool:pytest]\npython_files = tests.py\n";
-        assert_eq!(
-            test_files(&[("setup.cfg", setup_cfg)]),
-            ["tests.py", "conftest.py"]
-        );
-        // An empty `pytest.ini` is pytest's configuration, so the defaults apply.
-        let tox_ini = "[pytest]\npython_files = tests.py\n";
-        assert_eq!(
-            test_files(&[("pytest.ini", ""), ("tox.ini", tox_ini)]),
-            ["test_app.py", "app_test.py", "conftest.py"]
+            test_files(&[("pytest.ini", "[pytest]\npython_files = check_*\n")]),
+            ["check_app.py", "conftest.py", "suite/check_app.py"]
         );
     }
 
     #[test]
-    fn test_toml_files() {
-        let ini_options = "[tool.pytest.ini_options]\npython_files = \"tests.py check_*.py\"\n";
-        assert_eq!(
-            test_files(&[("pyproject.toml", ini_options)]),
-            [
-                "check_app.py",
-                "tests.py",
-                "conftest.py",
-                "suite/check_app.py"
-            ]
+    fn test_patterns_with_directories() {
+        let expected = ["conftest.py", "suite/check_app.py"];
+        // A relative pattern with a `/` matches the end of the path, at any depth.
+        let relative = "[pytest]\npython_files = suite/check_*.py\n";
+        assert_eq!(test_files(&[("pytest.ini", relative)]), expected);
+        // An absolute pattern matches the whole path.
+        let root = tempfile::tempdir().unwrap();
+        let pattern = format!("{}/suite/check_*.py", path_to_unix_string(root.path()));
+        let absolute = format!(
+            "[pytest]\npython_files = [{}]\n",
+            toml::Value::from(pattern)
         );
-        let native = "[tool.pytest]\npython_files = [\"tests.py\"]\n";
-        assert_eq!(
-            test_files(&[("pyproject.toml", native)]),
-            ["tests.py", "conftest.py"]
-        );
-        // `pytest.toml` comes first, and a pattern with a `/` matches at any depth.
-        let pytest_toml = "[pytest]\npython_files = [\"suite/check_*.py\"]\n";
-        assert_eq!(
-            test_files(&[("pytest.toml", pytest_toml), ("pyproject.toml", native)]),
-            ["conftest.py", "suite/check_app.py"]
-        );
+        fs_anyhow::write(&root.path().join("pytest.toml"), &absolute).unwrap();
+        assert_eq!(matching(root.path()), expected);
     }
 
     #[test]

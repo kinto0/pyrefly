@@ -14,3 +14,12 @@ class SquareCase(ShapesCase):
 
 def unused() -> None:
     pass
+
+
+def make_case() -> type[ShapesCase]:
+    # A test case defined inside a function is test code too, but the function is not.
+    class GeneratedCase(ShapesCase):
+        def test_generated(self) -> None:
+            self.assert_area(1, 1, 1)
+
+    return GeneratedCase
