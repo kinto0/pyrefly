@@ -149,6 +149,16 @@ fn get_callees_report(state: &State, handle: &Handle, position: TextSize) -> Str
     }
 }
 
+// Known bug: the call after rebinding is attributed to the original function.
+#[test]
+fn find_callers_preserves_function_rebinding() {
+    let code =
+        "def f() -> int:\n#   ^\n    return 1\noriginal = f()\nf = lambda: 2\nresult = f()\n";
+    let report = get_batched_lsp_operations_report(&[("main", code)], get_callers_report);
+    assert!(report.contains("original = f()"), "{report}");
+    assert!(report.contains("result = f()"), "{report}");
+}
+
 #[test]
 fn find_callers_simple_test() {
     let code = r#"

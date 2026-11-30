@@ -1134,6 +1134,91 @@ fn rename_local_symbol(source: &str, position: usize) -> String {
     renamed
 }
 
+// Known bug: assignment and attribute cursors produce different, incomplete edits.
+#[test]
+fn test_rename_reassigned_class_field() {
+    let source = "class C:\n    value = 1\n    value = 2\n\nprint(C.value)\n";
+    for (ordinal, (position, _)) in source.match_indices("value").enumerate() {
+        let expected = match ordinal {
+            1 => source.replacen("value", "renamed", 2),
+            2 => source
+                .replacen("value", "renamed", 1)
+                .replace("C.value", "C.renamed"),
+            _ => source.replace("value", "renamed"),
+        };
+        assert_eq!(expected, rename_local_symbol(source, position));
+    }
+}
+
+// Known bug: importers are omitted when starting at the later assignment.
+#[test]
+fn test_rename_reassigned_export() {
+    for source in [
+        "value = 1\nvalue = 2\n",
+        "flag = True\nif flag:\n    value = 1\nelse:\n    value = 2\n",
+    ] {
+        for consumer in [
+            "from lib import value\nprint(value)\n",
+            "from lib import value as alias\nprint(alias)\n",
+            "import lib\nprint(lib.value)\n",
+        ] {
+            let mut env = TestEnv::new().with_default_require_level(Require::Everything);
+            env.add("lib", source);
+            env.add("consumer", consumer);
+            let (state, handle) = env.to_state();
+            let lib_handle = handle("lib");
+            let consumer_handle = handle("consumer");
+            let mut transaction = state.transaction();
+            transaction.run(
+                &[lib_handle.dupe(), consumer_handle.dupe()],
+                Require::Everything,
+                None,
+            );
+            for (ordinal, (position, _)) in source.match_indices("value").enumerate() {
+                let definition = transaction
+                    .find_definition(
+                        &lib_handle,
+                        TextSize::try_from(position).unwrap(),
+                        FindPreference::default(),
+                    )
+                    .unwrap()
+                    .first()
+                    .clone();
+                let references = transaction
+                    .find_global_references_from_definition(
+                        *lib_handle.sys_info(),
+                        definition.metadata,
+                        TextRangeWithModule::new(definition.module, definition.definition_range),
+                        ReferenceOptions::textual_only(true),
+                    )
+                    .unwrap();
+                let mut renamed_lib = source.to_owned();
+                let mut renamed_consumer = consumer.to_owned();
+                for (module, ranges) in references {
+                    let text = if module.path() == lib_handle.path() {
+                        &mut renamed_lib
+                    } else {
+                        assert_eq!(module.path(), consumer_handle.path());
+                        &mut renamed_consumer
+                    };
+                    for range in ranges.into_iter().rev() {
+                        text.replace_range(Range::<usize>::from(range), "renamed");
+                    }
+                }
+                let expected_consumer = if ordinal == 1 {
+                    consumer.to_owned()
+                } else {
+                    consumer.replace("value", "renamed")
+                };
+                assert_eq!(
+                    (source.replace("value", "renamed"), expected_consumer),
+                    (renamed_lib, renamed_consumer)
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn test_rename_variable_across_branches() {
     let source = r#"
