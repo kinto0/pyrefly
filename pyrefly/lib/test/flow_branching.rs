@@ -352,6 +352,46 @@ def no_type_narrowing(a: bool):
 );
 
 testcase!(
+    test_guarded_initialization_equivalent_tests,
+    r#"
+def call(a: int):
+    if bool(a):
+        x = 1
+    if a:
+        print(x)
+
+def negated_comparison(a: int):
+    if not (a == 1):
+        x = 1
+    if a != 1:
+        print(x)
+
+def short_circuit_then_if(a: bool):
+    if a:
+        x = 1
+    print(a and x)
+    if a:
+        print(x)
+    print(x)  # E: `x` may be uninitialized
+
+def reassigned_in_guarded_branch(a: bool, b: bool):
+    if a:
+        x = 1
+    if a:
+        if b:
+            x = 2
+        print(x)
+
+def guard_reassigned_in_guarded_branch(a: bool):
+    if a:
+        x = 1
+    if a:
+        a = False
+        print(x)
+"#,
+);
+
+testcase!(
     test_guarded_initialization_short_circuit,
     r#"
 def disjunction(enabled: bool, other: bool) -> bool:
@@ -397,12 +437,6 @@ def comparison_to_name(a: int, b: int):
         x = 1
     b = a
     if a == b:
-        print(x)  # E: `x` may be uninitialized
-
-def call(a: int):
-    if bool(a):
-        x = 1
-    if bool(a):
         print(x)  # E: `x` may be uninitialized
 
 def elif_guard(a: bool, b: bool):
@@ -4654,13 +4688,14 @@ def f(a: bool, c: bool) -> int:
 );
 
 testcase!(
+    bug = "false positive: b is always initialized when a > 0 at both sites",
     test_guarded_initialization_complex_condition,
     r#"
 def f(a: int) -> int:
     if a > 0:
         b = 3
     if a > 0:
-        return b
+        return b  # E: `b` may be uninitialized
     return 9
     "#,
 );

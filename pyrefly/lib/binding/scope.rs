@@ -80,9 +80,9 @@ use crate::binding::classmethod::ClassmethodReceiverState;
 use crate::binding::expr::Evaluation;
 use crate::binding::expr::Usage;
 use crate::binding::function::SelfAssignments;
+use crate::binding::narrow::AtomicNarrowOp;
 use crate::binding::narrow::ExcludedNonePair;
 use crate::binding::narrow::ExcludedNonePairs;
-use crate::binding::narrow::InitializationCondition;
 use crate::binding::narrow::NarrowOps;
 use crate::export::definitions::Definition;
 use crate::export::definitions::DefinitionSites;
@@ -664,9 +664,8 @@ pub struct Flow {
     /// Attribute initialization has no type to merge and needs no Phi bindings.
     /// An absent entry means the attribute is not initialized on this path.
     instance_attribute_initialization: SmallMap<Name, InitializationStatus>,
+    /// Names that are initialized whenever a test of another name holds.
     guarded_initializations: Vec<GuardedInitialization>,
-    /// Names proven initialized by the guards active on every path to this flow.
-    initialized_by_guard: SmallSet<Name>,
     // Have we seen control flow terminate?
     //
     // We continue to analyze the rest of the code after a flow terminates, but
@@ -700,7 +699,10 @@ impl Flow {
         in_loop: bool,
     ) {
         self.excluded_none_pairs.invalidate(name.key());
-        self.invalidate_guarded_initializations(name.key());
+        // Reassigning a guarded name keeps it initialized, so only a guard write invalidates.
+        // An active fact stays true because its name is initialized on this path.
+        self.guarded_initializations
+            .retain(|fact| fact.active || fact.guard != **name.key());
         match self.info.entry_hashed(name.cloned()) {
             Entry::Vacant(e) => {
                 e.insert(FlowInfo::new_value(idx, style));
@@ -729,12 +731,6 @@ impl Flow {
 
     fn get_value_mut(&mut self, name: &Name) -> Option<&mut FlowValue> {
         self.info.get_mut(name)?.value_mut()
-    }
-
-    fn invalidate_guarded_initializations(&mut self, name: &Name) {
-        self.initialized_by_guard.shift_remove(name);
-        self.guarded_initializations
-            .retain(|fact| fact.name != *name && fact.condition.name != *name);
     }
 }
 
@@ -785,12 +781,26 @@ struct FlowInfo {
     loop_prior: Idx<Key>,
 }
 
-/// A condition that guarantees initialization without changing the inferred type.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GuardedInitialization {
-    condition: InitializationCondition,
-    condition_value: Idx<Key>,
+/// `name` is initialized whenever `test` holds for `guard`, as long as `guard` still has
+/// the value `guard_value`.
+#[derive(Debug, Clone)]
+pub struct GuardedInitialization {
+    guard: Name,
+    test: AtomicNarrowOp,
+    guard_value: Idx<Key>,
     name: Name,
+    /// Whether a narrow has guaranteed `test` on every path to this point in the flow.
+    active: bool,
+}
+
+/// Compares facts regardless of whether they are active.
+impl PartialEq for GuardedInitialization {
+    fn eq(&self, other: &Self) -> bool {
+        self.guard == other.guard
+            && self.guard_value == other.guard_value
+            && self.name == other.name
+            && self.test.is_same_value_test(&other.test)
+    }
 }
 
 /// The most recent value for a name. Used in several cases:
@@ -2969,7 +2979,6 @@ impl Scopes {
         let flow = &mut self.current_mut().flow;
         flow.excluded_none_pairs = ExcludedNonePairs::default();
         flow.guarded_initializations.clear();
-        flow.initialized_by_guard.clear();
     }
 
     /// Record a false test's relationship for subsequent clauses and implicit fall-through.
@@ -3084,7 +3093,10 @@ impl Scopes {
     pub fn mark_as_deleted(&mut self, name: &Name) {
         let scope = self.current_mut();
         scope.flow.excluded_none_pairs.invalidate(name);
-        scope.flow.invalidate_guarded_initializations(name);
+        scope
+            .flow
+            .guarded_initializations
+            .retain(|fact| fact.name != *name && (fact.active || fact.guard != *name));
         if let Some(value) = scope.flow.get_value_mut(name) {
             value.style = FlowStyle::Uninitialized;
         }
@@ -3129,11 +3141,15 @@ impl Scopes {
         Some(self.current().forks.last()?.base.get_info(name)?.idx())
     }
 
-    /// Record definite initialization under a simple, unchanged branch condition.
-    pub(crate) fn guarded_initializations_for_current_branch(
+    /// Record the names that the current branch initializes, given the narrows that decide
+    /// whether the branch runs.
+    pub fn guarded_initializations_for_current_branch(
         &self,
-        condition: &InitializationCondition,
+        narrow_ops: &NarrowOps,
     ) -> Vec<GuardedInitialization> {
+        let Some((guard, test)) = narrow_ops.as_value_test() else {
+            return Vec::new();
+        };
         let scope = self.current();
         let fork = scope
             .forks
@@ -3142,10 +3158,10 @@ impl Scopes {
         if scope.flow.has_terminated || fork.range.start() < scope.relations_start {
             return Vec::new();
         }
-        let Some(base_value) = fork.base.get_value(&condition.name) else {
+        let Some(base_value) = fork.base.get_value(guard) else {
             return Vec::new();
         };
-        let current_value = scope.flow.get_value(&condition.name);
+        let current_value = scope.flow.get_value(guard);
         if Some(base_value.idx) != current_value.map(|value| value.idx) {
             return Vec::new();
         }
@@ -3162,9 +3178,11 @@ impl Scopes {
                         .is_some_and(|base| base.initialized() == InitializationStatus::Initialized)
                 {
                     Some(GuardedInitialization {
-                        condition: condition.clone(),
-                        condition_value: base_value.idx,
+                        guard: guard.clone(),
+                        test: test.clone(),
+                        guard_value: base_value.idx,
                         name: name.clone(),
+                        active: false,
                     })
                 } else {
                     None
@@ -3174,13 +3192,13 @@ impl Scopes {
     }
 
     /// Add initialization facts after merging the branches that established them.
-    pub(crate) fn add_guarded_initializations(&mut self, facts: Vec<GuardedInitialization>) {
+    pub fn add_guarded_initializations(&mut self, facts: Vec<GuardedInitialization>) {
         let flow = &mut self.current_mut().flow;
         for fact in facts {
             // A sibling branch can change the guard before control reaches the merge.
             if flow
-                .get_value(&fact.condition.name)
-                .is_some_and(|value| value.idx == fact.condition_value)
+                .get_value(&fact.guard)
+                .is_some_and(|value| value.idx == fact.guard_value)
                 && !flow.guarded_initializations.contains(&fact)
             {
                 flow.guarded_initializations.push(fact);
@@ -3188,15 +3206,14 @@ impl Scopes {
         }
     }
 
-    /// Record proven initialization without changing assignment styles or types.
-    pub(crate) fn apply_guarded_initializations(
-        &mut self,
-        is_active: impl Fn(&InitializationCondition) -> bool,
-    ) {
-        let flow = &mut self.current_mut().flow;
-        for fact in &flow.guarded_initializations {
-            if is_active(&fact.condition) {
-                flow.initialized_by_guard.insert(fact.name.clone());
+    /// Activate the facts whose tests `narrow_ops` guarantee, without changing the values or
+    /// flow styles of their names.
+    pub fn apply_guarded_initializations(&mut self, narrow_ops: &NarrowOps) {
+        for fact in &mut self.current_mut().flow.guarded_initializations {
+            if let Some((op, _)) = narrow_ops.0.get(&fact.guard)
+                && op.implies(&fact.test)
+            {
+                fact.active = true;
             }
         }
     }
@@ -4419,7 +4436,11 @@ impl Scopes {
                     && flow_barrier < FlowBarrier::BlockFlow
                 {
                     let initialized = if flow_barrier == FlowBarrier::AllowFlowUnchecked
-                        || scope.flow.initialized_by_guard.contains_hashed(name)
+                        || scope
+                            .flow
+                            .guarded_initializations
+                            .iter()
+                            .any(|fact| fact.active && fact.name == **name.key())
                     {
                         // Just assume the name is initialized without checking.
                         InitializationStatus::Initialized
@@ -5231,15 +5252,22 @@ impl<'a> BindingsBuilder<'a> {
             live_branches
         };
         let mut guarded_initializations = Vec::new();
-        let mut initialized_by_guard = SmallSet::new();
         if !merge_style.is_loop()
             && let Some((first, rest)) = flows.split_first()
         {
             guarded_initializations = first.guarded_initializations.clone();
-            initialized_by_guard = first.initialized_by_guard.clone();
             for flow in rest {
-                guarded_initializations.retain(|fact| flow.guarded_initializations.contains(fact));
-                initialized_by_guard.retain(|name| flow.initialized_by_guard.contains(name));
+                // Keep facts on every path, active only if they are active on every path.
+                guarded_initializations.retain_mut(|fact| {
+                    let other = flow
+                        .guarded_initializations
+                        .iter()
+                        .find(|other| *other == fact);
+                    if let Some(other) = other {
+                        fact.active &= other.active;
+                    }
+                    other.is_some()
+                });
             }
         }
         // A plain `Loop` may skip its body entirely, so the pre-loop flow stays a possible
@@ -5399,7 +5427,6 @@ impl<'a> BindingsBuilder<'a> {
             excluded_none_pairs,
             instance_attribute_initialization,
             guarded_initializations,
-            initialized_by_guard,
             has_terminated,
             terminated_by_raise: has_terminated && any_terminated_by_raise,
             is_definitely_unreachable: all_are_unreachable,
@@ -5420,7 +5447,6 @@ impl<'a> BindingsBuilder<'a> {
         flow.excluded_none_pairs = ExcludedNonePairs::default();
         let mut phis = SmallSet::new();
         flow.guarded_initializations.clear();
-        flow.initialized_by_guard.clear();
         for (name, info) in flow.info.iter_mut() {
             if exclude_names.contains(name) {
                 continue;
@@ -5487,7 +5513,6 @@ impl<'a> BindingsBuilder<'a> {
         let finally_depth = self.scopes.finally_depth();
         let mut base = mem::take(&mut self.scopes.current_mut().flow);
         base.guarded_initializations.clear();
-        base.initialized_by_guard.clear();
         // To account for possible assignments to existing names in a loop, we
         // speculatively insert phi keys upfront.
         let (flow, phis) = self.insert_phi_keys(base.clone(), range, loop_header_targets);

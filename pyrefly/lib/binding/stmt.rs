@@ -77,7 +77,6 @@ use crate::binding::expr::TypeExpressionContext;
 use crate::binding::expr::Usage;
 use crate::binding::narrow::AtomicNarrowOp;
 use crate::binding::narrow::ExcludedNonePair;
-use crate::binding::narrow::InitializationCondition;
 use crate::binding::narrow::NarrowOp;
 use crate::binding::narrow::NarrowOps;
 use crate::binding::narrow::identifier_and_chain_prefix_for_expr;
@@ -1637,7 +1636,9 @@ impl<'a> BindingsBuilder<'a> {
                 // control reaches the next clause.
                 let mut previous_test = None;
                 let mut guarded_initializations = Vec::new();
-                let mut fall_through_condition = None;
+                // The negated narrows of the first test, if an `else` directly after it runs
+                // exactly when they hold.
+                let mut first_test_negated_ops = None;
                 let mut contains_environment_test_with_no_else = false;
                 let mut is_first_branch = true;
                 let mut following_runtime_only_branch = false;
@@ -1657,18 +1658,6 @@ impl<'a> BindingsBuilder<'a> {
                             Some(true)
                         }
                         Some(x) => self.sys_info.evaluate_bool(x),
-                    };
-                    // Only the first test and its direct `else` have a single guard.
-                    let initialization_condition = if is_first_branch {
-                        let condition = test.as_ref().and_then(InitializationCondition::from_test);
-                        fall_through_condition =
-                            condition.as_ref().map(InitializationCondition::negate);
-                        condition
-                    } else if test.is_none() {
-                        fall_through_condition.take()
-                    } else {
-                        fall_through_condition = None;
-                        None
                     };
                     // The first `if` test was already processed before the fork (above).
                     // Only process elif/else tests here, inside the branch.
@@ -1723,6 +1712,18 @@ impl<'a> BindingsBuilder<'a> {
                     } else {
                         NarrowOps::from_expr(self, test.as_ref())
                     };
+                    // The narrows that hold exactly when this suite runs, if there are any.
+                    let guard_ops = match &test {
+                        Some(_) if previous_test.is_none() => {
+                            first_test_negated_ops = Some(new_narrow_ops.negate());
+                            Some(new_narrow_ops.clone())
+                        }
+                        Some(_) => {
+                            first_test_negated_ops = None;
+                            None
+                        }
+                        None => first_test_negated_ops.take(),
+                    };
                     // The solver decides from the declarations in each test whether this suite is
                     // dead. An environment-independent test that is always true also makes every
                     // suite below it dead.
@@ -1748,10 +1749,6 @@ impl<'a> BindingsBuilder<'a> {
                         .or(previous_test.map(|test| (test, false)));
                     previous_test = this_test.or(previous_test);
                     self.bind_narrow_ops(&new_narrow_ops, NarrowUseLocation::Span(range));
-                    if let Some(condition) = &initialization_condition {
-                        self.scopes
-                            .apply_guarded_initializations(|saved| saved == condition);
-                    }
                     negated_prev_ops.and_all(new_narrow_ops.negate());
                     let outer_environment_suite = self.environment_suite;
                     if after_environment_test {
@@ -1782,10 +1779,10 @@ impl<'a> BindingsBuilder<'a> {
                     {
                         contains_environment_test_with_no_else = true;
                     }
-                    if let Some(condition) = &initialization_condition {
+                    if let Some(guard_ops) = &guard_ops {
                         guarded_initializations.extend(
                             self.scopes
-                                .guarded_initializations_for_current_branch(condition),
+                                .guarded_initializations_for_current_branch(guard_ops),
                         );
                     }
                     self.finish_branch();
