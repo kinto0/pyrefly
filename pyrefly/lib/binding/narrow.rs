@@ -70,6 +70,17 @@ pub enum AtomicNarrowOp {
     IsNot(Expr),
     Eq(Expr),
     NotEq(Expr),
+    /// Ordering comparisons. They narrow no types, but let a repeated test guard
+    /// initialization. Negating one gives its `Not` form rather than the opposite
+    /// comparison, because the two differ for values such as NaN.
+    Gt(Expr),
+    Gte(Expr),
+    Lt(Expr),
+    Lte(Expr),
+    NotGt(Expr),
+    NotGte(Expr),
+    NotLt(Expr),
+    NotLte(Expr),
     /// The source indicates whether this came from an isinstance() call (already validated)
     /// or a match pattern (needs validation during narrowing).
     IsInstance(Expr, NarrowSource),
@@ -164,6 +175,14 @@ impl NarrowOp {
                     | AtomicNarrowOp::IsNot(_)
                     | AtomicNarrowOp::Eq(_)
                     | AtomicNarrowOp::NotEq(_)
+                    | AtomicNarrowOp::Gt(_)
+                    | AtomicNarrowOp::Gte(_)
+                    | AtomicNarrowOp::Lt(_)
+                    | AtomicNarrowOp::Lte(_)
+                    | AtomicNarrowOp::NotGt(_)
+                    | AtomicNarrowOp::NotGte(_)
+                    | AtomicNarrowOp::NotLt(_)
+                    | AtomicNarrowOp::NotLte(_)
                     | AtomicNarrowOp::IsInstance(_, _)
                     | AtomicNarrowOp::IsNotInstance(_, _)
                     | AtomicNarrowOp::IsSubclass(_)
@@ -191,6 +210,14 @@ impl DisplayWith<ModuleInfo> for AtomicNarrowOp {
             AtomicNarrowOp::IsNot(expr) => write!(f, "IsNot({})", expr.display_with(ctx)),
             AtomicNarrowOp::Eq(expr) => write!(f, "Eq({})", expr.display_with(ctx)),
             AtomicNarrowOp::NotEq(expr) => write!(f, "NotEq({})", expr.display_with(ctx)),
+            AtomicNarrowOp::Gt(expr) => write!(f, "Gt({})", expr.display_with(ctx)),
+            AtomicNarrowOp::Gte(expr) => write!(f, "Gte({})", expr.display_with(ctx)),
+            AtomicNarrowOp::Lt(expr) => write!(f, "Lt({})", expr.display_with(ctx)),
+            AtomicNarrowOp::Lte(expr) => write!(f, "Lte({})", expr.display_with(ctx)),
+            AtomicNarrowOp::NotGt(expr) => write!(f, "NotGt({})", expr.display_with(ctx)),
+            AtomicNarrowOp::NotGte(expr) => write!(f, "NotGte({})", expr.display_with(ctx)),
+            AtomicNarrowOp::NotLt(expr) => write!(f, "NotLt({})", expr.display_with(ctx)),
+            AtomicNarrowOp::NotLte(expr) => write!(f, "NotLte({})", expr.display_with(ctx)),
             AtomicNarrowOp::IsInstance(expr, source) => {
                 let source_str = match source {
                     NarrowSource::Call => "Call",
@@ -332,6 +359,14 @@ impl AtomicNarrowOp {
             Self::IsNot(expr) => Some(format!("{subject} is not {}", snippet(expr.range())?)),
             Self::Eq(expr) => Some(format!("{subject} == {}", snippet(expr.range())?)),
             Self::NotEq(expr) => Some(format!("{subject} != {}", snippet(expr.range())?)),
+            Self::Gt(expr) => Some(format!("{subject} > {}", snippet(expr.range())?)),
+            Self::Gte(expr) => Some(format!("{subject} >= {}", snippet(expr.range())?)),
+            Self::Lt(expr) => Some(format!("{subject} < {}", snippet(expr.range())?)),
+            Self::Lte(expr) => Some(format!("{subject} <= {}", snippet(expr.range())?)),
+            Self::NotGt(expr) => Some(format!("not {subject} > {}", snippet(expr.range())?)),
+            Self::NotGte(expr) => Some(format!("not {subject} >= {}", snippet(expr.range())?)),
+            Self::NotLt(expr) => Some(format!("not {subject} < {}", snippet(expr.range())?)),
+            Self::NotLte(expr) => Some(format!("not {subject} <= {}", snippet(expr.range())?)),
             Self::IsInstance(expr, _) => {
                 Some(format!("isinstance({subject}, {})", snippet(expr.range())?))
             }
@@ -430,6 +465,14 @@ impl AtomicNarrowOp {
             Self::NotGetAttr(attr, default) => Self::GetAttr(attr.clone(), default.clone()),
             Self::Eq(v) => Self::NotEq(v.clone()),
             Self::NotEq(v) => Self::Eq(v.clone()),
+            Self::Gt(v) => Self::NotGt(v.clone()),
+            Self::NotGt(v) => Self::Gt(v.clone()),
+            Self::Gte(v) => Self::NotGte(v.clone()),
+            Self::NotGte(v) => Self::Gte(v.clone()),
+            Self::Lt(v) => Self::NotLt(v.clone()),
+            Self::NotLt(v) => Self::Lt(v.clone()),
+            Self::Lte(v) => Self::NotLte(v.clone()),
+            Self::NotLte(v) => Self::Lte(v.clone()),
             Self::In(v) => Self::NotIn(v.clone()),
             Self::NotIn(v) => Self::In(v.clone()),
             Self::HasKey(k) => Self::NotHasKey(k.clone()),
@@ -826,7 +869,15 @@ impl AtomicNarrowOp {
             (Self::Is(x), Self::Is(y))
             | (Self::IsNot(x), Self::IsNot(y))
             | (Self::Eq(x), Self::Eq(y))
-            | (Self::NotEq(x), Self::NotEq(y)) => {
+            | (Self::NotEq(x), Self::NotEq(y))
+            | (Self::Gt(x), Self::Gt(y))
+            | (Self::Gte(x), Self::Gte(y))
+            | (Self::Lt(x), Self::Lt(y))
+            | (Self::Lte(x), Self::Lte(y))
+            | (Self::NotGt(x), Self::NotGt(y))
+            | (Self::NotGte(x), Self::NotGte(y))
+            | (Self::NotLt(x), Self::NotLt(y))
+            | (Self::NotLte(x), Self::NotLte(y)) => {
                 matches!(
                     x,
                     Expr::NoneLiteral(_)
@@ -1220,6 +1271,10 @@ impl NarrowOps {
                             }
                             (CmpOp::Eq, _) => AtomicNarrowOp::Eq(right.clone()),
                             (CmpOp::NotEq, _) => AtomicNarrowOp::NotEq(right.clone()),
+                            (CmpOp::Gt, None) => AtomicNarrowOp::Gt(right.clone()),
+                            (CmpOp::GtE, None) => AtomicNarrowOp::Gte(right.clone()),
+                            (CmpOp::Lt, None) => AtomicNarrowOp::Lt(right.clone()),
+                            (CmpOp::LtE, None) => AtomicNarrowOp::Lte(right.clone()),
                             (CmpOp::In, None) => {
                                 if let Expr::StringLiteral(ExprStringLiteral {
                                     value: key, ..
@@ -1543,6 +1598,14 @@ impl NarrowOps {
                 | AtomicNarrowOp::IsNot(..)
                 | AtomicNarrowOp::Eq(..)
                 | AtomicNarrowOp::NotEq(..)
+                | AtomicNarrowOp::Gt(..)
+                | AtomicNarrowOp::Gte(..)
+                | AtomicNarrowOp::Lt(..)
+                | AtomicNarrowOp::Lte(..)
+                | AtomicNarrowOp::NotGt(..)
+                | AtomicNarrowOp::NotGte(..)
+                | AtomicNarrowOp::NotLt(..)
+                | AtomicNarrowOp::NotLte(..)
                 // Technically the `__class__` attribute can be mutated, but code that does that
                 // probably isn't statically analyzable anyway.
                 | AtomicNarrowOp::IsInstance(..)

@@ -2032,6 +2032,14 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
             AtomicNarrowOp::IsNotSubclass(v) => self.narrow_is_not_subclass(ty, v, errors),
             // `hasattr` and `getattr` are handled in `narrow`
+            AtomicNarrowOp::Gt(_)
+            | AtomicNarrowOp::Gte(_)
+            | AtomicNarrowOp::Lt(_)
+            | AtomicNarrowOp::Lte(_)
+            | AtomicNarrowOp::NotGt(_)
+            | AtomicNarrowOp::NotGte(_)
+            | AtomicNarrowOp::NotLt(_)
+            | AtomicNarrowOp::NotLte(_) => ty.clone(),
             AtomicNarrowOp::HasAttr(_) => ty.clone(),
             AtomicNarrowOp::NotHasAttr(_) => ty.clone(),
             AtomicNarrowOp::HasKey(_) => ty.clone(),

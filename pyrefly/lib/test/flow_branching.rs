@@ -4688,13 +4688,26 @@ def f(a: bool, c: bool) -> int:
 );
 
 testcase!(
-    bug = "false positive: b is always initialized when a > 0 at both sites",
     test_guarded_initialization_complex_condition,
     r#"
 def f(a: int) -> int:
     if a > 0:
         b = 3
     if a > 0:
+        return b
+    return 9
+
+def negated(a: float) -> int:
+    if a > 0:
+        b = 3
+    if a <= 0:
+        return 9
+    return b  # E: `b` may be uninitialized
+
+def chained(a: int, c: int) -> int:
+    if a == 1 < c:
+        b = 3
+    if a == 1:
         return b  # E: `b` may be uninitialized
     return 9
     "#,
