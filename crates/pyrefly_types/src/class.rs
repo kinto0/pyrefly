@@ -680,6 +680,14 @@ impl ClassType {
         )
     }
 
+    /// The specialized base used for inherited members and nominal upcasts, if any.
+    pub fn effective_base(&self) -> Option<&Self> {
+        match self.django_specialization() {
+            Some(DjangoSpecialization::EffectiveBase(base)) => Some(base),
+            _ => None,
+        }
+    }
+
     /// Attach the types of a model field. The caller checks that the class inherits from
     /// Django's `Field`, which needs the class's MRO.
     pub fn with_django_field(self, get_type: Type, set_type: Type, override_type: Type) -> Self {

@@ -3267,6 +3267,13 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
                 self.is_consistent(&got_field.ty, &want_field.ty)?;
             }
         }
+        if let Some(want_base) = want_class.effective_base() {
+            let got_base = self
+                .type_order
+                .as_superclass(got_class, want_base.class_object())
+                .ok_or(SubsetError::Other)?;
+            self.check_targs(&got_base, want_base)?;
+        }
         let params = want_class.tparams();
         let got = got.as_slice();
         let want = want.as_slice();

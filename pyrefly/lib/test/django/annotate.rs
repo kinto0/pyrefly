@@ -166,7 +166,6 @@ row()  # E: Expected a callable, got `Article`
 );
 
 django_testcase!(
-    bug = "Mixed custom querysets can give a plain row an annotation",
     test_annotate_mixed_custom_queryset_inputs,
     r#"
 from typing import Any, assert_type
@@ -184,7 +183,7 @@ def pick_right[T](left: T, right: T) -> T:
 def check(qs: ArticleQuerySet) -> None:
     annotated = qs.annotate(extra=models.Value(1))
     assert_type(annotated.get().extra, Any)
-    assert_type(pick_right(annotated, qs).get().extra, Any)
+    pick_right(annotated, qs).get().extra  # E: Object of class `Article` has no attribute `extra`
     pick_right(qs, annotated).get().extra  # E: Object of class `Article` has no attribute `extra`
 "#,
 );
