@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::iter;
 use std::path::Path;
 use std::path::PathBuf;
+use std::slice;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
@@ -83,9 +84,11 @@ use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::attr::AttrDefinition;
 use crate::alt::attr::AttrInfo;
 use crate::binding::binding::Binding;
+use crate::binding::binding::BranchInfo;
 use crate::binding::binding::Key;
 use crate::binding::binding::KeyAnnotation;
 use crate::binding::binding::KeyExport;
+use crate::binding::bindings::Bindings;
 use crate::binding::metadata::BindingsMetadata;
 use crate::config::error_kind::ErrorKind;
 use crate::error::error::ErrorQuickFix;
@@ -402,6 +405,30 @@ fn exact_forward_ref(literal: &ExprStringLiteral, source: &str) -> Option<Expr> 
     } else {
         None
     }
+}
+
+/// The assignments to one name in the scope owning `definition_range`, and that scope's
+/// static definition range. Assignment membership distinguishes same-name shadowed scopes.
+fn reference_assignment_group<'a>(
+    bindings: &'a Bindings,
+    expected_name: &Name,
+    definition_range: TextRange,
+) -> Option<(TextRange, &'a [BranchInfo])> {
+    bindings.keys::<Key>().find_map(|idx| {
+        let Key::Anywhere(name_and_range) = bindings.idx_to_key(idx) else {
+            return None;
+        };
+        if &name_and_range.0 != expected_name {
+            return None;
+        }
+        let Binding::Phi(_, branches) = bindings.get(idx) else {
+            unreachable!("An Anywhere binding must merge assignments");
+        };
+        branches
+            .iter()
+            .any(|branch| bindings.idx_to_key(branch.value_key).range() == definition_range)
+            .then_some((name_and_range.1, branches.as_ref()))
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -4985,14 +5012,66 @@ impl<'a> Transaction<'a> {
         Some(references)
     }
 
+    /// The definition of `key` when import resolution stays within `handle`.
+    fn local_definition_range(&self, handle: &Handle, key: &Key) -> Option<TextRange> {
+        let (definition_handle, export) = self
+            .find_export_for_key(
+                handle,
+                key,
+                FindPreference {
+                    import_behavior: ImportBehavior::StopAtRenamedImports,
+                    prefer_pyi: false,
+                    ..Default::default()
+                },
+            )
+            .ok()??;
+        (definition_handle.path() == handle.path()).then_some(export.location)
+    }
+
+    /// Module exports and class fields use the owning scope's static definition range.
+    /// A renamed import can share that local identity; an unaliased external import cannot.
+    fn canonical_reference_range(
+        &self,
+        handle: &Handle,
+        definition_range: TextRange,
+    ) -> Option<TextRange> {
+        let answers = self.get_answers(handle)?;
+        let bindings = answers.bindings();
+        let name = Name::new(bindings.module().code_at(definition_range));
+        let (canonical_range, branches) =
+            reference_assignment_group(bindings, &name, definition_range)?;
+        // A static declaration need not be recorded in the assignment group, such as a
+        // parameter bound before the body's static scope is initialized.
+        if !branches
+            .iter()
+            .any(|branch| bindings.idx_to_key(branch.value_key).range() == canonical_range)
+        {
+            return None;
+        }
+        let key = Key::Definition(ShortIdentifier::from_text_range(canonical_range));
+        self.local_definition_range(handle, &key)?;
+        Some(canonical_range)
+    }
+
     pub(crate) fn local_references_from_definition(
         &self,
         handle: &Handle,
-        definition_metadata: DefinitionMetadata,
-        definition_range: TextRange,
+        mut definition_metadata: DefinitionMetadata,
+        mut definition_range: TextRange,
         module: &Module,
         options: ReferenceOptions,
     ) -> Option<Vec<TextRange>> {
+        let requested_range = definition_range;
+        if options.include_reassignments
+            && handle.path() == module.path()
+            && let Some(canonical_range) = self.canonical_reference_range(handle, definition_range)
+        {
+            definition_range = canonical_range;
+            if matches!(definition_metadata, DefinitionMetadata::Attribute) {
+                definition_metadata =
+                    DefinitionMetadata::VariableOrAttribute(Some(SymbolKind::Attribute));
+            }
+        }
         let definition_name = Name::new(module.code_at(definition_range));
         let is_parameter_definition =
             definition_metadata.symbol_kind() == Some(SymbolKind::Parameter);
@@ -5008,7 +5087,13 @@ impl<'a> Transaction<'a> {
                 &definition_metadata,
                 &definition_name,
                 definition_range,
-                options,
+                ReferenceOptions {
+                    // Canonicalization can make the canonical declaration a sibling of the
+                    // requested declaration, which remains the one excluded by this option.
+                    include_declaration: options.include_declaration
+                        || definition_range != requested_range,
+                    ..options
+                },
             )?
         };
         if is_attribute && let Some(answers) = self.get_answers(handle) {
@@ -5060,6 +5145,12 @@ impl<'a> Transaction<'a> {
                     definition_range,
                 ));
             }
+        }
+        if options.include_reassignments
+            && !options.include_declaration
+            && handle.path() == module.path()
+        {
+            references.retain(|range| *range != requested_range);
         }
         references.sort_by_key(|range| range.start());
         references.dedup();
@@ -5280,47 +5371,22 @@ impl<'a> Transaction<'a> {
     ) -> Option<Vec<TextRange>> {
         let mut references = Vec::new();
         if let Some(mod_module) = self.get_ast(handle) {
-            let local_definition_range = |key: &Key| {
-                let (def_handle, export) = self
-                    .find_export_for_key(
-                        handle,
-                        key,
-                        FindPreference {
-                            import_behavior: ImportBehavior::StopAtRenamedImports,
-                            prefer_pyi: false,
-                            ..Default::default()
-                        },
-                    )
-                    .ok()??;
-                (def_handle.path() == handle.path()).then_some(export.location)
-            };
             let mut definition_ranges = HashSet::from([definition_range]);
             if include_reassignments && let Some(answers) = self.get_answers(handle) {
                 let bindings = answers.bindings();
-                // An Anywhere binding groups all assignments to one name in one scope.
-                // References must include every assignment, regardless of the current flow.
-                for idx in bindings.keys::<Key>() {
-                    if let Key::Anywhere(name_and_range) = bindings.idx_to_key(idx)
-                        && &name_and_range.0 == expected_name
-                    {
-                        let Binding::Phi(_, branches) = bindings.get(idx) else {
-                            unreachable!("An Anywhere binding must merge assignments");
-                        };
-                        if branches.iter().any(|branch| {
-                            bindings.idx_to_key(branch.value_key).range() == definition_range
-                        }) {
-                            definition_ranges.extend(
-                                branches
-                                    .iter()
-                                    .map(|branch| bindings.idx_to_key(branch.value_key))
-                                    .filter(|key| local_definition_range(key).is_some())
-                                    .map(Ranged::range)
-                                    .filter(|range| {
-                                        bindings.module().code_at(*range) == expected_name.as_str()
-                                    }),
-                            );
-                        }
-                    }
+                if let Some((_, branches)) =
+                    reference_assignment_group(bindings, expected_name, definition_range)
+                {
+                    definition_ranges.extend(
+                        branches
+                            .iter()
+                            .map(|branch| bindings.idx_to_key(branch.value_key))
+                            .filter(|key| self.local_definition_range(handle, key).is_some())
+                            .map(Ranged::range)
+                            .filter(|range| {
+                                bindings.module().code_at(*range) == expected_name.as_str()
+                            }),
+                    );
                 }
             }
             references.extend(
@@ -5330,7 +5396,7 @@ impl<'a> Transaction<'a> {
                     .filter(|range| *range != definition_range),
             );
             let is_valid_key = |key: &Key| {
-                local_definition_range(key)
+                self.local_definition_range(handle, key)
                     .is_some_and(|location| definition_ranges.contains(&location))
             };
             if let Some(answers) = self.get_answers(handle) {
@@ -5848,6 +5914,7 @@ trait RdepTransaction {
     fn module_info(&self, handle: &Handle) -> Option<Module>;
     fn transitive_rdeps(&self, handle: Handle) -> HashSet<Handle>;
     fn run_for_handles(&mut self, handles: &[Handle], require: Require) -> Result<(), Cancelled>;
+    fn canonical_reference_range(&self, handle: &Handle, range: TextRange) -> Option<TextRange>;
     fn find_corresponding_interface_definition(
         &self,
         sys_info: SysInfo,
@@ -5892,6 +5959,10 @@ impl<'a> RdepTransaction for Transaction<'a> {
     fn run_for_handles(&mut self, handles: &[Handle], require: Require) -> Result<(), Cancelled> {
         self.run(handles, require, None);
         Ok(())
+    }
+
+    fn canonical_reference_range(&self, handle: &Handle, range: TextRange) -> Option<TextRange> {
+        Transaction::canonical_reference_range(self, handle, range)
     }
 
     fn find_corresponding_interface_definition(
@@ -5944,6 +6015,10 @@ impl<'a> RdepTransaction for CancellableTransaction<'a> {
 
     fn run_for_handles(&mut self, handles: &[Handle], require: Require) -> Result<(), Cancelled> {
         self.run(handles, require, None)
+    }
+
+    fn canonical_reference_range(&self, handle: &Handle, range: TextRange) -> Option<TextRange> {
+        self.as_ref().canonical_reference_range(handle, range)
     }
 
     fn find_corresponding_interface_definition(
@@ -6143,6 +6218,24 @@ fn process_candidate_handles_with_definition_impl<T: RdepTransaction, R>(
     Ok(results)
 }
 
+/// Normalize symbol identity in its defining module, without loading consumer bindings.
+fn canonical_reference_definition_impl<T: RdepTransaction>(
+    transaction: &mut T,
+    sys_info: SysInfo,
+    mut definition: TextRangeWithModule,
+) -> Result<TextRangeWithModule, Cancelled> {
+    let handle = Handle::new(
+        definition.module.name(),
+        definition.module.path().dupe(),
+        sys_info,
+    );
+    transaction.run_for_handles(slice::from_ref(&handle), Require::Everything)?;
+    if let Some(range) = transaction.canonical_reference_range(&handle, definition.range) {
+        definition.range = range;
+    }
+    Ok(definition)
+}
+
 fn find_global_references_from_definition_impl<T: RdepTransaction>(
     transaction: &mut T,
     sys_info: SysInfo,
@@ -6150,23 +6243,39 @@ fn find_global_references_from_definition_impl<T: RdepTransaction>(
     definition: TextRangeWithModule,
     options: ReferenceOptions,
 ) -> Result<Vec<(Module, Vec<TextRange>)>, Cancelled> {
-    let interface_definition =
-        transaction.find_corresponding_interface_definition(sys_info, &definition);
-    let definitions = interface_definition
-        .into_iter()
-        .map(|definition| {
-            (
-                definition,
-                ReferenceOptions {
-                    include_declaration: options.include_declaration
-                        && options.include_interface_declaration,
-                    ..options
-                },
-            )
-        })
-        .chain(iter::once((definition, options)));
+    let requested_definition = definition.clone();
+    let definition = if options.include_reassignments {
+        canonical_reference_definition_impl(transaction, sys_info, definition)?
+    } else {
+        definition
+    };
+    let interface_definition = if let Some(requested_interface) =
+        transaction.find_corresponding_interface_definition(sys_info, &definition)
+    {
+        let interface = if options.include_reassignments {
+            canonical_reference_definition_impl(transaction, sys_info, requested_interface.clone())?
+        } else {
+            requested_interface.clone()
+        };
+        Some((
+            interface,
+            requested_interface,
+            ReferenceOptions {
+                include_declaration: options.include_declaration
+                    && options.include_interface_declaration,
+                ..options
+            },
+        ))
+    } else {
+        None
+    };
+    let definitions = interface_definition.into_iter().chain(iter::once((
+        definition,
+        requested_definition,
+        options,
+    )));
     let mut results = Vec::new();
-    for (definition, options) in definitions {
+    for (definition, requested_definition, options) in definitions {
         let candidate_handles =
             compute_transitive_rdeps_for_definition_impl(transaction, sys_info, &definition)?;
         if definition_kind.symbol_kind() == Some(SymbolKind::Parameter) {
@@ -6181,15 +6290,30 @@ fn find_global_references_from_definition_impl<T: RdepTransaction>(
             |transaction, handle, patched_definition| {
                 let mut module_refs: Vec<(Module, Vec<TextRange>)> = Vec::new();
 
-                let references = transaction
+                let mut references = transaction
                     .local_references_from_definition(
                         handle,
                         definition_kind.clone(),
                         patched_definition.range,
                         &patched_definition.module,
-                        options,
+                        ReferenceOptions {
+                            include_declaration: options.include_declaration
+                                || definition.range != requested_definition.range,
+                            ..options
+                        },
                     )
                     .unwrap_or_default();
+                if options.include_reassignments
+                    && !options.include_declaration
+                    && handle.path() == patched_definition.module.path()
+                {
+                    let requested = patch_definition_for_handle_impl(
+                        transaction,
+                        handle,
+                        &requested_definition,
+                    );
+                    references.retain(|range| *range != requested.range);
+                }
                 if !references.is_empty()
                     && let Some(module_info) = transaction.module_info(handle)
                 {

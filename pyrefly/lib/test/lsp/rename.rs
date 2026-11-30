@@ -1134,23 +1134,17 @@ fn rename_local_symbol(source: &str, position: usize) -> String {
     renamed
 }
 
-// Known bug: assignment and attribute cursors produce different, incomplete edits.
 #[test]
 fn test_rename_reassigned_class_field() {
     let source = "class C:\n    value = 1\n    value = 2\n\nprint(C.value)\n";
-    for (ordinal, (position, _)) in source.match_indices("value").enumerate() {
-        let expected = match ordinal {
-            1 => source.replacen("value", "renamed", 2),
-            2 => source
-                .replacen("value", "renamed", 1)
-                .replace("C.value", "C.renamed"),
-            _ => source.replace("value", "renamed"),
-        };
-        assert_eq!(expected, rename_local_symbol(source, position));
+    for (position, _) in source.match_indices("value") {
+        assert_eq!(
+            source.replace("value", "renamed"),
+            rename_local_symbol(source, position)
+        );
     }
 }
 
-// Known bug: importers are omitted when starting at the later assignment.
 #[test]
 fn test_rename_reassigned_export() {
     for source in [
@@ -1174,7 +1168,7 @@ fn test_rename_reassigned_export() {
                 Require::Everything,
                 None,
             );
-            for (ordinal, (position, _)) in source.match_indices("value").enumerate() {
+            for (position, _) in source.match_indices("value") {
                 let definition = transaction
                     .find_definition(
                         &lib_handle,
@@ -1205,13 +1199,11 @@ fn test_rename_reassigned_export() {
                         text.replace_range(Range::<usize>::from(range), "renamed");
                     }
                 }
-                let expected_consumer = if ordinal == 1 {
-                    consumer.to_owned()
-                } else {
-                    consumer.replace("value", "renamed")
-                };
                 assert_eq!(
-                    (source.replace("value", "renamed"), expected_consumer),
+                    (
+                        source.replace("value", "renamed"),
+                        consumer.replace("value", "renamed")
+                    ),
                     (renamed_lib, renamed_consumer)
                 );
             }
@@ -1230,7 +1222,6 @@ fn test_rename_reassigned_later_annotation() {
     }
 }
 
-// Known bug: excluding the requested declaration still misses the attribute use.
 #[test]
 fn test_rename_reassigned_class_field_without_declaration() {
     let source = "class C:\n    value = 1\n    value = 2\n\nprint(C.value)\n";
@@ -1245,7 +1236,12 @@ fn test_rename_reassigned_class_field_without_declaration() {
     for range in references.into_iter().rev() {
         renamed.replace_range(Range::<usize>::from(range), "renamed");
     }
-    assert_eq!(source.replacen("value", "renamed", 1), renamed);
+    assert_eq!(
+        source
+            .replacen("value", "renamed", 1)
+            .replace("C.value", "C.renamed"),
+        renamed
+    );
 }
 
 #[test]
