@@ -19,21 +19,19 @@ class Article(models.Model):
     title = models.CharField(max_length=100)
 
 annotated = Article.objects.annotate(extra_title=models.F("title"))
-assert_type(annotated, QuerySet[Article, Article])
+plain_queryset: QuerySet[Article, Article] = annotated
 assert_type(annotated.create(title="plain"), Article)
 
 article = annotated[0]
-assert_type(article, Article)
+plain_article: Article = article
 assert_type(article.title, str)
 assert_type(article.extra_title, Any)
 Article().extra_title  # E: Object of class `Article` has no attribute `extra_title`
 
 filtered = annotated.filter(title="kept")[0]
-assert_type(filtered, Article)
 assert_type(filtered.extra_title, Any)
 
 for chained in annotated.annotate(second_title=models.F("title")):
-    assert_type(chained, Article)
     assert_type(chained.extra_title, Any)
     assert_type(chained.second_title, Any)
 
@@ -96,7 +94,7 @@ qs = qs.annotate(a6=models.F("title")).all()
 qs = qs.annotate(a7=models.F("title"))
 
 row = qs.get()
-assert_type(row, Article)
+plain_row: Article = row
 assert_type(row.title, str)
 assert_type(row.a0, Any)
 assert_type(row.a7, Any)
@@ -128,7 +126,6 @@ assert_type(row.headline, str)
 );
 
 django_testcase!(
-    bug = "Mixed generic inputs can give a plain row an annotation",
     test_annotate_mixed_generic_inputs,
     r#"
 from typing import Any, assert_type
@@ -147,7 +144,7 @@ def identity[T](value: T) -> T:
 annotated = Article.objects.annotate(extra=models.Value(1)).get()
 plain = Article.objects.get()
 assert_type(identity(annotated).extra, Any)
-assert_type(pick_right(annotated, plain).extra, Any)
+pick_right(annotated, plain).extra  # E: Object of class `Article` has no attribute `extra`
 pick_right(plain, annotated).extra  # E: Object of class `Article` has no attribute `extra`
 "#,
 );

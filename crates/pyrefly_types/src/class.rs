@@ -599,8 +599,6 @@ pub enum DjangoSpecialization<'a> {
         set_type: &'a Type,
         override_type: &'a Type,
     },
-    /// The fields that `QuerySet.annotate` adds to the rows of a model instance.
-    Annotations(&'a AnonymousTypedDictInner),
 }
 
 impl ClassType {
@@ -694,24 +692,21 @@ impl ClassType {
         )
     }
 
-    /// Attach the fields that `QuerySet.annotate` adds to a model row. The caller checks that the
-    /// class is a Django model, which needs the class's metadata.
-    pub fn with_django_annotations(self, fields: AnonymousTypedDictInner) -> Self {
+    /// Attach additional, guaranteed read-write instance fields. This specialization does not
+    /// coexist with another specialization on the same instance.
+    pub fn with_instance_fields(self, fields: AnonymousTypedDictInner) -> Self {
         Self(
             self.0,
             self.1.with_specialization(
-                SpecializationKind::Annotations,
+                SpecializationKind::InstanceFields,
                 [Type::AnonymousTypedDict(Box::new(fields))],
             ),
         )
     }
 
-    /// The fields that `QuerySet.annotate` added to this model row, if any.
-    pub fn django_annotations(&self) -> Option<&AnonymousTypedDictInner> {
-        match self.django_specialization() {
-            Some(DjangoSpecialization::Annotations(fields)) => Some(fields),
-            _ => None,
-        }
+    /// Additional fields guaranteed on this instance, but not on every instance of its class.
+    pub fn instance_fields(&self) -> Option<&AnonymousTypedDictInner> {
+        self.1.instance_fields()
     }
 
     /// Attach the unbound callable signature of a `partialmethod` descriptor.

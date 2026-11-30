@@ -3260,6 +3260,13 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
     ) -> Result<(), SubsetError> {
         let got = got_class.targs();
         let want = want_class.targs();
+        if let Some(want_fields) = want_class.instance_fields() {
+            let got_fields = got_class.instance_fields().ok_or(SubsetError::Other)?;
+            for (name, want_field) in &want_fields.fields {
+                let got_field = got_fields.field(name).ok_or(SubsetError::Other)?;
+                self.is_consistent(&got_field.ty, &want_field.ty)?;
+            }
+        }
         let params = want_class.tparams();
         let got = got.as_slice();
         let want = want.as_slice();

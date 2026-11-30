@@ -350,9 +350,8 @@ pub(crate) enum SpecializationKind {
     EffectiveBase,
     /// The read, assignment and override types of a field.
     Field,
-    /// The fields that `QuerySet.annotate` adds to a model row, stored as a
-    /// `Type::AnonymousTypedDict`.
-    Annotations,
+    /// Guaranteed additional instance fields, stored as a `Type::AnonymousTypedDict`.
+    InstanceFields,
 }
 
 impl SpecializationKind {
@@ -362,7 +361,7 @@ impl SpecializationKind {
             | Self::Queryset
             | Self::TargetPkType
             | Self::EffectiveBase
-            | Self::Annotations => 1,
+            | Self::InstanceFields => 1,
             Self::Field => 3,
         }
     }
@@ -388,7 +387,7 @@ impl Visit<Type> for TArgs {
                 SpecializationKind::PartialMethod
                 | SpecializationKind::TargetPkType
                 | SpecializationKind::Field
-                | SpecializationKind::Annotations,
+                | SpecializationKind::InstanceFields,
             ) => specialization.iter().for_each(|ty| ty.visit(f)),
         }
     }
@@ -415,7 +414,7 @@ impl VisitMut<Type> for TArgs {
                 SpecializationKind::PartialMethod
                 | SpecializationKind::TargetPkType
                 | SpecializationKind::Field
-                | SpecializationKind::Annotations,
+                | SpecializationKind::InstanceFields,
             ) => specialization.iter_mut().for_each(|ty| ty.visit_mut(f)),
         }
     }
@@ -511,11 +510,20 @@ impl TArgs {
                     override_type,
                 }
             }
-            (SpecializationKind::Annotations, [Type::AnonymousTypedDict(fields)]) => {
-                DjangoSpecialization::Annotations(fields)
-            }
+            (SpecializationKind::InstanceFields, [_]) => return None,
             _ => unreachable!("a specialization has as many types as its kind fixes"),
         })
+    }
+
+    pub(crate) fn instance_fields(&self) -> Option<&AnonymousTypedDictInner> {
+        let inner = self.0.as_deref()?;
+        if inner.specialization != Some(SpecializationKind::InstanceFields) {
+            return None;
+        }
+        match inner.split().1 {
+            [Type::AnonymousTypedDict(fields)] => Some(fields),
+            _ => unreachable!("instance fields are stored as an anonymous TypedDict"),
+        }
     }
 
     pub(crate) fn partialmethod_signature(&self) -> Option<&Type> {

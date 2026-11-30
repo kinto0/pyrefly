@@ -1856,7 +1856,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 return true;
             };
             let Some(field) = cls
-                .django_annotations()
+                .instance_fields()
                 .and_then(|fields| fields.field(attr_name))
             else {
                 return true;

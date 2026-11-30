@@ -195,7 +195,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         // The added fields live on the row's class type, so they survive every operation that
         // passes the row along as a type, including solving the type variables of generic
         // `QuerySet` methods. A later `annotate` overrides a field of the same name.
-        let mut fields = row.django_annotations().cloned().unwrap_or_default();
+        let mut fields = row.instance_fields().cloned().unwrap_or_default();
         for (name, ty) in attributes.0 {
             let field = TypedDictField {
                 ty,
@@ -211,7 +211,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 None => fields.fields.push((name, field)),
             }
         }
-        let row = row.clone().with_django_annotations(fields);
+        let row = row.clone().with_instance_fields(fields);
         base.targs_mut().as_mut()[1] = self.heap.mk_class_type(row);
         if queryset.is(KnownClass::DjangoQuerySet) {
             queryset = base;
@@ -226,7 +226,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let mut fields = SmallMap::new();
         for member in ty.clone().into_unions() {
             if let Type::ClassType(cls) = member
-                && let Some(annotations) = cls.django_annotations()
+                && let Some(annotations) = cls.instance_fields()
             {
                 for (name, field) in &annotations.fields {
                     fields.insert(name.clone(), field.ty.clone());
@@ -821,7 +821,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     &Instance::of_class(cls),
                 ))
             }
-            DjangoSpecialization::Annotations(_) => None,
             DjangoSpecialization::Queryset(queryset) => {
                 let manager_member =
                     self.get_class_member_with_defining_class(cls.class_object(), name);
