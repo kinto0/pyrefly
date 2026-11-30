@@ -1286,27 +1286,25 @@ assert_type(x, Any)
 // https://github.com/pyrefly-org/pyrefly/issues/4889: without first-use inference, an unsolved
 // type variable becomes an implicit `Any`.
 testcase!(
-    bug = "An unsolved type variable in `__new__`'s return is treated as a missing annotation",
     test_new_returns_unsolved_type_var,
     TestEnv::new_with_infer_with_first_use(false),
     r#"
-from typing import assert_type
+from typing import Any, assert_type
 class ViaNew:
     def __new__[T](cls) -> T: ...
-d: int = ViaNew()  # E: `ViaNew` is not assignable to `int`
-assert_type(ViaNew(), ViaNew)
+d: int = ViaNew()
+assert_type(ViaNew(), Any)
     "#,
 );
 
 testcase!(
-    bug = "A type variable in `__new__`'s return that is solved to `Any` gives the class",
     test_new_returns_type_var_solved_to_any,
     r#"
-from typing import assert_type
+from typing import Any, assert_type
 class FromArg:
     def __new__[T](cls, x: T) -> T: ...
 def f(x):
-    assert_type(FromArg(x), FromArg)
+    assert_type(FromArg(x), Any)
     "#,
 );
 

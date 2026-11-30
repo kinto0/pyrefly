@@ -1899,16 +1899,22 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     self.record_resolved_trace(arguments_range, &new_method);
                     recorded_trace = true;
                 }
+                // An implicit `Any` that comes from a type variable declared as the return of
+                // `__new__` stands for that annotation, not for a missing one.
+                let keeps_constructed_class = match &ret {
+                    Type::Any(AnyStyle::Error | AnyStyle::MissingImport) => true,
+                    Type::Any(AnyStyle::Implicit) => !new_method
+                        .toplevel_callable_signatures()
+                        .any(|(signature, _)| matches!(signature.ret, Type::Quantified(_))),
+                    _ => false,
+                };
                 if constructor_kind == ConstructorKind::TypeOfSelf {
                     // Pyright, mypy, and ty all infer `Self` for `type[Self]` construction
                     // regardless of the resolved `__new__` return annotation.
                     // TODO: flag incompatible `__new__` return annotations at the method definition.
                 } else if self.is_compatible_constructor_return(&ret, cls.class_object()) {
                     dunder_new_ret = Some(ret);
-                } else if !matches!(
-                    ret,
-                    Type::Any(AnyStyle::Error | AnyStyle::MissingImport | AnyStyle::Implicit)
-                ) {
+                } else if !keeps_constructed_class {
                     // The constructor spec makes an explicitly declared `Any` a foreign return:
                     // use that result and skip `__init__`, just as for another returned class.
                     // The error/implicit-Any exception above is our recovery policy, not a spec rule:
