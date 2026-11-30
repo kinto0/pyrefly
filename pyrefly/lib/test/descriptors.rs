@@ -1155,6 +1155,30 @@ def check(value: C) -> None:
 );
 
 testcase!(
+    bug = "Accessing a `cached_property` on its class should give `cached_property[int]`",
+    test_cached_property_class_access,
+    r#"
+from functools import cached_property
+from typing import Any, Callable, assert_type
+
+class C:
+    @cached_property
+    def foo(self) -> int:
+        return 42
+
+assert_type(C.foo, cached_property[int])  # E: assert_type((self: C) -> int, cached_property[int]) failed
+assert_type(C.foo.func, Callable[[Any], Any])  # E: assert_type(Unknown, (Any) -> Any) failed  # E: Object of class `property` has no attribute `func`
+assert_type(C.foo.attrname, str | None)  # E: assert_type(Unknown, str | None) failed  # E: Object of class `property` has no attribute `attrname`
+x: cached_property[int] = C.foo  # E: `(self: C) -> int` is not assignable to `cached_property[int]`
+
+class D(C):
+    @property
+    def foo(self) -> int:
+        return C.foo.func(self) + 1  # E: Object of class `property` has no attribute `func`
+    "#,
+);
+
+testcase!(
     test_property_decorated_with_lru_cache,
     r#"
 import functools
