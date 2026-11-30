@@ -71,7 +71,7 @@ pub enum SpecialDecorator<'a> {
     StaticMethod(Name),
     ClassMethod(Name),
     Property(Name, Option<ClassType>),
-    CachedProperty(Name),
+    CachedProperty(Name, Option<ClassType>),
     EnumMember,
     Override,
     Final,

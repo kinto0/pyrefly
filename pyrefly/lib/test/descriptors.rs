@@ -1167,14 +1167,14 @@ class C:
         return 42
 
 assert_type(C.foo, cached_property[int])  # E: assert_type((self: C) -> int, cached_property[int]) failed
-assert_type(C.foo.func, Callable[[Any], Any])  # E: assert_type(Unknown, (Any) -> Any) failed  # E: Object of class `property` has no attribute `func`
-assert_type(C.foo.attrname, str | None)  # E: assert_type(Unknown, str | None) failed  # E: Object of class `property` has no attribute `attrname`
-x: cached_property[int] = C.foo  # E: `(self: C) -> int` is not assignable to `cached_property[int]`
+assert_type(C.foo.func, Callable[[Any], Any])
+assert_type(C.foo.attrname, str | None)
+x: cached_property[int] = C.foo
 
 class D(C):
     @property
     def foo(self) -> int:
-        return C.foo.func(self) + 1  # E: Object of class `property` has no attribute `func`
+        return C.foo.func(self) + 1
     "#,
 );
 
@@ -1196,7 +1196,6 @@ def main() -> None:
 );
 
 testcase!(
-    bug = "cached_property is modeled as property",
     test_cached_property_attrname,
     r#"
 from functools import cached_property
@@ -1207,8 +1206,8 @@ class C:
     def foo(self) -> int:
         return 42
 
-reveal_type(C.foo.__name__)  # E: revealed type: str
-reveal_type(C.foo.attrname)  # E: revealed type: Unknown  # E: Object of class `property` has no attribute `attrname`
+reveal_type(C.foo.__name__)  # E: revealed type: Unknown  # E: Object of class `cached_property` has no attribute `__name__`
+reveal_type(C.foo.attrname)  # E: revealed type: str | None
     "#,
 );
 

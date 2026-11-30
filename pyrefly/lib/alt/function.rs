@@ -1275,7 +1275,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         for idx in &func.decorators {
             match self.get_special_decorator(self.get_idx(*idx)) {
                 Some(SpecialDecorator::StaticMethod(_)) => child_has_receiver = false,
-                Some(SpecialDecorator::Property(..) | SpecialDecorator::CachedProperty(_)) => {
+                Some(SpecialDecorator::Property(..) | SpecialDecorator::CachedProperty(..)) => {
                     accessor = Some(PropertyRole::Getter);
                 }
                 Some(SpecialDecorator::PropertySetter(_)) => accessor = Some(PropertyRole::Setter),
@@ -1386,7 +1386,14 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 ))
             }
             Some(CalleeKind::Class(ClassKind::CachedProperty(name))) => {
-                Some(SpecialDecorator::CachedProperty(name))
+                let descriptor_class = match &decorator.ty {
+                    Type::ClassDef(cls) => {
+                        Some(self.promote_nontypeddict_silently_to_classtype(cls))
+                    }
+                    Type::SpecializedClassDef(cls) => Some(cls.clone()),
+                    _ => None,
+                };
+                Some(SpecialDecorator::CachedProperty(name, descriptor_class))
             }
             Some(CalleeKind::Class(ClassKind::EnumMember)) => Some(SpecialDecorator::EnumMember),
             Some(CalleeKind::Function(FunctionKind::Override)) => Some(SpecialDecorator::Override),
@@ -1454,13 +1461,13 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 });
                 true
             }
-            SpecialDecorator::CachedProperty(_) => {
+            SpecialDecorator::CachedProperty(_, descriptor_class) => {
                 flags.property_metadata = Some(PropertyMetadata {
                     role: PropertyRole::Getter,
                     getter: self.heap.mk_any_error(),
                     setter: None,
                     has_deleter: false,
-                    descriptor_class: None,
+                    descriptor_class: descriptor_class.clone().map(Box::new),
                 });
                 flags.is_cached_property = true;
                 true
@@ -1993,7 +2000,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             SpecialDecorator::StaticMethod(name) => name.as_str(),
             SpecialDecorator::ClassMethod(name) => name.as_str(),
             SpecialDecorator::Property(name, _) => name.as_str(),
-            SpecialDecorator::CachedProperty(name) => name.as_str(),
+            SpecialDecorator::CachedProperty(name, _) => name.as_str(),
             SpecialDecorator::EnumMember => "member",
             SpecialDecorator::Override => "override",
             SpecialDecorator::Final => "final",
