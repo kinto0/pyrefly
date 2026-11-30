@@ -658,7 +658,10 @@ impl<'a> Transaction<'a> {
                 *handle.sys_info(),
                 definition_kind,
                 TextRangeWithModule::new(module_info, id.range()),
-                ReferenceOptions::all(true),
+                ReferenceOptions {
+                    include_reassignments: false,
+                    ..ReferenceOptions::all(true)
+                },
             ) {
                 return references;
             }

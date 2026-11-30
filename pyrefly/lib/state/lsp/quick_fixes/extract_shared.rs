@@ -5,12 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use std::collections::HashSet;
+
 use pyrefly_build::handle::Handle;
 use pyrefly_python::ast::Ast;
 use pyrefly_python::module::Module;
 use pyrefly_python::symbol_kind::SymbolKind;
+use pyrefly_util::visit::Visit;
 use ruff_python_ast::AnyNodeRef;
 use ruff_python_ast::Expr;
+use ruff_python_ast::ExprCall;
 use ruff_python_ast::ExprContext;
 use ruff_python_ast::ModModule;
 use ruff_python_ast::Parameters;
@@ -36,6 +40,33 @@ use crate::types::type_output::AnnotationPart;
 use crate::types::types::Type;
 
 pub(crate) const DEFAULT_INDENT: &str = "    ";
+
+/// Visits referenced calls in a root expression's callee chain. Their argument ranges are
+/// disjoint, unlike references nested inside an enclosing call's arguments.
+pub(crate) fn visit_referenced_calls(
+    ast: &ModModule,
+    references: &HashSet<TextRange>,
+    mut visit: impl FnMut(&ExprCall),
+) {
+    fn walk(expr: &Expr, references: &HashSet<TextRange>, visit: &mut impl FnMut(&ExprCall)) {
+        match expr {
+            Expr::Call(call) => {
+                let name_range = match call.func.as_ref() {
+                    Expr::Name(name) => Some(name.range()),
+                    Expr::Attribute(attribute) => Some(attribute.attr.range),
+                    _ => None,
+                };
+                if name_range.is_some_and(|range| references.contains(&range)) {
+                    visit(call);
+                }
+                walk(&call.func, references, visit);
+            }
+            Expr::Attribute(attribute) => walk(&attribute.value, references, visit),
+            _ => {}
+        }
+    }
+    ast.visit(&mut |expr| walk(expr, references, &mut visit));
+}
 
 pub(crate) fn split_selection<'a>(
     selection_text: &'a str,

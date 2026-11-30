@@ -36,7 +36,6 @@ use crate::test::util::get_batched_lsp_operations_report_allow_error;
 use crate::test::util::mk_multi_file_state;
 use crate::test::util::mk_multi_file_state_assert_no_errors;
 use crate::test::util::mk_multi_file_state_with_env;
-use crate::types::types::Type;
 
 fn apply_patch(info: &ModuleInfo, range: TextRange, patch: String) -> (String, String) {
     let before = info.contents().as_str().to_owned();
@@ -7055,7 +7054,6 @@ def caller():
     assert_eq!(expected.trim(), updated.trim());
 }
 
-// Known bug: inference includes arguments to a different function value bound to the name.
 #[test]
 fn infer_parameter_annotations_preserves_function_rebinding() {
     let code = "def f(x):\n    pass\nf(1)\nf = lambda x: x\nf(\"s\")\n";
@@ -7066,19 +7064,12 @@ fn infer_parameter_annotations_preserves_function_rebinding() {
     let original_argument = transaction
         .get_type_trace(handle, find_nth_range(code, "1", 1))
         .unwrap();
-    let rebound_argument = transaction
-        .get_type_trace(handle, find_nth_range(code, "\"s\"", 1))
-        .unwrap();
     let annotations =
         transaction.infer_parameter_annotations(handle, &mut state.cancellable_transaction());
     assert_eq!(annotations.len(), 1);
-    assert_eq!(
-        annotations[0].ty,
-        Some(Type::union(vec![original_argument, rebound_argument]))
-    );
+    assert_eq!(annotations[0].ty, Some(original_argument));
 }
 
-// Known bug: callee verification skips the inner call of a chained call expression.
 #[test]
 fn change_signature_preserves_nested_call_arguments() {
     let code = r#"
@@ -7101,12 +7092,11 @@ def f():
 #      ^
     return g
 
-result = f(7)(42)
+result = f()(42)
 "#;
     assert_eq!(expected.trim(), updated.trim());
 }
 
-// Known bug: callee verification skips the inner call of a chained call expression.
 #[test]
 fn introduce_parameter_preserves_nested_call_arguments() {
     let code = r#"
@@ -7137,7 +7127,7 @@ def f(param):
     )
     return g
 
-result = f()(42)
+result = f(1)(42)
 "#;
     assert_eq!(expected.trim(), updated.trim());
 }
@@ -7542,24 +7532,23 @@ def sink(values):
     assert_no_extract_action(code);
 }
 
-// Known bug: symbol-wide references substitute the exception binding and its reads.
 #[test]
 fn inline_variable_preserves_exception_rebinding() {
     let code = "value = 1\nprint(value)\n#     ^\ntry:\n    pass\nexcept ValueError as value:\n    print(value)\n";
     let updated =
         apply_first_inline_variable_action(code).expect("expected inline variable action");
-    let expected = "print(1)\n#     ^\ntry:\n    pass\nexcept ValueError as 1:\n    print(1)\n";
+    let expected =
+        "print(1)\n#     ^\ntry:\n    pass\nexcept ValueError as value:\n    print(value)\n";
     assert_eq!(expected, updated);
 }
 
-// Known bug: symbol-wide references turn the capture into a literal pattern.
 #[test]
 fn inline_variable_preserves_match_rebinding() {
     let code = "value = 1\nprint(value)\n#     ^\nsubject = 2\nmatch subject:\n    case value:\n        print(value)\n";
     let updated =
         apply_first_inline_variable_action(code).expect("expected inline variable action");
     let expected =
-        "print(1)\n#     ^\nsubject = 2\nmatch subject:\n    case 1:\n        print(1)\n";
+        "print(1)\n#     ^\nsubject = 2\nmatch subject:\n    case value:\n        print(value)\n";
     assert_eq!(expected, updated);
 }
 

@@ -347,6 +347,9 @@ pub struct ReferenceOptions {
     /// call hierarchy). Consumers that *rewrite* them — rename — must set this to false, or
     /// they would turn `Foo()` into `<new name>()`.
     pub include_constructor_call_sites: bool,
+    /// Include other assignments to the same symbol and the uses reaching those assignments.
+    /// Value-sensitive consumers must disable this to keep references to one definition.
+    pub include_reassignments: bool,
 }
 
 impl ReferenceOptions {
@@ -356,6 +359,7 @@ impl ReferenceOptions {
             include_declaration,
             include_interface_declaration: true,
             include_constructor_call_sites: true,
+            include_reassignments: true,
         }
     }
 
@@ -366,6 +370,7 @@ impl ReferenceOptions {
             include_declaration,
             include_interface_declaration: true,
             include_constructor_call_sites: false,
+            include_reassignments: true,
         }
     }
 }
@@ -4903,7 +4908,7 @@ impl<'a> Transaction<'a> {
         definition_metadata: &DefinitionMetadata,
         definition_name: &Name,
         definition_range: TextRange,
-        include_declaration: bool,
+        options: ReferenceOptions,
     ) -> Option<Vec<TextRange>> {
         let mut references = match definition_metadata {
             DefinitionMetadata::Attribute => self.local_attribute_references_from_local_definition(
@@ -4917,6 +4922,7 @@ impl<'a> Transaction<'a> {
                     handle,
                     definition_range,
                     definition_name,
+                    options.include_reassignments,
                 )
                 .unwrap_or_default(),
             DefinitionMetadata::VariableOrAttribute(_) => [
@@ -4929,6 +4935,7 @@ impl<'a> Transaction<'a> {
                     handle,
                     definition_range,
                     definition_name,
+                    options.include_reassignments,
                 )
                 .unwrap_or_default(),
             ]
@@ -4972,7 +4979,7 @@ impl<'a> Transaction<'a> {
                 }
             }
         }
-        if include_declaration {
+        if options.include_declaration {
             references.push(definition_range);
         }
         Some(references)
@@ -5001,7 +5008,7 @@ impl<'a> Transaction<'a> {
                 &definition_metadata,
                 &definition_name,
                 definition_range,
-                options.include_declaration,
+                options,
             )?
         };
         if is_attribute && let Some(answers) = self.get_answers(handle) {
@@ -5269,6 +5276,7 @@ impl<'a> Transaction<'a> {
         handle: &Handle,
         definition_range: TextRange,
         expected_name: &Name,
+        include_reassignments: bool,
     ) -> Option<Vec<TextRange>> {
         let mut references = Vec::new();
         if let Some(mod_module) = self.get_ast(handle) {
@@ -5287,7 +5295,7 @@ impl<'a> Transaction<'a> {
                 (def_handle.path() == handle.path()).then_some(export.location)
             };
             let mut definition_ranges = HashSet::from([definition_range]);
-            if let Some(answers) = self.get_answers(handle) {
+            if include_reassignments && let Some(answers) = self.get_answers(handle) {
                 let bindings = answers.bindings();
                 // An Anywhere binding groups all assignments to one name in one scope.
                 // References must include every assignment, regardless of the current flow.

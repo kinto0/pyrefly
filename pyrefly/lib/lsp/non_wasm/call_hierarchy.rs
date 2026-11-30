@@ -369,7 +369,10 @@ impl CancellableTransaction<'_> {
                         definition_kind.clone(),
                         patched_definition.range,
                         &patched_definition.module,
-                        ReferenceOptions::all(true),
+                        ReferenceOptions {
+                            include_reassignments: false,
+                            ..ReferenceOptions::all(true)
+                        },
                     )
                     .unwrap_or_default();
 

@@ -13,7 +13,6 @@ use lsp_types::CodeActionKind;
 use pyrefly_build::handle::Handle;
 use pyrefly_python::ast::Ast;
 use pyrefly_python::module_path::ModulePath;
-use pyrefly_util::visit::Visit;
 use ruff_python_ast::AnyNodeRef;
 use ruff_python_ast::Expr;
 use ruff_python_ast::ExprCall;
@@ -39,12 +38,12 @@ use super::extract_shared::is_local_scope_stmt;
 use super::extract_shared::split_selection;
 use super::extract_shared::unique_name;
 use super::extract_shared::validate_non_empty_selection;
+use super::extract_shared::visit_referenced_calls;
 use super::types::LocalRefactorCodeAction;
 use crate::module::module_info::ModuleInfo;
 use crate::state::lsp::FindPreference;
 use crate::state::lsp::ReferenceOptions;
 use crate::state::lsp::Transaction;
-use crate::state::lsp::callee_kind_from_call;
 
 const DEFAULT_PARAMETER_PREFIX: &str = "param";
 
@@ -514,7 +513,10 @@ fn build_callsite_edits(
             definition.metadata.clone(),
             definition.definition_range,
             &definition.module,
-            ReferenceOptions::textual_only(true),
+            ReferenceOptions {
+                include_reassignments: false,
+                ..ReferenceOptions::textual_only(true)
+            },
         ) else {
             continue;
         };
@@ -527,32 +529,8 @@ fn build_callsite_edits(
         let ref_set: HashSet<TextRange> = refs.into_iter().collect();
         let mut module_edits = Vec::new();
         let mut failed = false;
-        ast.as_ref().visit(&mut |expr| {
+        visit_referenced_calls(ast.as_ref(), &ref_set, |call| {
             if failed {
-                return;
-            }
-            let Expr::Call(call) = expr else {
-                return;
-            };
-            if !ref_set
-                .iter()
-                .any(|range| call.func.range().contains(range.start()))
-            {
-                return;
-            }
-            // Reassignment can bind the same name to a different function value.
-            if !transaction
-                .get_callee_location(
-                    &module_handle,
-                    &callee_kind_from_call(call),
-                    FindPreference::default(),
-                )
-                .iter()
-                .any(|callee| {
-                    callee.module.path() == definition.module.path()
-                        && callee.range == definition.definition_range
-                })
-            {
                 return;
             }
             let Some(argument_text) = build_argument_expression_for_call(
