@@ -1220,6 +1220,35 @@ fn test_rename_reassigned_export() {
 }
 
 #[test]
+fn test_rename_reassigned_later_annotation() {
+    let source = "value = 1\nvalue: int = 2\nprint(value)\n";
+    for (position, _) in source.match_indices("value") {
+        assert_eq!(
+            source.replace("value", "renamed"),
+            rename_local_symbol(source, position)
+        );
+    }
+}
+
+// Known bug: excluding the requested declaration still misses the attribute use.
+#[test]
+fn test_rename_reassigned_class_field_without_declaration() {
+    let source = "class C:\n    value = 1\n    value = 2\n\nprint(C.value)\n";
+    let (state, handle) = TestEnv::one("main", source).to_state();
+    let handle = handle("main");
+    let position = TextSize::try_from(source.match_indices("value").nth(1).unwrap().0).unwrap();
+    let mut transaction = state.transaction();
+    transaction.run(&[handle.dupe()], Require::Everything, None);
+    let references =
+        transaction.find_local_references(&handle, position, ReferenceOptions::textual_only(false));
+    let mut renamed = source.to_owned();
+    for range in references.into_iter().rev() {
+        renamed.replace_range(Range::<usize>::from(range), "renamed");
+    }
+    assert_eq!(source.replacen("value", "renamed", 1), renamed);
+}
+
+#[test]
 fn test_rename_variable_across_branches() {
     let source = r#"
 def consume(val: object, wgt: object) -> None: ...
