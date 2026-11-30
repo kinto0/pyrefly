@@ -80,6 +80,23 @@ assert_type(g(), list[list[list[Any]]])
 "#,
 );
 
+// A non-generic class cannot nest any deeper, so truncation keeps it at the depth limit.
+testcase!(
+    test_return_truncation_keeps_non_generic_leaf,
+    r#"
+from typing import Any, assert_type
+
+def f():
+    return [([1],)]
+
+def g():
+    return [([[1]],)]
+
+assert_type(f(), list[tuple[list[int]]])
+assert_type(g(), list[tuple[list[Any]]])
+"#,
+);
+
 testcase!(
     test_recursive_return_inner_union_truncation,
     r#"

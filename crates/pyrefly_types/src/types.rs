@@ -1451,10 +1451,10 @@ impl Type {
     ///
     /// **Depth** (`max_depth`): A top-down counter tracks how many more container
     /// levels are permitted. `ClassType` and `Tuple` each consume one depth level;
-    /// other composite types (Union, Callable, …) are transparent. A container
-    /// encountered when `remaining == 0` is replaced with `any`; otherwise it is
-    /// kept and its children are processed with `remaining - 1`. Transparent
-    /// composites pass the same budget to their children unchanged.
+    /// other composite types (Union, Callable, …) are transparent. A tuple or
+    /// generic class encountered when `remaining == 0` is replaced with `any`;
+    /// otherwise it is kept and its children are processed with `remaining - 1`.
+    /// Transparent composites pass the same budget to their children unchanged.
     ///
     /// **Inner union width** (`max_inner_union_width`): Any `Union` encountered
     /// *while recursing inside a container's children or a transparent composite*
@@ -1493,10 +1493,7 @@ impl Type {
         /// recurse via `truncate_inner` so all descendants are checked.
         fn truncate(ty: Type, remaining: usize, max_inner_union_width: usize, any: &Type) -> Type {
             match ty {
-                Type::ClassType(ct) if remaining == 0 => {
-                    let _ = ct;
-                    any.clone()
-                }
+                Type::ClassType(ct) if remaining == 0 && !ct.targs().is_empty() => any.clone(),
                 Type::ClassType(mut ct) => {
                     for targ in ct.targs_mut().as_mut().iter_mut() {
                         let orig = std::mem::replace(targ, any.clone());
