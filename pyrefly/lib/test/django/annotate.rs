@@ -126,3 +126,45 @@ assert_type(row.total, Any)
 assert_type(row.headline, str)
 "#,
 );
+
+django_testcase!(
+    bug = "Mixed generic inputs can give a plain row an annotation",
+    test_annotate_mixed_generic_inputs,
+    r#"
+from typing import Any, assert_type
+
+from django.db import models
+
+class Article(models.Model):
+    title = models.CharField(max_length=100)
+
+def pick_right[T](left: T, right: T) -> T:
+    return right
+
+def identity[T](value: T) -> T:
+    return value
+
+annotated = Article.objects.annotate(extra=models.Value(1)).get()
+plain = Article.objects.get()
+assert_type(identity(annotated).extra, Any)
+assert_type(pick_right(annotated, plain).extra, Any)
+pick_right(plain, annotated).extra  # E: Object of class `Article` has no attribute `extra`
+"#,
+);
+
+django_testcase!(
+    bug = "An instance annotation is treated as a special method",
+    test_annotate_does_not_make_row_callable,
+    r#"
+from typing import Any, assert_type
+
+from django.db import models
+
+class Article(models.Model):
+    title = models.CharField(max_length=100)
+
+row = Article.objects.annotate(__call__=models.Value(1)).get()
+assert_type(row.__call__, Any)
+row()
+"#,
+);
