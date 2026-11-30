@@ -929,6 +929,22 @@ def f(cls: type) -> None:
 "#,
 );
 
+// For type checkers other than mypy, `AttrsInstance` is an empty protocol that every class matches,
+// so an `or` of two `has` guards must not join back to the unnarrowed `type[object]`.
+attrs_testcase!(
+    test_attrs_has_or_narrowing,
+    r#"
+from typing import assert_type
+import attr
+import attrs
+
+foo = object
+if attrs.has(foo) or attr.has(foo):
+    assert_type(foo, type[attr.AttrsInstance])
+    foo.__attrs_attrs__
+"#,
+);
+
 attrs_testcase!(
     test_attrs_fields_type_value,
     r#"
