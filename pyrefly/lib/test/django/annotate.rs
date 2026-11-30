@@ -105,9 +105,9 @@ row.missing  # E: Object of class `Article` has no attribute `missing`
 );
 
 django_testcase!(
-    test_annotate_shadows_method,
+    test_annotate_preserves_member_types,
     r#"
-from typing import Any, assert_type
+from typing import assert_type
 
 from django.db import models
 
@@ -122,7 +122,7 @@ class Article(models.Model):
         return self.title
 
 row = Article.objects.annotate(total=models.Count("id"), headline=models.F("title")).get()
-assert_type(row.total, Any)
+assert_type(row.total(), int)
 assert_type(row.headline, str)
 "#,
 );
@@ -153,7 +153,6 @@ pick_right(plain, annotated).extra  # E: Object of class `Article` has no attrib
 );
 
 django_testcase!(
-    bug = "An instance annotation is treated as a special method",
     test_annotate_does_not_make_row_callable,
     r#"
 from typing import Any, assert_type
@@ -165,6 +164,6 @@ class Article(models.Model):
 
 row = Article.objects.annotate(__call__=models.Value(1)).get()
 assert_type(row.__call__, Any)
-row()
+row()  # E: Expected a callable, got `Article`
 "#,
 );

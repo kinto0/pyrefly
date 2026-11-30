@@ -821,23 +821,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     &Instance::of_class(cls),
                 ))
             }
-            DjangoSpecialization::Annotations(annotations) => {
-                let field = annotations.field(name)?;
-                // Django assigns annotations with `setattr`, so they shadow methods and plain
-                // class attributes. A property keeps its type because assignment goes through
-                // it, and Django rejects annotations named like a model field.
-                if let Some(member) = self.get_class_member(cls.class_object(), name)
-                    && (member.is_property()
-                        || self.django_field_instance_types(&member.ty()).is_some())
-                {
-                    return None;
-                }
-                Some(self.as_instance_attribute(
-                    name,
-                    &ClassField::new_synthesized(field.ty.clone()),
-                    &Instance::of_class(cls),
-                ))
-            }
+            DjangoSpecialization::Annotations(_) => None,
             DjangoSpecialization::Queryset(queryset) => {
                 let manager_member =
                     self.get_class_member_with_defining_class(cls.class_object(), name);

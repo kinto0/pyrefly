@@ -1843,13 +1843,28 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 }),
         }
     }
-    /// Look up an attribute using only class field declarations, iterating over all union
-    /// branches. Does not fall back to `__getattr__`/`__getattribute__`.
+    /// Look up declared and per-instance attributes across union branches without falling back
+    /// to `__getattr__` or `__getattribute__`.
     fn lookup_attr_static(&self, base: AttributeBase, attr_name: &Name) -> LookupResult {
         let mut acc = LookupResult::empty();
         for base1 in base.0 {
             self.lookup_attr_static1(base1, attr_name, &mut acc);
         }
+        acc.not_found.retain(|missing| {
+            let NotFoundOn::ClassInstance(_, base @ AttributeBase1::ClassInstance(cls)) = missing
+            else {
+                return true;
+            };
+            let Some(field) = cls
+                .django_annotations()
+                .and_then(|fields| fields.field(attr_name))
+            else {
+                return true;
+            };
+            acc.found
+                .push((Attribute::simple(field.ty.clone()), base.clone()));
+            false
+        });
         acc
     }
 
