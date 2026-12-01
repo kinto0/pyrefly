@@ -147,7 +147,9 @@ fn is_static_primitive(ty: &Type) -> bool {
 /// Given an `ExprAttribute` (e.g. `self.x`), looks up the type of the base
 /// expression from the trace, extracts the class, and resolves the attribute
 /// via `KeyClassField`. Returns `None` if any step fails (e.g. the base is
-/// not a class instance, or the attribute is not a known class field).
+/// not a class instance, or the attribute is not a known class field). The
+/// class's module is looked up as `handle`'s module imports it, which can be
+/// a copy checked in that module's Python environment.
 fn lookup_attr_type(
     attr: &ExprAttribute,
     answers: &Answers,
@@ -159,11 +161,8 @@ fn lookup_attr_type(
         Type::ClassType(ct) | Type::SelfType(ct) => ct.class_object(),
         _ => return None,
     };
-    let class_handle = Handle::new(
-        class.module_name(),
-        class.module_path().dupe(),
-        handle.sys_info().dupe(),
-    );
+    let class_handle =
+        transaction.imported_handle(handle, class.module_name(), class.module_path().dupe());
     let class_answers = transaction.get_answers(&class_handle)?;
     let class_bindings = class_answers.bindings();
     let key = KeyClassField(class.index(), attr.attr.id.clone());

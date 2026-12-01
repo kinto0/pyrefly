@@ -7,15 +7,25 @@
 
 //! Tests for the CinderX type report.
 
+use std::fs;
 use std::path::PathBuf;
 
+use dupe::Dupe;
 use pretty_assertions::assert_eq;
+use pyrefly_python::module_name::ModuleName;
+use pyrefly_python::module_path::ModulePath;
+use pyrefly_util::thread_pool::TEST_THREAD_COUNT;
+use tempfile::TempDir;
 
+use crate::commands::config_finder::default_config_finder;
+use crate::config::config::ConfigFile;
+use crate::lsp::non_wasm::module_helpers::handle_from_module_path;
 use crate::report::cinderx::collect::collect_module_types;
 use crate::report::cinderx::display::format_module_types;
 use crate::report::cinderx::types::StructuredType;
 use crate::report::cinderx::write_results;
 use crate::state::require::Require;
+use crate::state::state::State;
 use crate::test::util::TestEnv;
 
 /// Minimal `__static__` stub for CinderX primitive type tests.
@@ -550,5 +560,51 @@ def f(b: Base) -> None:
     assert!(
         output.contains("contextual: __static__.int64"),
         "Expected contextual type __static__.int64 from Base.x.\nOutput:\n{output}"
+    );
+}
+
+/// A module that the app imports from a Python environment outside any config is checked only in
+/// the app's environment, so the declared type of one of its class's attributes is read from that
+/// copy of the module.
+#[test]
+fn test_attr_contextual_type_of_a_class_checked_in_the_importer_environment() {
+    let temp_dir = TempDir::new().unwrap();
+    let root = temp_dir.path();
+    fs::create_dir_all(root.join("app")).unwrap();
+    fs::create_dir_all(root.join("env")).unwrap();
+    fs::write(
+        root.join("app").join(ConfigFile::PYREFLY_FILE_NAME),
+        "site-packages-path = ['../env']\nskip-interpreter-query = true\n",
+    )
+    .unwrap();
+    fs::write(root.join("env").join("__static__.py"), STATIC_MODULE_STUB).unwrap();
+    fs::write(
+        root.join("env").join("foo.py"),
+        "from __static__ import int64\nclass Base:\n    x: int64\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("app").join("main.py"),
+        "import foo\ndef f(b: foo.Base) -> None:\n    b.x = 42\n",
+    )
+    .unwrap();
+    let state = State::new(default_config_finder(None), TEST_THREAD_COUNT);
+    let main = handle_from_module_path(
+        &state,
+        ModulePath::filesystem(root.join("app").join("main.py")),
+    );
+    let mut transaction = state.new_transaction(Require::Everything, None);
+    transaction.run(&[main.dupe()], Require::Everything, None);
+    let foo = transaction
+        .import_handle(&main, ModuleName::from_str("foo"), None)
+        .finding()
+        .unwrap();
+    assert!(foo.importer_site_package_path().is_some());
+
+    let data = collect_module_types(&transaction, &main).expect("should collect types");
+    let output = format_module_types(&data.entries, &data.locations);
+    assert!(
+        output.contains("contextual: __static__.int64"),
+        "Expected contextual type __static__.int64 from foo.Base.x.\nOutput:\n{output}"
     );
 }
