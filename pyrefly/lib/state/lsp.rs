@@ -472,14 +472,11 @@ pub(crate) fn attribute_symbol_kind_from_type(ty: &Type) -> SymbolKind {
         }
         ty if ty.is_toplevel_callable() => {
             // A callable attribute is a method unless its metadata proves it is a free
-            // function. Overloads and bound dunder methods (e.g. `__getitem__`, an
-            // overloaded operator) carry no directly resolvable definition metadata, so they
-            // must default to method rather than function.
-            let is_function = ty.toplevel_func_metadata().is_some_and(|meta| {
-                meta.kind
-                    .to_func_symbol()
-                    .is_some_and(|symbol| symbol.cls.is_none())
-            });
+            // function. A callable with no function metadata, such as a `Callable`-typed
+            // attribute, defaults to method.
+            let is_function = ty
+                .toplevel_func_metadata()
+                .is_some_and(|meta| meta.kind.class().is_none());
             if is_function {
                 SymbolKind::Function
             } else {

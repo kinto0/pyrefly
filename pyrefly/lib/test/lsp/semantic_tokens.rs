@@ -3568,7 +3568,7 @@ token-type: string, token-modifiers: [escapeSequence]
     );
 }
 
-// BUG: a function that the solver special-cases, accessed through its module, must be a function.
+// A function that the solver special-cases is a function when accessed through its module.
 #[test]
 fn special_cased_module_function_test() {
     let code = r#"
@@ -3586,7 +3586,7 @@ line: 2, column: 0, length: 11, text: dataclasses
 token-type: namespace
 
 line: 2, column: 12, length: 5, text: field
-token-type: method
+token-type: function
 "#,
     );
 }
