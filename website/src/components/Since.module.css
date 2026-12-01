@@ -1,0 +1,36 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.block {
+    display: flow-root;
+}
+
+/* Floats the badge beside the block's first heading or line. */
+.block > .badge {
+    float: right;
+    margin-left: 0.5rem;
+}
+
+.inline > .badge {
+    margin-right: 0.25rem;
+}
+
+.badge {
+    display: inline-block;
+    padding: 0 0.5rem;
+    border: 1px solid var(--ifm-color-emphasis-400);
+    border-radius: 0.75rem;
+    color: var(--ifm-color-emphasis-700);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+    white-space: nowrap;
+}
+
+.unavailable {
+    opacity: 0.45;
+}
