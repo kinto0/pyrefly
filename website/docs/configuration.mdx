@@ -584,6 +584,8 @@ these to match the environment you'll be running in.
 - Default: `false`
 - Flag equivalent: `--skip-interpreter-query`
 
+<Since version="1.6.0">
+
 ### `disable-pythonpath-warning`
 
 Don't warn that the `PYTHONPATH` environment variable is set when Pyrefly queries a
@@ -594,6 +596,8 @@ because checks in other environments may not include these paths.
 - Type: bool
 - Default: `false`
 - Flag equivalent: `--disable-pythonpath-warning`
+
+</Since>
 
 ### `typeshed-path`
 
@@ -1222,6 +1226,8 @@ set `infer-return-types` to `"never"` in your config or pass it as a flag.
 - Default: `"checked"`
 - Flag equivalent: `--infer-return-types`
 
+<Since version="1.6.0">
+
 ### `legacy-generator-send-type`
 
 When Pyrefly infers a generator's return type, its send type defaults to `object`,
@@ -1233,6 +1239,8 @@ leaves it off.
 
 - Type: boolean
 - Default: `false`
+
+</Since>
 
 <Since version="1.5.0">
 
@@ -1286,6 +1294,8 @@ in per-file `pyrefly check`; for per-file `check`,
 
 </Since>
 
+<Since version="1.6.0">
+
 ### `class-decorator-behavior`
 
 Controls whether class decorators change the type bound to a class name.
@@ -1308,6 +1318,8 @@ class-decorator-behavior = "ignore"
 - Type: one of `"ignore"`, `"typed-only"`
 - Default: `"ignore"` for `basic` and `legacy`, `"typed-only"` otherwise
 - Flag equivalent: `--class-decorator-behavior`
+
+</Since>
 
 ### `strict-callable-subtyping`
 
@@ -1936,7 +1948,7 @@ We currently allow the following config options to be overridden in a SubConfig:
 - <Since version="1.3.0">`replace-untyped-imports-with-any`</Since>
 - `check-unannotated-defs`
 - `infer-return-types`
-- `class-decorator-behavior`
+- <Since version="1.6.0">`class-decorator-behavior`</Since>
 - `ignore-errors-in-generated-code`
 - `permissive-ignores`
 - `enabled-ignores`

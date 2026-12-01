@@ -50,6 +50,8 @@ pyrefly check --report-scip index.scip \
 External package identities come from installed distribution metadata, and bundled standard-library stubs use the Python version
 configured for the project.
 
+<Since version="1.6.0">
+
 ## Test code
 
 Occurrences in test code get the SCIP `Test` role. Test code is:
@@ -58,6 +60,8 @@ Occurrences in test code get the SCIP `Test` role. Test code is:
   configuration file of the project root (by default `test_*.py` and `*_test.py`), and every
   `conftest.py`;
 - every class that derives from `unittest.TestCase`, wherever it is defined.
+
+</Since>
 
 ## Compatibility
 

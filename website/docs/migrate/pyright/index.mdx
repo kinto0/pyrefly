@@ -183,8 +183,8 @@ diagnostics in the IDE.
 
 <Since version="1.5.0">
 
-When a BasedPyright baseline is on disk, `pyrefly init` sets
-`baseline-matching-mode = "column-ordered"` and `baseline-auto-update = true`.
+When a BasedPyright baseline is on disk, <Since version="1.6.0">`pyrefly init` sets
+`baseline-matching-mode = "column-ordered"` and `baseline-auto-update = true`.</Since>
 It asks whether to create `pyrefly_baseline.json` from Pyrefly's current errors,
 not BasedPyright's entries. Yes adds `baseline = "pyrefly_baseline.json"` and
 fills the file; no leaves `baseline` unset and continues with the normal check
