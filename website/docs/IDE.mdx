@@ -138,6 +138,8 @@ Workspace kill switch for Pyrefly type-error diagnostics. When `true`, all error
 
 There is no override that bypasses an in-config disable. If a project ships with `disable-type-errors-in-ide = true` and you want to see errors locally, remove the flag from your `pyrefly.toml`.
 
+<Since deprecated="1.0.0">
+
 #### `python.pyrefly.displayTypeErrors` (deprecated)
 
 **Type:** enum (`default`, `force-on`, `force-off`, `error-missing-imports`) &nbsp; **Default:** `"default"`
@@ -152,6 +154,8 @@ Legacy mapping onto the new model:
 - `force-off` -> `disableTypeErrors = true` (workspace kill switch). No effect on Pyrefly's behavior for files without a Pyrefly configuration.
 - `default` resets both new settings to their unset values (`typeCheckingMode = "auto"`, `disableTypeErrors = false`). Use it to clear a previous `force-on` / `force-off` setting.
 - `error-missing-imports` was removed in v0.64.0 and now behaves identically to `default`.
+
+</Since>
 
 <Since version="1.1.0">
 
@@ -370,6 +374,8 @@ Extra directories to resolve imports from, appended to the [`search-path`](../co
 
 </Since>
 
+<Since deprecated="1.3.0">
+
 ##### `pyrefly.extraPaths` (deprecated)
 
 **Type:** array of strings &nbsp; **Default:** `[]`
@@ -377,6 +383,8 @@ Extra directories to resolve imports from, appended to the [`search-path`](../co
 :::warning
 Renamed to [`extraSearchPaths`](#pyreflyextrasearchpaths) in 1.3.0. Still accepted for backwards compatibility, and for clients already forwarding Pylance's similarly-named `python.analysis.extraPaths`.
 :::
+
+</Since>
 
 <Since version="1.3.0">
 

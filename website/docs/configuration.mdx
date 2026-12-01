@@ -1368,6 +1368,8 @@ Names inside function bodies and non-constant names are unaffected.
 
 </Since>
 
+<Since deprecated="1.0.0">
+
 ### `untyped-def-behavior` (deprecated)
 
 :::warning
@@ -1380,6 +1382,8 @@ take precedence if both are set.
 - `"check-and-infer-return-any"` maps to `check-unannotated-defs = true` and `infer-return-types = "never"`.
 - `"skip-and-infer-return-any"` maps to `check-unannotated-defs = false` and `infer-return-types = "never"`.
 :::
+
+</Since>
 
 ### `use-ignore-files`
 
@@ -1697,7 +1701,7 @@ and values that can be overridden here.
 - Flag equivalent: none
 - Equivalent configs: `executionEnvironments` in Pyright, per-module config options in mypy
 
-<Since version="1.1.0">
+<Since version="1.1.0" deprecated="1.3.0">
 
 ### `pytorch-efficiency-lints` (deprecated)
 
