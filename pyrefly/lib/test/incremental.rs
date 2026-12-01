@@ -5852,3 +5852,38 @@ fn test_comment_edit_in_recursive_cycle_keeps_non_convergence_warning() {
     i.set("m_0", &format!("{m_0}# comment\n"));
     i.unchecked(&["m_0"]).check_errors();
 }
+
+/// Moving a generic class and changing another class in its module keeps the type arguments of an
+/// instance that an unchanged module holds. The bug only appears when the dependencies are checked
+/// for errors, not only for their exports.
+/// https://github.com/pyrefly-org/pyrefly/issues/5012
+#[test]
+fn test_generic_class_moved_with_sibling_class_change() {
+    let indexing = |padding: &str, provider: &str| {
+        format!(
+            "{padding}class Indexer[T]:\n    def get(self) -> T: ...\nclass Provider:\n{provider}\n"
+        )
+    };
+    let mut i = Incremental::with_files(
+        ["indexing", "holder", "user", "app"]
+            .map(String::from)
+            .to_vec(),
+    );
+    i.require = Some(Require::Errors);
+    i.set("indexing", &indexing("", "    size: int = 0"));
+    i.set(
+        "holder",
+        "from indexing import Indexer\nclass Item: ...\nclass Holder:\n    items: Indexer[Item]\n",
+    );
+    i.set(
+        "user",
+        "from indexing import Provider\ndef use(provider: Provider) -> None: ...\n",
+    );
+    i.set(
+        "app",
+        "from typing import assert_type\nfrom holder import Holder, Item\nfrom user import use\ndef f(holder: Holder, provider) -> None:\n    assert_type(holder.items.get(), Item)\n    use(provider)\n",
+    );
+    i.check(&["app"], &["app", "holder", "indexing", "user"]);
+    i.set("indexing", &indexing("\n", "    pass"));
+    i.unchecked(&["app"]).check_errors();
+}
