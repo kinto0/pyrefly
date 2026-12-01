@@ -26,6 +26,8 @@ describe('pyrefly_wasm', () => {
     let pyreService: PyreflyState;
     let wasmAvailable = false;
 
+    // Loading the module and the bundled stdlib can exceed Jest's default
+    // 5 second hook timeout on a busy CI host.
     beforeAll(async () => {
         wasmAvailable = await isPyreflyWasmAvailable();
         if (!wasmAvailable && process.env.PYREFLY_WASM_REQUIRED) {
@@ -47,7 +49,7 @@ describe('pyrefly_wasm', () => {
             console.error('Error initializing pyrefly_wasm:', error);
             throw error;
         }
-    });
+    }, 60_000);
 
     beforeEach(() => {
         if (!wasmAvailable) return;
