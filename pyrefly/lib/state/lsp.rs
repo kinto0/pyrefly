@@ -404,7 +404,7 @@ fn definition_matcher(
 /// Parses a forward-reference string such as `"list[Foo]"` into the expression the binder
 /// built from it. Only strings whose source text is exactly their value are parsed: escapes
 /// or implicit concatenation shift the ranges of the names parsed from a string.
-fn exact_forward_ref(literal: &ExprStringLiteral, source: &str) -> Option<Expr> {
+pub(crate) fn exact_forward_ref(literal: &ExprStringLiteral, source: &str) -> Option<Expr> {
     let part = literal.as_single_part_string()?;
     if &source[part.content_range()] == part.as_str() {
         Ast::parse_type_literal(literal, source).ok()

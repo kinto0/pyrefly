@@ -44,6 +44,7 @@ use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
 
 use crate::binding::binding::Key;
+use crate::state::lsp::exact_forward_ref;
 
 const SELF_PARAMETER_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("selfParameter"));
@@ -403,20 +404,30 @@ pub struct SemanticTokenWithFullRange {
     pub token_modifiers: Vec<SemanticTokenModifiers>,
 }
 
-pub struct SemanticTokenBuilder {
+pub struct SemanticTokenBuilder<'a> {
+    source: &'a str,
+    /// Whether the binding step parsed the string literal at a range as a forward reference.
+    is_forward_ref: &'a dyn Fn(TextRange) -> bool,
     tokens: Vec<SemanticTokenWithFullRange>,
     limit_range: Option<TextRange>,
     disabled_ranges: Vec<TextRange>,
 }
 
-impl SemanticTokenBuilder {
-    pub fn new(limit_range: Option<TextRange>, mut disabled_ranges: Vec<TextRange>) -> Self {
+impl<'a> SemanticTokenBuilder<'a> {
+    pub fn new(
+        source: &'a str,
+        is_forward_ref: &'a dyn Fn(TextRange) -> bool,
+        limit_range: Option<TextRange>,
+        mut disabled_ranges: Vec<TextRange>,
+    ) -> Self {
         disabled_ranges.sort_by(|a, b| {
             a.start()
                 .cmp(&b.start())
                 .then_with(|| a.end().cmp(&b.end()))
         });
         Self {
+            source,
+            is_forward_ref,
             tokens: Vec::new(),
             limit_range,
             disabled_ranges,
@@ -474,7 +485,8 @@ impl SemanticTokenBuilder {
     }
 
     /// Add syntax-level semantic tokens, using the AST for interpolated and printf formatting.
-    pub fn process_syntax_tokens(&mut self, tokens: &Tokens, ast: &ModModule, source: &str) {
+    pub fn process_syntax_tokens(&mut self, tokens: &Tokens, ast: &ModModule) {
+        let source = self.source;
         let mut content_ranges = Vec::new();
         let mut punctuation_ranges = Vec::new();
         let mut printf_operands = Vec::new();
@@ -668,6 +680,14 @@ impl SemanticTokenBuilder {
                     // For Store context (variable definitions), fallback to VARIABLE
                     // even if we can't resolve the symbol kind
                     self.push_if_in_range(name.range, SemanticTokenTypes::Variable, Vec::new());
+                }
+            }
+            Expr::StringLiteral(literal) => {
+                if range_overlaps(self.limit_range, literal.range)
+                    && (self.is_forward_ref)(literal.range)
+                    && let Some(parsed) = exact_forward_ref(literal, self.source)
+                {
+                    self.process_expr(&parsed, get_attribute_kind, get_symbol_kind);
                 }
             }
             Expr::Call(call) => {
@@ -957,9 +977,41 @@ impl SemanticTokenBuilder {
         ast.visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
     }
 
+    /// Sort the tokens by start. Tokens must not overlap, so a string token is split around the
+    /// tokens inside it, such as the names in a forward reference.
     pub fn all_tokens_sorted(self) -> Vec<SemanticTokenWithFullRange> {
-        let mut tokens = self.tokens;
-        tokens.sort_by_key(|a| a.range.start());
+        let (strings, mut tokens): (Vec<_>, Vec<_>) = self
+            .tokens
+            .into_iter()
+            .partition(|token| token.token_type == SemanticTokenTypes::String);
+        tokens.sort_by_key(|token| token.range.start());
+        let strings: Vec<_> = strings
+            .into_iter()
+            .flat_map(|string| {
+                let first =
+                    tokens.partition_point(|token| token.range.start() < string.range.start());
+                let mut start = string.range.start();
+                let mut segments = Vec::new();
+                for inner in tokens[first..]
+                    .iter()
+                    .take_while(|token| token.range.end() <= string.range.end())
+                {
+                    segments.push(TextRange::new(start, inner.range.start()));
+                    start = inner.range.end();
+                }
+                segments.push(TextRange::new(start, string.range.end()));
+                segments
+                    .into_iter()
+                    .filter(|range| !range.is_empty())
+                    .map(move |range| SemanticTokenWithFullRange {
+                        range,
+                        token_type: SemanticTokenTypes::String,
+                        token_modifiers: string.token_modifiers.clone(),
+                    })
+            })
+            .collect();
+        tokens.extend(strings);
+        tokens.sort_by_key(|token| token.range.start());
         tokens
     }
 }

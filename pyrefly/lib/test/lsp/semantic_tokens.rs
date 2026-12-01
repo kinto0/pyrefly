@@ -2433,6 +2433,8 @@ fn attribute_range_skips_classification_but_visits_receiver() {
     ] {
         let classified = RefCell::new(Vec::new());
         let mut builder = SemanticTokenBuilder::new(
+            code,
+            &|_| false,
             Some(TextRange::new(TextSize::new(start), TextSize::new(end))),
             Vec::new(),
         );
@@ -3227,7 +3229,8 @@ token-type: namespace
     );
 }
 
-// BUG: names inside string annotations and `cast` type strings must get tokens.
+// Names inside string annotations and `cast` type strings get tokens. Names inside other
+// strings do not.
 #[test]
 fn string_annotation_test() {
     let code = r#"
@@ -3236,6 +3239,7 @@ class Box: ...
 x: "Box" = Box()
 y: "list[Box]" = []
 z = cast("Box", object())
+logger = "Box.attr"
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
@@ -3253,11 +3257,20 @@ token-type: class
 line: 3, column: 0, length: 1, text: x
 token-type: variable
 
+line: 3, column: 4, length: 3, text: Box
+token-type: class
+
 line: 3, column: 11, length: 3, text: Box
 token-type: class
 
 line: 4, column: 0, length: 1, text: y
 token-type: variable
+
+line: 4, column: 4, length: 4, text: list
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 4, column: 9, length: 3, text: Box
+token-type: class
 
 line: 5, column: 0, length: 1, text: z
 token-type: variable
@@ -3265,10 +3278,159 @@ token-type: variable
 line: 5, column: 4, length: 4, text: cast
 token-type: function, token-modifiers: [defaultLibrary]
 
+line: 5, column: 10, length: 3, text: Box
+token-type: class
+
 line: 5, column: 16, length: 6, text: object
 token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 0, length: 6, text: logger
+token-type: variable
 "#,
     );
+}
+
+// Attributes in a forward reference get the same tokens as in an annotation without quotes.
+#[test]
+fn string_annotation_attribute_test() {
+    let code = r#"
+import mod
+import collections.abc
+from typing import cast
+x: "mod.Box"
+y: "list[mod.Box]"
+z = cast("mod.Box", object())
+w: "collections.abc.Sequence[int]"
+u: mod.Box
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code), ("mod", "class Box: ...\n")],
+        r#"
+# main.py
+line: 1, column: 7, length: 3, text: mod
+token-type: namespace
+
+line: 2, column: 7, length: 11, text: collections
+token-type: namespace
+
+line: 2, column: 19, length: 3, text: abc
+token-type: namespace
+
+line: 3, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 3, column: 19, length: 4, text: cast
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 4, column: 0, length: 1, text: x
+token-type: variable
+
+line: 4, column: 4, length: 3, text: mod
+token-type: namespace
+
+line: 4, column: 8, length: 3, text: Box
+token-type: class
+
+line: 5, column: 0, length: 1, text: y
+token-type: variable
+
+line: 5, column: 4, length: 4, text: list
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 9, length: 3, text: mod
+token-type: namespace
+
+line: 5, column: 13, length: 3, text: Box
+token-type: class
+
+line: 6, column: 0, length: 1, text: z
+token-type: variable
+
+line: 6, column: 4, length: 4, text: cast
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 6, column: 10, length: 3, text: mod
+token-type: namespace
+
+line: 6, column: 14, length: 3, text: Box
+token-type: class
+
+line: 6, column: 20, length: 6, text: object
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 7, column: 0, length: 1, text: w
+token-type: variable
+
+line: 7, column: 4, length: 11, text: collections
+token-type: namespace
+
+line: 7, column: 16, length: 3, text: abc
+token-type: namespace
+
+line: 7, column: 20, length: 8, text: Sequence
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 7, column: 29, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 8, column: 0, length: 1, text: u
+token-type: variable
+
+line: 8, column: 3, length: 3, text: mod
+token-type: namespace
+
+line: 8, column: 7, length: 3, text: Box
+token-type: class
+
+
+# mod.py
+line: 0, column: 6, length: 3, text: Box
+token-type: class
+"#,
+    );
+}
+
+// Tokens must not overlap, so the string token is split around the names in a forward reference.
+#[test]
+fn string_annotation_with_syntax_tokens_test() {
+    let code = r#"
+class Box: ...
+x: "list[Box]"
+"#;
+    let tokens: Vec<_> = decoded_semantic_tokens(code, true, None)
+        .into_iter()
+        .filter(|(line, ..)| *line == 2)
+        .map(|(_, _, text, token_type)| format!("{text}: {token_type}"))
+        .collect();
+    assert_eq!(
+        tokens,
+        [
+            "x: variable",
+            ":: operator",
+            "\": string",
+            "list: class",
+            "[: string",
+            "Box: class",
+            "]\": string",
+        ]
+    );
+}
+
+// A dictionary key in a type position is a field name, not a forward reference, so it gets no
+// token.
+#[test]
+fn inline_typed_dict_key_test() {
+    let code = r#"
+from typing import TypedDict
+as_var = 2
+td: TypedDict[{"as_var": int}]
+"#;
+    let tokens: Vec<_> = decoded_semantic_tokens(code, false, None)
+        .into_iter()
+        .filter(|(line, ..)| *line == 3)
+        .map(|(_, _, text, token_type)| format!("{text}: {token_type}"))
+        .collect();
+    assert_eq!(tokens, ["td: variable", "TypedDict: class", "int: class"]);
 }
 
 // BUG: implicit module globals such as `__debug__` and `__name__` must get tokens.

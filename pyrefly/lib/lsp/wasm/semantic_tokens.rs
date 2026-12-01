@@ -129,10 +129,21 @@ impl Transaction<'_> {
         let ast = parsed.module();
         let legends = SemanticTokensLegends::new();
         let disabled_ranges = disabled_ranges_for_module(ast.as_ref(), *handle.sys_info());
-        let mut builder = SemanticTokenBuilder::new(limit_range, disabled_ranges);
+        let answers = self.get_answers(handle);
+        let is_forward_ref = |range| {
+            answers
+                .as_ref()
+                .is_some_and(|answers| answers.bindings().is_forward_ref(range))
+        };
+        let mut builder = SemanticTokenBuilder::new(
+            module_info.contents().as_str(),
+            &is_forward_ref,
+            limit_range,
+            disabled_ranges,
+        );
 
         if include_syntax_tokens && let Some(tokens) = parsed.tokens() {
-            builder.process_syntax_tokens(&tokens, &ast, module_info.contents().as_str());
+            builder.process_syntax_tokens(&tokens, &ast);
         }
 
         builder.process_ast(
