@@ -133,6 +133,8 @@ pub struct ClassFieldProperties {
     /// False if the field's definition alone shows that it is not an abstract method, so that
     /// checking for abstract members does not need its type.
     may_be_abstract: bool,
+    /// The field is declared by a `def`, whatever its decorators make of it.
+    is_def: bool,
     attrs_field_specifier: Option<AttrsFieldSpecifier>,
     /// An explicit Django method-copy policy set in the class body.
     django_queryset_only: Option<bool>,
@@ -161,6 +163,7 @@ impl ClassFieldProperties {
             is_initialized_on_class: has_default_value,
             is_defined_in_class_body,
             may_be_abstract,
+            is_def: false,
             attrs_field_specifier,
             django_queryset_only: None,
             range,
@@ -173,6 +176,12 @@ impl ClassFieldProperties {
     }
 
     /// Attach the method-copy policy found during binding.
+    /// Record that a `def` declares the field.
+    pub fn with_is_def(mut self, value: bool) -> Self {
+        self.is_def = value;
+        self
+    }
+
     pub fn with_django_queryset_only(mut self, value: Option<bool>) -> Self {
         self.django_queryset_only = value;
         self
@@ -189,6 +198,7 @@ impl ClassFieldProperties {
             is_initialized_on_class,
             is_defined_in_class_body,
             may_be_abstract,
+            is_def,
             attrs_field_specifier,
             django_queryset_only,
             range: _,
@@ -198,6 +208,7 @@ impl ClassFieldProperties {
             && *is_initialized_on_class == other.is_initialized_on_class
             && *is_defined_in_class_body == other.is_defined_in_class_body
             && *may_be_abstract == other.may_be_abstract
+            && *is_def == other.is_def
             && *django_queryset_only == other.django_queryset_only
             && match (attrs_field_specifier, &other.attrs_field_specifier) {
                 (None, None) => true,
@@ -283,6 +294,11 @@ impl ClassFields {
     /// Whether the class defines `name` in a way that shows it is not an abstract method.
     pub fn defines_concrete_field(&self, name: &Name) -> bool {
         self.0.get(name).is_some_and(|prop| !prop.may_be_abstract)
+    }
+
+    /// Whether a `def` declares the field.
+    pub fn is_field_def(&self, name: &Name) -> bool {
+        self.0.get(name).is_some_and(|prop| prop.is_def)
     }
 
     pub fn is_field_annotated(&self, name: &Name) -> bool {

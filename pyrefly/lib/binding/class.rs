@@ -612,6 +612,10 @@ impl<'a> BindingsBuilder<'a> {
                     range,
                     doc_ranges,
                 )
+                .with_is_def(matches!(
+                    definition,
+                    ClassFieldDefinition::MethodLike { .. }
+                ))
                 .with_django_queryset_only(django_queryset_only.get(name.key()).copied()),
             );
             let key_field = KeyClassField(class_indices.def_index, name.clone().into_key());

@@ -3591,7 +3591,7 @@ token-type: function
     );
 }
 
-// BUG: a call to a method whose decorator returns a callable object must be a method call.
+// A method whose decorator returns a callable object is a method.
 #[test]
 fn decorated_method_call_test() {
     let code = r#"
@@ -3630,7 +3630,7 @@ line: 5, column: 0, length: 1, text: A
 token-type: class
 
 line: 5, column: 4, length: 1, text: m
-token-type: property
+token-type: method
 "#,
     );
 }

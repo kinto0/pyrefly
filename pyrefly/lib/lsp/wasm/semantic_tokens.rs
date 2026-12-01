@@ -72,14 +72,16 @@ impl Transaction<'_> {
             maybe_add_default_library_modifier(def_handle.module(), &mut modifiers);
             return Some((token_type, modifiers));
         }
-        // Enum-valued fields can have the same type as enum members, and a field is
-        // `Final` only through its declaration. Check the winning declaration on each
-        // receiver branch, not shadowed bases.
+        // Enum-valued fields can have the same type as enum members, a field is `Final` only
+        // through its declaration, and a `def` declares a method even when a decorator turns it
+        // into a callable object. Check the winning declaration on each receiver branch, not
+        // shadowed bases.
         let is_enum_literal = ty
             .as_unions()
             .iter()
             .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))));
-        let (is_enum_member, is_final) = if (is_enum_literal || kind == SymbolKind::Attribute)
+        let (is_enum_member, is_final, is_method) = if (is_enum_literal
+            || kind == SymbolKind::Attribute)
             && let Some(base) = base
         {
             self.ad_hoc_solve(handle, "semantic_token_attribute", |solver| {
@@ -101,16 +103,27 @@ impl Transaction<'_> {
                     members
                         .iter()
                         .all(|member| member.value.has_final_qualifier()),
+                    members.iter().all(|member| {
+                        solver
+                            .get_class_fields(&member.defining_class)
+                            .is_some_and(|fields| fields.is_field_def(name))
+                            && member.value.ty().property_metadata().is_none()
+                    }),
                 ))
             })
             .flatten()
             .unwrap_or_default()
         } else {
-            (false, false)
+            (false, false, false)
         };
         if is_enum_member {
             return Some((SemanticTokenTypes::EnumMember, Vec::new()));
         }
+        let kind = if kind == SymbolKind::Attribute && is_method {
+            SymbolKind::Method
+        } else {
+            kind
+        };
         let (token_type, mut modifiers) = kind.to_lsp_semantic_token_type_with_modifiers();
         if kind == SymbolKind::Attribute && (is_final || is_constant_name(name)) {
             modifiers.push(SemanticTokenModifiers::Readonly);
