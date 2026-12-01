@@ -22,6 +22,8 @@ an alternative to its native shape syntax. A definition opts into static shape
 checking by declaring the dimensions it uses with `@static_jaxtyping`. Before 1.4.0, Pyrefly
 checked supported jaxtyping annotations automatically, without `@static_jaxtyping`.
 
+<Since version="1.4.0">
+
 ## Declaring dimensions
 
 `@static_jaxtyping` takes a space-separated list of dimension names, with a
@@ -82,6 +84,8 @@ its declared trailing shape arguments.
 Jaxtyping's runtime checkers bind dimensions per call and cannot relate them
 across methods, so this is checked statically by Pyrefly and not by `beartype`
 or `typeguard`.
+
+</Since>
 
 ## Supported shape syntax
 

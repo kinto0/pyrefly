@@ -95,6 +95,8 @@ def fn(value: int) -> None: ...
 
 An `assert-type` error is raised when a `typing.assert_type()` call fails.
 
+<Since version="1.4.0">
+
 ## assert-type-unspellable-subtype
 
 An `assert-type-unspellable-subtype` error is raised when a `typing.assert_type()` call fails
@@ -118,6 +120,10 @@ This is a sub-kind of [assert-type](#assert-type), so configuring or suppressing
 also applies to this diagnostic. Suppressing only `assert-type-unspellable-subtype` keeps other
 `assert_type()` failures visible.
 
+</Since>
+
+<Since version="1.4.0">
+
 ## attribute-assign-on-never
 
 Default severity: `warn`
@@ -134,6 +140,8 @@ def f(a: A):
     if a.x is None:
         a.x = 0  # attribute-assign-on-never
 ```
+
+</Since>
 
 ## bad-argument-count
 
@@ -1121,6 +1129,8 @@ if x == y: ...  # Comparison `==` between incompatible types `int` and `str` [in
 
 </Since>
 
+<Since version="1.4.0">
+
 ## incompatible-overload-argument
 
 This error is raised when we match an overloaded function against a type containing a type variable and cannot find a consistent type for that variable.
@@ -1141,6 +1151,8 @@ def project[S](func: Callable[[S], S], y: S) -> Callable[[], S]:
 
 project(f, 1)  # Overload type was not compatible with solved type variables: S = int
 ```
+
+</Since>
 
 ## incompatible-overload-residual
 
@@ -1617,6 +1629,8 @@ def bad_yield_from() -> Generator[int, None, None]:
   yield from 1
 ```
 
+<Since version="1.4.0">
+
 ## method-assign
 
 Default severity: `ignore`
@@ -1633,6 +1647,8 @@ def replacement(self: Service) -> None: ...
 
 Service.run = replacement  # method-assign
 ```
+
+</Since>
 
 <Since version="1.2.0">
 
@@ -2589,6 +2605,8 @@ reveal_type(1)  # error
 assert_type(1, int)  # error
 ```
 
+<Since version="1.4.0">
+
 ## uninitialized-instance-variable
 
 Default severity: `ignore`
@@ -2602,6 +2620,8 @@ class C:
     def __init__(self) -> None:
         pass
 ```
+
+</Since>
 
 <Since version="1.2.0">
 
@@ -2621,6 +2641,8 @@ f(untyped(1))  # the argument's type is unknown [unknown-argument-type]
 ```
 
 </Since>
+
+<Since version="1.4.0">
 
 ## unknown-attribute-access
 
@@ -2642,6 +2664,8 @@ def use(c: C, obj) -> None:
     c.value  # the type of attribute `value` is unknown [unknown-attribute-access]
     obj.attr.deeper  # both `attr` and `deeper` are unknown [unknown-attribute-access]
 ```
+
+</Since>
 
 <Since version="1.2.0">
 
@@ -2729,6 +2753,8 @@ def where() -> None:
   global spoon
 ```
 
+<Since version="1.4.0">
+
 ## unknown-return-type
 
 Default severity: `ignore`
@@ -2745,6 +2771,8 @@ f = lambda: get(config)  # the return type of this lambda is unknown
 def get(obj: Config) -> int:
     return obj.value
 ```
+
+</Since>
 
 <Since version="1.2.0">
 
@@ -2851,6 +2879,8 @@ positive on code that deliberately supports several environments.
 
 Unreachable regions are grayed out in the editor.
 
+<Since version="1.4.0">
+
 ## unreachable-except-clause
 
 Default severity: `warn`
@@ -2868,6 +2898,8 @@ except BaseException:
 except Exception:  # This `except` clause is unreachable, because an earlier clause already catches `BaseException` [unreachable-except-clause]
     pass
 ```
+
+</Since>
 
 <Since version="1.1.0">
 
@@ -3054,6 +3086,8 @@ known stubs packages are covered by `untyped-import`.
 from pymsteams import TeamsWebhookException  # untyped-import-no-stubs
 ```
 
+<Since version="1.4.0">
+
 ## untyped-namedtuple
 
 Default severity: `ignore`
@@ -3071,6 +3105,8 @@ class Point(NamedTuple):
     x: int
     y: int
 ```
+
+</Since>
 
 <Since version="1.2.0">
 

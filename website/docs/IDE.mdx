@@ -74,6 +74,8 @@ imported source files:
 - Set [`python.pyrefly.configPath`](#pythonpyreflyconfigpath) for the workspace. For other
   editors, send `pyrefly.configPath` through [LSP initialization options](#lsp-initializationoptions).
 
+<Since version="1.4.0">
+
 ### Pyrefly binary selection
 
 By default the extension looks for a Pyrefly installed in your active Python environment and runs that, so your editor and your command line agree on a version. Nothing needs configuring for this.
@@ -105,6 +107,8 @@ One language server serves the whole window, and the binary it runs comes from t
 Type checking itself is still per folder — the extension tells the server which interpreter each folder uses, so imports resolve against the right environment. Only the choice of binary is tied to the primary root.
 
 To run a different Pyrefly version for your workspace, change the interpreter for the first folder, or set `pyrefly.lspPath` explicitly.
+
+</Since>
 
 ### VSCode Extension Settings
 
@@ -239,11 +243,15 @@ Controls whether completions include symbols that are not yet imported. When ena
 
 </Since>
 
+<Since version="1.4.0">
+
 #### `pyrefly.pyreflyExecutable`
 
 **Type:** enum (`bundled`, `from-environment`) &nbsp; **Default:** `"from-environment"`
 
 Which Pyrefly binary the extension launches. `from-environment` uses the one installed in your active Python environment, falling back to the bundled binary when there is none. `bundled` always uses the binary shipped with the extension, whose version is tied to the extension version. See [Pyrefly binary selection](#pyrefly-binary-selection).
+
+</Since>
 
 #### `pyrefly.lspPath`
 

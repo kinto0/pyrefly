@@ -171,8 +171,10 @@ Note that `baseline` is a **project-level setting** and cannot be overridden in 
 
 - `"column"` (default) matches the file, error kind, and starting column.
 - `"concise-description"` matches the file, error kind, and concise description.
-- `"column-ordered"` matches the same fields as `"column"`, but compares each file's
-  errors against its baseline rows as an ordered sequence rather than as a set.
+- <Since version="1.4.0">`"column-ordered"` matches the same fields as `"column"`, but compares each file's
+  errors against its baseline rows as an ordered sequence rather than as a set.</Since>
+
+<Since version="1.4.0">
 
 Under `"column"` and `"concise-description"`, one entry suppresses every error
 that matches it, so a new occurrence of an already-baselined error is not
@@ -182,6 +184,8 @@ introduced error is reported where it was added rather than at some later line t
 happens to share its key. The tradeoffs are that the baseline needs updating more often,
 that moving code so two errors swap places can report one of them as new, and that the
 row order within a file matters — so do not re-sort a `"column-ordered"` baseline by hand.
+
+</Since>
 
 `baseline-format` controls which fields `--update-baseline` writes. `"full"`
 (default) includes all baseline metadata. `"minimal"` includes only the file,
@@ -248,12 +252,16 @@ Pruning keeps entries for diagnostics that still occur, even when `--min-severit
 
 </Since>
 
+<Since version="1.4.0">
+
 The language server can do the same pruning as you work. With `baseline-auto-update = true`, saving a file removes the entries recorded for that file that it no longer produces. The scope is the saved file alone, so entries for every other file are left untouched:
 
 ```toml
 baseline = "baseline.json"
 baseline-auto-update = true
 ```
+
+</Since>
 
 This feature is experimental, so please submit any feedback or requests you have on our Github repo.
 

@@ -147,6 +147,8 @@ Providing `-c`/`--config` in single-file checking mode disables the upward file 
 files. All options are read from the provided config file except `project-includes` and
 `project-excludes`, which are ignored.
 
+<Since version="1.4.0">
+
 ## Extending a Configuration
 
 Use `extends` to build one configuration on another without duplicating settings.
@@ -170,6 +172,8 @@ an invalid base configuration is an error.
 
 `extends` does not change [configuration finding](#configuration-finding):
 Pyrefly still selects one nearby configuration file before loading its base.
+
+</Since>
 
 ## Configuration Options
 
@@ -361,10 +365,10 @@ The three heuristics that are currently supported are:
    or files can be found.
    See [Configuration Finding](#configuration-finding) for more information on
    what we'll find as a config file.
-2. If no Pyrefly config is present and a `src/` layout is inferred, adding the
+2. <Since version="1.4.0">If no Pyrefly config is present and a `src/` layout is inferred, adding the
    project root as a lower-precedence fallback path. This lets modules under a
    sibling `tests/` directory import each other without changing the canonical
-   names of modules under `src/`.
+   names of modules under `src/`.</Since>
 3. If no project root can be inferred, each directory from the given file to `/`
    will be added as a fallback search path.
 
@@ -600,6 +604,8 @@ path should point to the root of typeshed.
 standard library, which Pyrefly uses for type checking and resolving both the most basic
 types (like `object`, `str`, ...) and types/type signatures from stdlib modules.
 
+<Since version="1.4.0">
+
 Pyrefly reads `stdlib/VERSIONS` to hide standard library modules that do not exist on the
 configured [`python-version`](#python-version). A typeshed supplied here is filtered by **its
 own** `stdlib/VERSIONS`, not the bundled one, since it replaces Pyrefly's standard library
@@ -609,6 +615,8 @@ bundled stub, though it can still resolve from an installed package on the
 
 A typeshed with no `stdlib/VERSIONS` — such as one produced by materializing Pyrefly's bundled
 stubs — is not version-filtered at all, and Pyrefly logs a warning saying so.
+
+</Since>
 
 - Type: path to typeshed
 - Default: none (resolves to bundled typeshed)
@@ -644,9 +652,9 @@ more details on how baseline files work.
 
 Controls how diagnostics are matched against baseline entries. `"column"`
 matches the file, error kind, and starting column. `"concise-description"`
-matches the file, error kind, and concise description. `"column-ordered"` matches the
+matches the file, error kind, and concise description. <Since version="1.4.0">`"column-ordered"` matches the
 same fields as `"column"`, but compares each file's diagnostics against its baseline
-rows as an ordered sequence rather than as a set.
+rows as an ordered sequence rather than as a set.</Since>
 
 ```toml
 baseline-matching-mode = "concise-description"
@@ -662,7 +670,7 @@ baseline-matching-mode = "concise-description"
       property of the checked-in baseline and must be consistent for all users.
     - After changing modes, regenerate a baseline that does not contain the new
       mode's required field with `pyrefly check --update-baseline`.
-    - Under `"column"` and `"concise-description"` a single entry suppresses any
+    - <Since version="1.4.0">Under `"column"` and `"concise-description"` a single entry suppresses any
       number of diagnostics that match it, so adding another occurrence of an
       already-baselined diagnostic reports nothing. `"column-ordered"` aligns each
       file's diagnostics against its rows, so a new diagnostic is reported at the
@@ -670,14 +678,14 @@ baseline-matching-mode = "concise-description"
       the number of suppressed diagnostics cannot grow without running
       `--update-baseline`. In exchange, a baseline under `"column-ordered"` needs
       updating more often, and moving code so that two diagnostics swap places can
-      report one of them as new.
-    - Because the order of rows within a file is part of the comparison, do not
+      report one of them as new.</Since>
+    - <Since version="1.4.0">Because the order of rows within a file is part of the comparison, do not
       re-sort a `"column-ordered"` baseline by hand. `--update-baseline` writes the
       rows in source order. Baselines written by Pyrefly 0.49 or earlier can list
       diagnostics that share a position in a different order, which
       `"column-ordered"` would report as new, so regenerate those with
-      `pyrefly check --update-baseline` after switching.
-    - A `"column-ordered"` baseline records the `min-severity` threshold it was
+      `pyrefly check --update-baseline` after switching.</Since>
+    - <Since version="1.4.0">A `"column-ordered"` baseline records the `min-severity` threshold it was
       written with, and diagnostics below it take no part in the comparison, even
       if the threshold changes between runs. A baseline without a recorded
       threshold, such as one written under another mode, can be used as is: every
@@ -687,7 +695,7 @@ baseline-matching-mode = "concise-description"
       `= "downgrade-to-warning"` can cause. There, a downgraded warning can take
       the place of a baselined error, which is then reported as new. If you use
       that setting, run `pyrefly check --update-baseline` after switching to
-      `"column-ordered"`.
+      `"column-ordered"`.</Since>
 
 </Since>
 
@@ -741,6 +749,8 @@ baseline-error-level = "warn"
 
 </Since>
 
+<Since version="1.4.0">
+
 ### `baseline-auto-update`
 
 Lets the language server keep the baseline file current as you fix errors. When a
@@ -772,6 +782,8 @@ baseline-auto-update = true
     - This setting affects the IDE only. Use `pyrefly check --prune-baseline` to
       prune across the checked scope from the command line. CLI pruning is skipped
       if any new diagnostic meets `--min-severity`.
+
+</Since>
 
 ### `min-severity`
 
@@ -862,6 +874,8 @@ set on the CLI.
     - <Since version="1.3.0">`"sarif"` emits a SARIF 2.1.0 report suitable for static-analysis
       integrations.</Since>
 
+<Since version="1.4.0">
+
 ### `extends`
 
 A configuration file to inherit settings from. See
@@ -878,6 +892,8 @@ extends = "pyproject.toml"
 - Flag equivalent: none
 - Notes:
     - `extends` cannot be set in [`sub-config`](#sub-configs) sections.
+
+</Since>
 
 <Since version="1.3.0">
 
@@ -1568,13 +1584,13 @@ Pyrefly beyond selecting an entry, so a build system can choose whatever is
 convenient. Naming configs rather than spelling their settings inline lets many
 targets share settings that are sent and parsed only once.
 
-A file uses its target's `config` if it names one. Otherwise it uses
+A file uses its target's `config` if it names one. <Since version="1.4.0">Otherwise it uses
 `default_config`, including files that belong to no target at all but are still
 part of the current config, such as a file opened in your editor that the build
 system does not know about. The two are never combined: settings a target's
 `config` leaves unset don't come from `default_config`. In the example above,
 `MyLib` reports `missing-import` as a warning but doesn't ignore errors in
-generated code; a target naming no config is checked with `repo-wide`.
+generated code; a target naming no config is checked with `repo-wide`.</Since>
 
 A file's build system config replaces its [sub-configs](#sub-configs), which apply
 only to files with no build system config. Pyrefly resolves each setting to the

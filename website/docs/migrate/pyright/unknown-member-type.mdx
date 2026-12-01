@@ -26,7 +26,7 @@ Pyright's `reportUnknownMemberType` fires when a member exists but its type
 cannot be determined, both where the member is accessed and where it is
 assigned. Pyrefly splits these into three kinds, and `pyrefly init` maps the rule
 to all of them:
-[`unknown-attribute-access`](../../error-kinds.mdx#unknown-attribute-access) for accesses,
+<Since version="1.4.0">[`unknown-attribute-access`](../../error-kinds.mdx#unknown-attribute-access) for accesses</Since>,
 [`unknown-attribute-type`](../../error-kinds.mdx#unknown-attribute-type) for
 assignments of an unknown value to an unannotated attribute, and
 [`unknown-from-error`](../../error-kinds.mdx#unknown-from-error) for members whose

@@ -65,10 +65,10 @@ intended for stub libraries; application code should normally use `Tensor`,
 | `IntTuples` | Carries an ordered collection of shapes, such as the operands of Torch `einsum` or JAX `concatenate`. |
 | `Flag[T]` | Preserves a runtime option as a literal-like type argument so a rule can inspect it, such as `axis` in NumPy `sum` or `dim` and `keepdim` in Torch `sum`. |
 | `Index` with `index_shape` | Captures a complete indexing expression for shape-aware `Tensor.__getitem__`, including tuples, slices, and advanced indices. |
-| `IntListLiteral[S]` | Captures a direct integer list literal as shape `S`; it is normally exposed through `IntTupleOrList[S]`. |
-| `IntTupleOrList[S]` | Accepts either a tuple or direct list of integers while retaining its values, as in `torch.split(x, [2, 3])`. |
-| `RegularNestedList[S, D]` | Infers shape `S` and scalar domain `D` from a regular nested literal passed to `numpy.array`, `jax.numpy.array`, or `torch.tensor`. |
-| `NamedInts` with `CaptureNamedInts` | Captures named integer `**kwargs`, such as `copies=4` in an einops `repeat` call, for use by an einops shape rule. |
+| <Since version="1.4.0">`IntListLiteral[S]`</Since> | Captures a direct integer list literal as shape `S`; it is normally exposed through `IntTupleOrList[S]`. |
+| <Since version="1.4.0">`IntTupleOrList[S]`</Since> | Accepts either a tuple or direct list of integers while retaining its values, as in `torch.split(x, [2, 3])`. |
+| <Since version="1.4.0">`RegularNestedList[S, D]`</Since> | Infers shape `S` and scalar domain `D` from a regular nested literal passed to `numpy.array`, `jax.numpy.array`, or `torch.tensor`. |
+| <Since version="1.4.0">`NamedInts` with `CaptureNamedInts`</Since> | Captures named integer `**kwargs`, such as `copies=4` in an einops `repeat` call, for use by an einops shape rule. |
 | `ProxyMethod["name"]` | Gives a forwarding method the signature of another method; Torch uses `ProxyMethod["forward"]` for `nn.Module.__call__`. |
 
 `IntListLiteral` and `RegularNestedList` apply contextual typing only to direct
@@ -123,13 +123,13 @@ lambda. `f` is therefore checked against the mapped types once `xs` has solved
 
 ## Other library hooks
 
-- `static_jaxtyping` enables Pyrefly's supported jaxtyping syntax for a
-  declaration; see [Jaxtyping compatibility](./tensor-shapes-jaxtyping.mdx).
+- <Since version="1.4.0">`static_jaxtyping` enables Pyrefly's supported jaxtyping syntax for a
+  declaration; see [Jaxtyping compatibility](./tensor-shapes-jaxtyping.mdx).</Since>
 - `defines_assert_shape` marks a library-defined equivalent of `assert_shape`
   so Pyrefly checks calls to it the same way.
 - `assert_shape` checks inferred and runtime shapes in the NumPy, Torch, and JAX
-  stub test suites. `assert_raises` lets the same test express an expected
-  static error and runtime exception.
+  stub test suites. <Since version="1.4.0">`assert_raises` lets the same test express an expected
+  static error and runtime exception.</Since>
 - `SymbolicArithExpr` is the runtime representation used when an evaluated
   annotation contains symbolic dimension arithmetic; do not use it in stubs.
 
@@ -181,10 +181,10 @@ known; `dsl.Invalid(...)` instead reports an error.
 | `broadcast(left, right)` | Computes ordinary two-input broadcasting, used by elementwise Torch, NumPy, and JAX operators. |
 | `gufunc_broadcast(spec, shapes)` | Applies a generalized-ufunc core-dimension signature, such as `"(m,n),(n,p)->(m,p)"` for NumPy or JAX matrix multiplication. |
 | `dsl.einsum(spec, shapes)` | Computes shapes for explicit single-letter einsum equations, as in `torch.einsum("ij,jk->ik", ...)`. |
-| `dsl.einops_einsum(spec, shapes)` | Computes shapes for einops named-axis einsum equations. |
-| `dsl.rearrange(spec, shape, axes)` | Applies an einops rearrangement pattern and optional `NamedInts` axis lengths. |
-| `dsl.reduce(spec, shape, axes)` | Applies an einops reduction pattern and optional named axis lengths. |
-| `dsl.repeat(spec, shape, axes)` | Applies an einops repeat pattern and optional named axis lengths. |
+| <Since version="1.4.0">`dsl.einops_einsum(spec, shapes)`</Since> | Computes shapes for einops named-axis einsum equations. |
+| <Since version="1.4.0">`dsl.rearrange(spec, shape, axes)`</Since> | Applies an einops rearrangement pattern and optional `NamedInts` axis lengths. |
+| <Since version="1.4.0">`dsl.reduce(spec, shape, axes)`</Since> | Applies an einops reduction pattern and optional named axis lengths. |
+| <Since version="1.4.0">`dsl.repeat(spec, shape, axes)`</Since> | Applies an einops repeat pattern and optional named axis lengths. |
 
 `broadcast` and `gufunc_broadcast` are complete decorated rules exported from
 `shape_extensions`; call them from return annotations or return them directly

@@ -56,12 +56,16 @@ Your `pyrightconfig.json` is left in place. Pyrefly only reads its own config
 once one exists, so both checkers keep working and you can back out at any
 point.
 
+<Since version="1.4.0">
+
 :::info If using basedpyright
 Pass `--migrate-from basedpyright` to select `[tool.basedpyright]` or apply
 BasedPyright defaults to `pyrightconfig.json`. Pass `--migrate-from pyright`
 to select upstream Pyright. In `auto` mode, BasedPyright-specific settings or
 a `.basedpyright/baseline.json` next to the JSON config select BasedPyright.
 :::
+
+</Since>
 
 ## 2. Check the config was mapped correctly
 
