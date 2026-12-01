@@ -394,7 +394,7 @@ fn implicitly_imported_submodule(
 
 /// Check if an annotation refers to `Final` or `Final[T]`,
 /// handling both bare names and qualified forms like `typing.Final`.
-fn is_final_annotation(annotation: &Expr) -> bool {
+pub(crate) fn is_final_annotation(annotation: &Expr) -> bool {
     let target = match annotation {
         Expr::Subscript(sub) => &*sub.value,
         other => other,
@@ -894,7 +894,11 @@ impl DefinitionsBuilder {
                             &name.id,
                             name.range,
                             DefinitionStyle::Annotated(
-                                SymbolKind::Variable,
+                                if final_name.is_some() {
+                                    SymbolKind::Constant
+                                } else {
+                                    SymbolKind::Variable
+                                },
                                 ShortIdentifier::expr_name(name),
                             ),
                             if x.value.is_some() {

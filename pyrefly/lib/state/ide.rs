@@ -30,12 +30,14 @@ use starlark_map::small_map::SmallMap;
 use starlark_map::smallmap;
 
 use crate::binding::binding::Binding;
+use crate::binding::binding::BindingAnnotation;
 use crate::binding::binding::BindingClass;
 use crate::binding::binding::ClassBinding;
 use crate::binding::binding::Key;
 use crate::binding::bindings::Bindings;
 use crate::binding::narrow::identifier_and_chain_for_expr;
 use crate::binding::narrow::identifier_and_chain_prefix_for_expr;
+use crate::export::definitions::is_final_annotation;
 use crate::export::doc_ranges::doc_ranges_from_parts;
 use crate::export::exports::Export;
 use crate::state::lsp::ImportFormat;
@@ -265,12 +267,28 @@ fn create_intermediate_definition_from(
                 current_binding = bindings.get(receiver.idx);
             }
             _ => {
+                let annotation = match current_binding {
+                    Binding::NameAssign(x) => x.annotation.map(|(_, idx)| idx),
+                    Binding::AnnotatedType(idx, _) => Some(*idx),
+                    _ => None,
+                };
+                let is_final = annotation.is_some_and(|idx| {
+                    matches!(
+                        bindings.get(idx),
+                        BindingAnnotation::AnnotateExpr(_, annotation, ..)
+                            if is_final_annotation(annotation)
+                    )
+                });
                 return Some(IntermediateDefinition::Local(Export {
                     location: def_key.range(),
-                    symbol_kind: current_binding.symbol_kind(),
+                    symbol_kind: if is_final {
+                        Some(SymbolKind::Constant)
+                    } else {
+                        current_binding.symbol_kind()
+                    },
                     doc_ranges: DocRanges::default(),
                     deprecation: None,
-                    is_final: false,
+                    is_final,
                     special_export: None,
                 }));
             }

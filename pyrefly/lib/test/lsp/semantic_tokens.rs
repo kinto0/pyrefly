@@ -2514,7 +2514,8 @@ token-type: variable, token-modifiers: [readonly]
     );
 }
 
-// BUG: names declared `Final` must be readonly at every definition and use.
+// Names declared `Final` are readonly.
+// BUG: attribute accesses of `Final` names must be readonly too.
 #[test]
 fn final_name_is_readonly_test() {
     let code = r#"
@@ -2540,13 +2541,13 @@ line: 1, column: 19, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 0, length: 12, text: module_final
-token-type: variable
+token-type: variable, token-modifiers: [readonly]
 
 line: 2, column: 14, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 3, column: 0, length: 18, text: parametrized_final
-token-type: variable
+token-type: variable, token-modifiers: [readonly]
 
 line: 3, column: 20, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2558,7 +2559,7 @@ line: 4, column: 6, length: 1, text: C
 token-type: class
 
 line: 5, column: 4, length: 11, text: class_final
-token-type: variable
+token-type: variable, token-modifiers: [readonly]
 
 line: 5, column: 17, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2579,7 +2580,7 @@ line: 7, column: 29, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 8, column: 0, length: 12, text: module_final
-token-type: variable
+token-type: variable, token-modifiers: [readonly]
 
 line: 9, column: 0, length: 1, text: C
 token-type: class
@@ -2600,18 +2601,33 @@ token-type: property
 #[test]
 fn renamed_import_of_constant_is_readonly_test() {
     let lib = r#"
+from typing import Final
 MAX_SIZE = 1
+module_final: Final = 2
 "#;
     let code = r#"
-from lib import MAX_SIZE as max_size
+from lib import MAX_SIZE as max_size, module_final as renamed_final
 max_size
+renamed_final
 "#;
     assert_full_semantic_tokens(
         &[("lib", lib), ("main", code)],
         r#"
 # lib.py
-line: 1, column: 0, length: 8, text: MAX_SIZE
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 0, length: 8, text: MAX_SIZE
 token-type: variable, token-modifiers: [readonly]
+
+line: 3, column: 0, length: 12, text: module_final
+token-type: variable, token-modifiers: [readonly]
+
+line: 3, column: 14, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
 
 
 # main.py
@@ -2624,8 +2640,17 @@ token-type: variable
 line: 1, column: 28, length: 8, text: max_size
 token-type: variable
 
+line: 1, column: 38, length: 12, text: module_final
+token-type: variable, token-modifiers: [readonly]
+
+line: 1, column: 54, length: 13, text: renamed_final
+token-type: variable, token-modifiers: [readonly]
+
 line: 2, column: 0, length: 8, text: max_size
 token-type: variable
+
+line: 3, column: 0, length: 13, text: renamed_final
+token-type: variable, token-modifiers: [readonly]
 "#,
     );
 }
