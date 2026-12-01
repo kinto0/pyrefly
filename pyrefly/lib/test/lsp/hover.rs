@@ -5731,3 +5731,60 @@ class Child(Base):
         report.trim()
     );
 }
+
+// BUG: hover labels these attributes from their type alone, but semantic tokens classify them as
+// `enumMember`, `enum`, `variable`, and `variable [readonly]`.
+#[test]
+fn hover_kind_of_enum_and_module_attributes() {
+    let lib = r#"
+from enum import Enum
+class Color(Enum):
+    RED = 1
+value = 1
+CONST = 2
+"#;
+    let code = r#"
+import lib
+from lib import Color
+Color.RED
+#     ^
+lib.Color
+#    ^
+lib.value
+#    ^
+lib.CONST
+#    ^
+"#;
+    let report = get_batched_lsp_operations_report(
+        &[("main", code), ("lib", lib)],
+        |state, handle, position| {
+            let hover = get_test_report(state, handle, position);
+            hover.lines().nth(1).unwrap_or_default().to_owned()
+        },
+    );
+    assert_eq!(
+        r#"
+# main.py
+4 | Color.RED
+          ^
+(attribute) RED: Literal[lib.Color.RED]
+
+6 | lib.Color
+         ^
+(class) Color: type[lib.Color]
+
+8 | lib.value
+         ^
+(attribute) value: int
+
+10 | lib.CONST
+          ^
+(attribute) CONST: Literal[2]
+
+
+# lib.py
+"#
+        .trim(),
+        report.trim()
+    );
+}
