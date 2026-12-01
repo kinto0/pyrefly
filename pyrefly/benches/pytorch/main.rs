@@ -7,7 +7,7 @@
 
 //! PyTorch walltime benchmarks. Each benchmark lives in its own module
 //! (`cold_start`, `error_propagation`, `full_check`, `indexed_memory`,
-//! `workspace_symbol`) sharing the checkout harness in [`common`]; this crate root
+//! `semantic_tokens`, `workspace_symbol`) sharing the checkout harness in [`common`]; this crate root
 //! just aggregates their criterion groups into one binary, so a single
 //! `pytorch_bench` target builds and runs all of them.
 //! Individual benchmarks are still selectable by name at runtime, e.g.
@@ -18,6 +18,7 @@ mod common;
 mod error_propagation;
 mod full_check;
 mod indexed_memory;
+mod semantic_tokens;
 mod workspace_symbol;
 
 use criterion::criterion_main;
@@ -27,5 +28,6 @@ criterion_main!(
     error_propagation::benches,
     indexed_memory::benches,
     workspace_symbol::benches,
-    full_check::benches
+    full_check::benches,
+    semantic_tokens::benches
 );

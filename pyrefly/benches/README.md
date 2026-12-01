@@ -2,7 +2,7 @@
 
 Real-world benchmarks over a large, pinned PyTorch checkout (15k+ Python files)
 across all cores. They cover interactive LSP latency (`cold_start`,
-`error_propagation`, `workspace_symbol`), cold whole-project batch throughput
+`error_propagation`, `workspace_symbol`, `semantic_tokens`), cold whole-project batch throughput
 (`full_check`), and cold whole-project indexing (`indexed_memory`). A separate
 `pytorch_memory` target reports the memory that index holds, for the reason in
 its section below.
@@ -55,6 +55,10 @@ per bench:
 - `pytorch/workspace_symbol.rs` — the workspace-symbol benchmark. Fully indexes
   the checkout once, then measures warm `workspace/symbol("init")` requests.
   Criterion id `pytorch/workspace_symbol_init`.
+- `pytorch/semantic_tokens.rs` — the semantic-tokens benchmark. Opens and checks
+  `torch/_inductor/ir.py` once, then measures warm
+  `textDocument/semanticTokens/full` requests on it. Criterion id
+  `pytorch/semantic_tokens_full`.
 - `pytorch/full_check.rs` — the full-check benchmark. Fresh `State` per iteration;
   runs exactly what `pyrefly check` (project mode, no file args) does from inside
   the checkout — discovers the project and checks every project file across all
@@ -107,11 +111,13 @@ buck2 run @fbcode//mode/opt fbcode//pyrefly/pyrefly:pytorch_bench -- --bench err
 buck2 run @fbcode//mode/opt fbcode//pyrefly/pyrefly:pytorch_bench -- --bench full_check
 buck2 run @fbcode//mode/opt fbcode//pyrefly/pyrefly:pytorch_bench -- --bench indexed_memory
 PYREFLY_LOG=off buck2 run @fbcode//mode/opt fbcode//pyrefly/pyrefly:pytorch_bench -- --bench workspace_symbol_init
+PYREFLY_LOG=off buck2 run @fbcode//mode/opt fbcode//pyrefly/pyrefly:pytorch_bench -- --bench semantic_tokens_full
 cargo bench --bench pytorch -- cold_start
 cargo bench --bench pytorch -- error_propagation
 cargo bench --bench pytorch -- full_check
 cargo bench --bench pytorch -- indexed_memory
 PYREFLY_LOG=off cargo bench --bench pytorch -- workspace_symbol_init
+PYREFLY_LOG=off cargo bench --bench pytorch -- semantic_tokens_full
 
 # The memory report — its own target, so that it gets a clean process
 buck2 run @fbcode//mode/opt fbcode//pyrefly/pyrefly:pytorch_memory_bench
