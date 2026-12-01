@@ -3690,7 +3690,7 @@ token-type: variable
     );
 }
 
-// BUG: `cls` must have its own modifier, like Pylance's `clsParameter`.
+// `cls` has its own modifier, like Pylance's `clsParameter` token type.
 #[test]
 fn cls_parameter_test() {
     let code = r#"
@@ -3713,10 +3713,10 @@ line: 3, column: 8, length: 6, text: create
 token-type: method
 
 line: 3, column: 15, length: 3, text: cls
-token-type: parameter, token-modifiers: [selfParameter]
+token-type: parameter, token-modifiers: [clsParameter]
 
 line: 4, column: 8, length: 3, text: cls
-token-type: parameter, token-modifiers: [selfParameter]
+token-type: parameter, token-modifiers: [clsParameter]
 "#,
     );
 }

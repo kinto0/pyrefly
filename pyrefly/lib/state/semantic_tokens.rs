@@ -49,6 +49,8 @@ use crate::state::lsp::exact_forward_ref;
 
 const SELF_PARAMETER_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("selfParameter"));
+const CLS_PARAMETER_MODIFIER: SemanticTokenModifiers =
+    SemanticTokenModifiers::Custom(Cow::Borrowed("clsParameter"));
 const BYTE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("byteString"));
 const ESCAPE_SEQUENCE_MODIFIER: SemanticTokenModifiers =
@@ -97,8 +99,10 @@ pub(crate) fn maybe_add_default_library_modifier(
 }
 
 fn maybe_add_self_parameter_modifier(name: &str, modifiers: &mut Vec<SemanticTokenModifiers>) {
-    if name == "self" || name == "cls" {
-        modifiers.push(SELF_PARAMETER_MODIFIER.clone());
+    match name {
+        "self" => modifiers.push(SELF_PARAMETER_MODIFIER.clone()),
+        "cls" => modifiers.push(CLS_PARAMETER_MODIFIER.clone()),
+        _ => {}
     }
 }
 
@@ -159,6 +163,7 @@ impl SemanticTokensLegends {
             RAW_STRING_MODIFIER.clone(),
             STRING_PREFIX_MODIFIER.clone(),
             TEMPLATE_STRING_MODIFIER.clone(),
+            CLS_PARAMETER_MODIFIER.clone(),
         ]
     }
 
