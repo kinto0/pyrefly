@@ -728,7 +728,11 @@ impl<'a> SemanticTokenBuilder<'a> {
     fn process_pattern(&mut self, pattern: &Pattern) {
         Ast::pattern_lvalue(pattern, &mut |name| {
             if !Ast::is_synthesized_empty_identifier(name) {
-                self.push_if_in_range(name.range(), SemanticTokenTypes::Variable, Vec::new());
+                self.push_if_in_range(
+                    name.range(),
+                    SemanticTokenTypes::Variable,
+                    vec![SemanticTokenModifiers::Declaration],
+                );
             }
         });
         self.process_class_pattern_keywords(pattern);
@@ -774,11 +778,18 @@ impl<'a> SemanticTokenBuilder<'a> {
                         &mut token_modifiers,
                     );
                     maybe_add_default_library_modifier(def_module, &mut token_modifiers);
+                    if name.ctx == ExprContext::Store {
+                        token_modifiers.push(SemanticTokenModifiers::Declaration);
+                    }
                     self.push_if_in_range(name.range, token_type, token_modifiers);
                 } else if name.ctx == ExprContext::Store {
                     // For Store context (variable definitions), fallback to VARIABLE
                     // even if we can't resolve the symbol kind
-                    self.push_if_in_range(name.range, SemanticTokenTypes::Variable, Vec::new());
+                    self.push_if_in_range(
+                        name.range,
+                        SemanticTokenTypes::Variable,
+                        vec![SemanticTokenModifiers::Declaration],
+                    );
                 }
             }
             Expr::StringLiteral(literal) => {
@@ -907,7 +918,7 @@ impl<'a> SemanticTokenBuilder<'a> {
         match x {
             Stmt::ClassDef(class_def) => {
                 self.record_decorator_names(&class_def.decorator_list);
-                let (token_type, modifiers) =
+                let (token_type, mut modifiers) =
                     get_symbol_kind(&Key::Definition(ShortIdentifier::new(&class_def.name)))
                         .map_or(
                             (SemanticTokenTypes::Class, Vec::new()),
@@ -915,13 +926,14 @@ impl<'a> SemanticTokenBuilder<'a> {
                                 symbol_kind.to_lsp_semantic_token_type_with_modifiers()
                             },
                         );
+                modifiers.push(SemanticTokenModifiers::Declaration);
                 self.push_if_in_range(class_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &class_def.type_params {
                     for tp in &type_params.type_params {
                         self.push_if_in_range(
                             tp.name().range(),
                             SemanticTokenTypes::TypeParameter,
-                            Vec::new(),
+                            vec![SemanticTokenModifiers::Declaration],
                         );
                     }
                 }
@@ -943,19 +955,20 @@ impl<'a> SemanticTokenBuilder<'a> {
                     &token_type,
                     &mut modifiers,
                 );
+                modifiers.push(SemanticTokenModifiers::Declaration);
                 self.push_if_in_range(function_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &function_def.type_params {
                     for tp in &type_params.type_params {
                         self.push_if_in_range(
                             tp.name().range(),
                             SemanticTokenTypes::TypeParameter,
-                            Vec::new(),
+                            vec![SemanticTokenModifiers::Declaration],
                         );
                     }
                 }
                 // Highlight all parameters as PARAMETER
                 for param in function_def.parameters.iter_non_variadic_params() {
-                    let mut modifiers = Vec::new();
+                    let mut modifiers = vec![SemanticTokenModifiers::Declaration];
                     maybe_add_self_parameter_modifier(
                         param.parameter.name.as_str(),
                         &mut modifiers,
@@ -967,7 +980,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     );
                 }
                 if let Some(vararg) = &function_def.parameters.vararg {
-                    let mut modifiers = Vec::new();
+                    let mut modifiers = vec![SemanticTokenModifiers::Declaration];
                     maybe_add_self_parameter_modifier(vararg.name.as_str(), &mut modifiers);
                     self.push_if_in_range(
                         vararg.name.range(),
@@ -976,7 +989,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     );
                 }
                 if let Some(kwarg) = &function_def.parameters.kwarg {
-                    let mut modifiers = Vec::new();
+                    let mut modifiers = vec![SemanticTokenModifiers::Declaration];
                     maybe_add_self_parameter_modifier(kwarg.name.as_str(), &mut modifiers);
                     self.push_if_in_range(
                         kwarg.name.range(),
@@ -1000,7 +1013,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                             self.push_if_in_range(
                                 name.range,
                                 SemanticTokenTypes::Variable,
-                                Vec::new(),
+                                vec![SemanticTokenModifiers::Declaration],
                             );
                         }
                     }
@@ -1010,7 +1023,11 @@ impl<'a> SemanticTokenBuilder<'a> {
             Stmt::Try(stmt_try) => {
                 for ExceptHandler::ExceptHandler(handler) in stmt_try.handlers.iter() {
                     if let Some(name) = &handler.name {
-                        self.push_if_in_range(name.range(), SemanticTokenTypes::Variable, vec![]);
+                        self.push_if_in_range(
+                            name.range(),
+                            SemanticTokenTypes::Variable,
+                            vec![SemanticTokenModifiers::Declaration],
+                        );
                     }
                 }
                 x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
@@ -1018,7 +1035,11 @@ impl<'a> SemanticTokenBuilder<'a> {
             Stmt::With(with) => {
                 for with_item in with.items.iter() {
                     if let Some(name) = &with_item.optional_vars {
-                        self.push_if_in_range(name.range(), SemanticTokenTypes::Variable, vec![]);
+                        self.push_if_in_range(
+                            name.range(),
+                            SemanticTokenTypes::Variable,
+                            vec![SemanticTokenModifiers::Declaration],
+                        );
                     }
                 }
                 x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));

@@ -44,12 +44,12 @@ fn test_semantic_tokens_full() {
 
     interaction
         .semantic_tokens_cell("notebook.ipynb", "cell1")
-        .expect_response(json!({"data":[0,0,1,8,0]}))
+        .expect_response(json!({"data":[0,0,1,8,1]}))
         .unwrap();
 
     interaction
         .semantic_tokens_cell("notebook.ipynb", "cell2")
-        .expect_response(json!({"data":[0,0,2,8,0]}))
+        .expect_response(json!({"data":[0,0,2,8,1]}))
         .unwrap();
     interaction.shutdown().unwrap();
 }
@@ -73,12 +73,12 @@ fn test_semantic_tokens_full_custom_scheme() {
 
     interaction
         .semantic_tokens_cell(file_name, "cell1")
-        .expect_response(json!({"data":[0,0,1,8,0]}))
+        .expect_response(json!({"data":[0,0,1,8,1]}))
         .unwrap();
 
     interaction
         .semantic_tokens_cell(file_name, "cell2")
-        .expect_response(json!({"data":[0,0,2,8,0]}))
+        .expect_response(json!({"data":[0,0,2,8,1]}))
         .unwrap();
     interaction.shutdown().unwrap();
 }
@@ -95,7 +95,7 @@ fn test_semantic_tokens_ranged() {
     // It should be the same as the cell1 semantic tokens in test_semantic_tokens_full
     interaction
         .semantic_tokens_ranged_cell("notebook.ipynb", "cell1", 0, 0, 1, 0)
-        .expect_response(json!({"data":[0,0,1,8,0]}))
+        .expect_response(json!({"data":[0,0,1,8,1]}))
         .unwrap();
     interaction.shutdown().unwrap();
 }
