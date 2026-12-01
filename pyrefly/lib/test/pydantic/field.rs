@@ -470,8 +470,9 @@ model = Model.model_construct(x=1, z=True)
 assert_type(model, Model)
 Model.model_construct(x="1", z=True)  # E: Argument `Literal['1']` is not assignable to parameter `x`
 Model.model_construct(x=1, z=0)  # E: Argument `Literal[0]` is not assignable to parameter `z`
-Model.model_construct(x=1, aliased=True)  # E: Missing argument `z`
-Model.model_construct(z=True)  # E: Missing argument `x`
+Model.model_construct(x=1, aliased=True)
+Model.model_construct(z=True)
+Model.model_construct()
 Model.model_construct(x=1, z=True, _fields_set={"x"})
 Model.model_construct(x=1, z=True, _fields_set={1})  # E: `set[int]` is not assignable to parameter `_fields_set`
 
@@ -668,7 +669,7 @@ class StandardChild(Standard):
     other: str
 
 StandardChild.model_construct(value=1, other="valid")
-StandardChild.model_construct(value=1)  # E: Missing argument `other`
+StandardChild.model_construct(value=1)
 "#,
 );
 
@@ -687,7 +688,7 @@ class Model(BaseModel):
 
 Model(required=3)
 Model.model_construct(required=3)
-Model.model_construct()  # E: Missing argument `required`
+Model.model_construct()
 Model.model_construct(required=3, value="1")  # E: `Literal['1']` is not assignable to parameter `value`
 "#,
 );

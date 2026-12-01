@@ -262,14 +262,11 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             ),
             fields_set,
         ];
-        for (name, field, flags) in self.iter_fields(cls, dataclass, false, kw_only_by_class) {
-            let required = if flags.default.is_some() {
-                Required::Optional(None)
-            } else {
-                Required::Required
-            };
-            params.push(Param::KwOnly(name, field.ty(), required));
-        }
+        params.extend(
+            self.iter_fields(cls, dataclass, false, kw_only_by_class)
+                .into_iter()
+                .map(|(name, field, _)| Param::KwOnly(name, field.ty(), Required::Optional(None))),
+        );
         if dataclass.kws.extra {
             params.push(Param::Kwargs(None, self.heap.mk_any_explicit()));
         }
