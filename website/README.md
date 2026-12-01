@@ -103,7 +103,9 @@ The docs are written in markdown (with JSX) and are located in the `docs` direct
 
 ### Versioned content
 
-The docs version selector grays out content that is newer than the selected Pyrefly release. When you document a new feature, wrap its section (or a phrase inside a paragraph) in `<Since>`, with blank lines around block content:
+**Every docs change for a new or deprecated feature needs a version tag.** Readers pick their Pyrefly release in the docs version selector, which grays out content that is newer than that release. Untagged content counts as present since 1.0.0, so a forgotten tag shows a new feature as available in releases that don't have it.
+
+When you document a new feature, wrap its section (or a phrase inside a paragraph) in `<Since>`, with blank lines around block content:
 
 ```mdx
 <Since version="1.6.0">
@@ -115,11 +117,13 @@ The docs version selector grays out content that is newer than the selected Pyre
 </Since>
 ```
 
-For a page that documents an entirely new feature, add `since: 1.6.0` to its front matter instead. Untagged content counts as present in 1.0.0.
+For a page that documents an entirely new feature, add `since: 1.6.0` to its front matter instead. A page that isn't about a single feature, such as a guide, can be listed in `PAGES_WITHOUT_SINCE` in `src/__tests__/versionTagGuards.test.ts` instead.
 
 To mark content as deprecated, add a `deprecated` version, with or without `version`: `<Since version="1.1.0" deprecated="1.3.0">` or `<Since deprecated="1.3.0">`. The content shows a deprecation badge, and is grayed out from that version on. A deprecation can be scheduled for any future release, such as three minor releases ahead; until that release ships, the badge reads "Will be deprecated in X". Use `deprecated="1.0.0"` for content that was deprecated before 1.0.0.
 
-Tag new features with the next minor release (the version in `version.bzl` without its `-dev.N` suffix, or the minor after it if `version.bzl` holds a release version), unless the feature will ship in a patch release of the latest minor. The build fails on dev versions, on versions newer than the next release, and on patches of older minors that were never released. The list of released versions comes from the files in `release_notes/` and from `version.bzl` when it holds a release version.
+Tag new features with the next minor release (the version in `version.bzl` without its `-dev.N` suffix, or the minor after it if `version.bzl` holds a release version), unless the feature will ship in a patch release of the latest minor. The build fails on dev versions, on versions newer than the next minor release (patches of the latest minor are allowed), and on patches of older minors that were never released. The list of released versions comes from the files in `release_notes/` and from `version.bzl` when it holds a release version.
+
+CI also fails when a new error kind, config option, IDE setting, or page has no tag (see `src/__tests__/versionTagGuards.test.ts`). Other additions, such as a new flag described in a paragraph, are not checked, so tag them too.
 
 ## Writing Blogs
 

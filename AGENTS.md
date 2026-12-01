@@ -134,8 +134,22 @@ Do not exhaustively enumerate implementation details or edge case behavior.
 When adding or modifying configuration options, command line flags, or error
 kinds, make the *minimal* updates to the corresponding docs to keep them
 complete and up-to-date. Every error kind should have a small, self-contained
-code example. Mark documentation of a new feature with the release that will
-ship it, as described under "Versioned content" in `website/README.md`.
+code example.
+
+Every docs change for a new or deprecated feature needs a version tag, so that
+readers on older releases can tell what their version supports:
+
+- Wrap docs for a new feature in `<Since version="X.Y.Z">`, or set `since: X.Y.Z`
+  in the front matter of a page about a new feature.
+- When deprecating a feature, add `deprecated="X.Y.Z"` to the `<Since>` tag
+  around its docs, or wrap them in `<Since deprecated="X.Y.Z">`.
+- Use the next minor release: the version in `version.bzl` without its `-dev.N`
+  suffix, or the minor after it if `version.bzl` holds a release version. Use a
+  patch version only for a change that will ship in a patch release.
+
+CI fails when a new error kind, config option, IDE setting, or page has no tag.
+Other additions, such as a new flag described in a paragraph, are not checked, so
+tag them too. See "Versioned content" in `website/README.md` for details.
 
 **When fixing a bug, do not make the documentation longer.** Only fix
 inaccuracies in the existing documentation.

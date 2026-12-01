@@ -207,6 +207,7 @@ Contributing a pull request (PR) is the main way to propose changes to Pyrefly. 
 
 - [ ] **IMPORTANT** [Claim the issue](#repository-automation) before starting work on it.
 - [ ] Update or add new tests to cover your changes (see testing section for details).
+- [ ] If you document a new or deprecated feature, tag the docs with the release that ships the change (see "Versioned content" in [`website/README.md`](website/README.md#versioned-content)).
 - [ ] Limit your PR to a single purpose or issue. Avoid mixing unrelated changes, as this makes review harder. If the PR is large, consider [splitting it](#splitting-a-pull-request) for faster reviews.
 - [ ] Write a clear PR description following the [template](.github/pull_request_template.md), including checking the "I am a human" box to attest that you've followed our [AI policy](AI_POLICY.md).
 - [ ] Make sure all continuous integration (CI) checks pass. Fix any errors or warnings, or ask us about any CI results you don't understand. If the contributor license agreement (CLA) check fails, look for a comment from the meta-cla bot with instructions on how to sign the CLA.
