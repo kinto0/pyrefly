@@ -12,6 +12,7 @@ use pyrefly_build::handle::Handle;
 use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::literal::Lit;
+use pyrefly_types::type_alias::TypeAliasData;
 use pyrefly_types::types::AnyStyle;
 use pyrefly_types::types::Type;
 use ruff_python_ast::ExprAttribute;
@@ -131,6 +132,23 @@ impl Transaction<'_> {
         Some((token_type, modifiers))
     }
 
+    /// Whether `key` names a type alias of `Literal` values. Pylance colors such an alias as a
+    /// variable, and other type aliases as classes.
+    fn is_literal_type_alias(&self, handle: &Handle, key: &Key) -> bool {
+        let Some(answers) = self.get_answers(handle) else {
+            return false;
+        };
+        let Some(Type::TypeAlias(alias)) = answers.get_type_at(answers.bindings().key_to_idx(key))
+        else {
+            return false;
+        };
+        let TypeAliasData::Value(alias) = alias.as_ref() else {
+            return false;
+        };
+        matches!(alias.as_type(), Type::Type(ty)
+            if ty.as_unions().iter().all(|ty| matches!(ty, Type::Literal(_))))
+    }
+
     pub fn semantic_tokens(
         &self,
         handle: &Handle,
@@ -175,7 +193,13 @@ impl Transaction<'_> {
                 };
                 if let Some((def_handle, export)) = self.key_to_export(handle, key, find_preference)
                 {
-                    return export.symbol_kind.map(|sk| (def_handle.module(), sk));
+                    let symbol_kind = match export.symbol_kind? {
+                        SymbolKind::TypeAlias if self.is_literal_type_alias(handle, key) => {
+                            SymbolKind::Variable
+                        }
+                        symbol_kind => symbol_kind,
+                    };
+                    return Some((def_handle.module(), symbol_kind));
                 }
                 // An implicit module global, such as `__name__`, has no definition. It is a
                 // constant, like the export of an implicit global.

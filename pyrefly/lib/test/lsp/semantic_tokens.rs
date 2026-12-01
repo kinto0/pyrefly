@@ -1432,7 +1432,7 @@ line: 1, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 1, column: 5, length: 1, text: A
-token-type: interface
+token-type: class
 
 line: 1, column: 9, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -1444,7 +1444,7 @@ line: 2, column: 8, length: 1, text: v
 token-type: parameter
 
 line: 2, column: 11, length: 1, text: A
-token-type: interface
+token-type: class
 
 line: 2, column: 17, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -1453,10 +1453,10 @@ line: 5, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 5, column: 5, length: 2, text: A2
-token-type: interface
+token-type: class
 
 line: 5, column: 10, length: 1, text: A
-token-type: interface
+token-type: class
 "#,
     );
 }
@@ -1481,7 +1481,7 @@ line: 2, column: 0, length: 3, text: lib
 token-type: namespace
 
 line: 2, column: 4, length: 7, text: MyAlias
-token-type: interface
+token-type: class
 
 
 # lib.py
@@ -1489,7 +1489,7 @@ line: 1, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 1, column: 5, length: 7, text: MyAlias
-token-type: interface
+token-type: class
 
 line: 1, column: 15, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2905,7 +2905,7 @@ token-type: property
     );
 }
 
-// An explicit `TypeAlias` is an interface, like other type aliases.
+// An explicit `TypeAlias` is a class, like other type aliases.
 #[test]
 fn explicit_type_alias_test() {
     let code = r#"
@@ -2924,7 +2924,7 @@ line: 1, column: 19, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 0, length: 5, text: Alias
-token-type: interface
+token-type: class
 
 line: 2, column: 7, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2939,7 +2939,7 @@ line: 3, column: 0, length: 1, text: x
 token-type: variable
 
 line: 3, column: 3, length: 5, text: Alias
-token-type: interface
+token-type: class
 "#,
     );
 }
@@ -3721,7 +3721,7 @@ token-type: parameter, token-modifiers: [clsParameter]
     );
 }
 
-// BUG: a type alias must be a class, and an alias of a `Literal` must be a variable.
+// A type alias is a class, and an alias of a `Literal` is a variable.
 #[test]
 fn type_alias_kind_test() {
     let code = r#"
@@ -3729,6 +3729,7 @@ from typing import Literal
 Mode = Literal["a", "b"]
 IntOrStr = int | str
 type New = int
+def f(m: Mode, i: IntOrStr, n: New) -> None: ...
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
@@ -3741,13 +3742,13 @@ line: 1, column: 19, length: 7, text: Literal
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 0, length: 4, text: Mode
-token-type: interface
+token-type: variable
 
 line: 2, column: 7, length: 7, text: Literal
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 3, column: 0, length: 8, text: IntOrStr
-token-type: interface
+token-type: class
 
 line: 3, column: 11, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -3759,10 +3760,31 @@ line: 4, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 4, column: 5, length: 3, text: New
-token-type: interface
+token-type: class
 
 line: 4, column: 11, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 4, length: 1, text: f
+token-type: function
+
+line: 5, column: 6, length: 1, text: m
+token-type: parameter
+
+line: 5, column: 9, length: 4, text: Mode
+token-type: variable
+
+line: 5, column: 15, length: 1, text: i
+token-type: parameter
+
+line: 5, column: 18, length: 8, text: IntOrStr
+token-type: class
+
+line: 5, column: 28, length: 1, text: n
+token-type: parameter
+
+line: 5, column: 31, length: 3, text: New
+token-type: class
 "#,
     );
 }

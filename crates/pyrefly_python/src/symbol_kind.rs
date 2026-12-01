@@ -95,7 +95,7 @@ impl SymbolKind {
             ),
             SymbolKind::Parameter => (SemanticTokenTypes::Parameter, vec![]),
             SymbolKind::TypeParameter => (SemanticTokenTypes::TypeParameter, vec![]),
-            SymbolKind::TypeAlias => (SemanticTokenTypes::Interface, vec![]),
+            SymbolKind::TypeAlias => (SemanticTokenTypes::Class, vec![]),
             // todo(samzhou19815): modifier for async
             SymbolKind::Function => (SemanticTokenTypes::Function, vec![]),
             SymbolKind::Method => (SemanticTokenTypes::Method, vec![]),
