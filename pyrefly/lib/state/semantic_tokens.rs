@@ -648,6 +648,17 @@ impl<'a> SemanticTokenBuilder<'a> {
                 self.push_if_in_range(name.range(), SemanticTokenTypes::Variable, Vec::new());
             }
         });
+        self.process_class_pattern_keywords(pattern);
+    }
+
+    /// A keyword in a class pattern, like `x` in `case Point(x=0)`, names an attribute.
+    fn process_class_pattern_keywords(&mut self, pattern: &Pattern) {
+        if let Pattern::MatchClass(class_pattern) = pattern {
+            for keyword in &class_pattern.arguments.keywords {
+                self.push_if_in_range(keyword.attr.range, SemanticTokenTypes::Property, Vec::new());
+            }
+        }
+        pattern.recurse(&mut |x| self.process_class_pattern_keywords(x));
     }
 
     fn process_expr(

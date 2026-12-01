@@ -781,6 +781,9 @@ token-type: variable
 line: 7, column: 13, length: 3, text: Foo
 token-type: class
 
+line: 7, column: 17, length: 5, text: child
+token-type: property
+
 line: 7, column: 23, length: 1, text: c
 token-type: variable
 
@@ -3469,7 +3472,7 @@ token-type: variable, token-modifiers: [readonly]
     );
 }
 
-// BUG: keyword attributes in class patterns must be properties.
+// Keyword attributes in class patterns are properties.
 #[test]
 fn class_pattern_keyword_test() {
     let code = r#"
@@ -3518,6 +3521,9 @@ token-type: parameter
 
 line: 7, column: 13, length: 1, text: P
 token-type: class
+
+line: 7, column: 15, length: 1, text: x
+token-type: property
 "#,
     );
 }
