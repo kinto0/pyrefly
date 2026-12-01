@@ -26,7 +26,7 @@ diagnostics correspond to the kinds below.
 
 Diagnostics have several possible severity levels, which can be [configured](../configuration#errors) in `pyrefly.toml` or via CLI:
 - **ignore**: the diagnostic is not emitted
-- **hint**: in the IDE, unused code is greyed out and deprecated names are struck through, and any other diagnostic set to `hint` shows up blue like `info`. `pyrefly check` doesn't mention it unless `--min-severity hint` is passed
+- <Since version="1.5.0">**hint**: in the IDE, unused code is greyed out and deprecated names are struck through, and any other diagnostic set to `hint` shows up blue like `info`. `pyrefly check` doesn't mention it unless `--min-severity hint` is passed</Since>
 - **info**: the diagnostic shows up blue in the IDE
 - **warn**: the diagnostic shows up yellow in the IDE
 - **error**: the diagnostic shows up red in the IDE
@@ -54,6 +54,8 @@ Base.build()
 # Cannot call abstract method `Base.build` [abstract-method-call]
 ```
 
+<Since version="1.5.0">
+
 ## abstract-method-with-implementation
 
 Default severity: `ignore`
@@ -74,6 +76,8 @@ class Base(ABC):
     def stop(self) -> None:
         raise NotImplementedError  # OK: canonical abstract placeholder
 ```
+
+</Since>
 
 ## any-function-decorator
 
@@ -777,6 +781,8 @@ def f(x: object) -> object:
 
 </Since>
 
+<Since version="1.5.0">
+
 ## explicit-any-use
 
 Default severity: `ignore`
@@ -803,6 +809,10 @@ def handle_typed(event: Event) -> None:
     name = event.name
 ```
 
+</Since>
+
+<Since version="1.5.0">
+
 ## fallback-search-path-relative-import
 
 Default severity: `warn`
@@ -824,6 +834,8 @@ import helper  # fallback-search-path-relative-import
 from . import helper
 # or: import pkg.helper
 ```
+
+</Since>
 
 ## ignore-without-code
 
@@ -1092,6 +1104,8 @@ from a import f
 def g() -> None: ...
 ```
 
+<Since version="1.5.0">
+
 ## inactive-code
 
 Default severity: `hint`
@@ -1110,6 +1124,8 @@ if TYPE_CHECKING:
 else:
     Sequence = list  # inactive-code: This code is inactive for the current type-checking configuration
 ```
+
+</Since>
 
 <Since version="1.1.0">
 
@@ -1230,6 +1246,8 @@ from typing import final
 MyClass = final(type("MyClass", (), {}))  # error, calling `final` on a class has no effect
 ```
 
+<Since version="1.5.0">
+
 ## instance-var-assign
 
 Default severity: `ignore`
@@ -1247,6 +1265,8 @@ C.instance_var = 3  # Cannot set instance variable `instance_var` from the class
 
 Unannotated assignments and `ClassVar` declarations are class variables and may be
 assigned via the class.
+
+</Since>
 
 ## internal-error
 
@@ -1349,6 +1369,8 @@ Decorator misuse that violates the typing spec — for example, `@dataclass` on 
 function — is reported under `bad-class-definition` or
 `bad-function-definition` instead, both of which default to `error`.
 
+<Since version="1.5.0">
+
 ## invalid-format-spec
 
 Default severity: `ignore`
@@ -1363,6 +1385,8 @@ f"{None:>10}"  # invalid-format-spec, if enabled
 f"{'text':.2f}"  # invalid-format-spec, if enabled
 f"{1:.2d}"  # invalid-format-spec, if enabled
 ```
+
+</Since>
 
 ## invalid-ignore-comment
 
@@ -2084,6 +2108,8 @@ class OpenTypedDict(TypedDict, closed=True): ...
 Note: In Python versions before 3.15, import `TypedDict` from `typing_extensions` rather than
 `typing` to use the `closed` feature.
 
+<Since version="1.5.0">
+
 ## ordered-dataclass-inheritance
 
 Default severity: `warn`
@@ -2111,9 +2137,13 @@ class Child(Parent):  # ordered-dataclass-inheritance
 Child(1) < Parent(2)  # TypeError
 ```
 
+</Since>
+
 ## parse-error
 
 An error related to parsing or syntax. This covers a variety of cases, such as function calls with duplicate keyword args, some poorly defined functions, and so on.
+
+<Since version="1.5.0">
 
 ## partially-unknown-type
 
@@ -2127,6 +2157,10 @@ def untyped(p):  # the parameter is an implicit `Any`
 
 v = [untyped(1)]  # `v` has type `list[Unknown]`: partially unknown
 ```
+
+</Since>
+
+<Since version="1.5.0">
 
 ## possibly-uninitialized-attribute
 
@@ -2151,6 +2185,8 @@ A path that raises, or ends in a call to a `Never` or `NoReturn` function, does 
 
 A bare class-body annotation is checked against the methods that assign it.
 If no initialization method assigns it, [`uninitialized-instance-variable`](#uninitialized-instance-variable) reports it instead.
+
+</Since>
 
 ## possibly-unsolved-type-var
 
@@ -2214,6 +2250,8 @@ class Config:
     def port(self, value: str) -> None: ...  # property-type-mismatch
 ```
 
+<Since version="1.5.0">
+
 ## protected-access
 
 Default severity: `ignore`
@@ -2229,6 +2267,8 @@ Service()._reset()  # protected-access
 ```
 
 Double-underscore private class attributes are checked separately under [`no-access`](#no-access).
+
+</Since>
 
 ## protocol-implicitly-defined-attribute
 
@@ -2560,6 +2600,8 @@ def two_args(a: int, b: int) -> int:
 two_args(a=1, b=2, c=3)
 ```
 
+<Since version="1.5.0">
+
 ## unexpected-never
 
 Default severity: `warn`
@@ -2572,6 +2614,8 @@ def f() -> int:  # Function declared to return `int` but can never return [unexp
     while True:
         pass
 ```
+
+</Since>
 
 ## unexpected-positional-argument
 
@@ -2689,6 +2733,8 @@ class C:
 
 </Since>
 
+<Since version="1.5.0">
+
 ## unknown-base-class
 
 Default severity: `ignore`
@@ -2712,6 +2758,8 @@ class Baz(DynamicBase):  # OK
     ...
 ```
 
+</Since>
+
 <Since version="1.2.0">
 
 ## unknown-column
@@ -2720,6 +2768,8 @@ Accessing a DataFrame column that does not exist in the inferred schema.
 
 </Since>
 
+
+<Since version="1.5.0">
 
 ## unknown-from-error
 
@@ -2738,6 +2788,8 @@ def wait(seconds: int) -> None: ...
 wait(Config().timeout)  # the type of attribute `timeout` is unknown because it comes from an error
 handler = untyped_dependency.make_handler()  # the type of attribute `make_handler` is unknown because it comes from an error
 ```
+
+</Since>
 
 ## unknown-name
 
@@ -3155,6 +3207,8 @@ Default severity: `ignore`
 
 This error is raised when a `# pyrefly: ignore` comment is not used to suppress an error, and can be safely removed.
 
+<Since version="1.5.0">
+
 ## unused-import
 
 Default severity: `hint`
@@ -3164,6 +3218,10 @@ A module-level import whose name is never used. The IDE greys it out. Star impor
 ```python
 import os  # unused-import: Import `os` may be unused
 ```
+
+</Since>
+
+<Since version="1.5.0">
 
 ## unused-parameter
 
@@ -3176,6 +3234,8 @@ def handler(request: str, context: str) -> str:  # unused-parameter: Parameter `
     return request
 ```
 
+</Since>
+
 <Since version="1.1.0">
 
 ## unused-type-ignore
@@ -3185,6 +3245,8 @@ Default severity: `ignore`
 This error is raised when a `# type: ignore` comment is not used to suppress any error, and can be safely removed. This rule is distinct from `unused-ignore` so that projects using multiple type checkers can leave `# type: ignore` comments for other tools (e.g. mypy) without pyrefly flagging them. Enable this rule if your project uses pyrefly exclusively.
 
 </Since>
+
+<Since version="1.5.0">
 
 ## unused-variable
 
@@ -3196,6 +3258,8 @@ A local variable that is assigned but never used. The IDE greys it out. Variable
 def f() -> None:
     result = compute()  # unused-variable: Variable `result` is unused
 ```
+
+</Since>
 
 <Since version="1.2.0">
 
