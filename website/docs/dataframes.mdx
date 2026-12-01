@@ -176,6 +176,8 @@ rows = [
 reveal_type(pl.DataFrame(rows))  # DataFrame[name: String, age: Int64]
 ```
 
+<Since version="1.3.0">
+
 A `TypedDict` whose fields hold supported primitive `Sequence` values also
 produces a schema. Optional fields make the schema partial, because they may be
 absent at runtime.
@@ -188,6 +190,8 @@ class Columns(TypedDict):
 columns: Columns = {"name": ["Alice"], "age": [30]}
 reveal_type(pl.DataFrame(data=columns))  # DataFrame[name: String, age: Int64]
 ```
+
+</Since>
 
 Pyrefly inspects the first 100 records, matching the
 [Polars default](https://docs.pola.rs/api/python/stable/reference/dataframe/index.html)
@@ -216,9 +220,9 @@ actually choose.
 | `time(...)` | `Time` |
 | `timedelta(...)` | `Duration` |
 
-The four temporal rows apply to a constructor call written in place. Variables
+The four temporal rows apply to a constructor call written in place. <Since version="1.3.0">Variables
 and call results that resolve to a supported primitive type contribute their
-types in the same way.
+types in the same way.</Since>
 
 > **Note:** A Python `int` carries no signedness or width, so Polars infers
 > `Int64`. Use an explicit schema or a schema override to select a different
@@ -248,14 +252,14 @@ reveal_type(pl.DataFrame({"value": [1, "text"]}, strict=False))  # DataFrame[val
 ### Schema Declaration
 
 `schema=` or the second positional argument supplies authoritative column names,
-order, and dtypes. Pyrefly accepts a dictionary, an inline `pl.Schema({...})`,
-or a schema class. `schema_overrides=` replaces inferred dtypes for selected
+order, and dtypes. Pyrefly accepts a dictionary, <Since version="1.3.0">an inline `pl.Schema({...})`,
+or a schema class</Since>. `schema_overrides=` replaces inferred dtypes for selected
 columns.
 
 Declared dtypes are authoritative to Pyrefly. Polars remains responsible for
 runtime coercion and can still raise when a value does not fit the declared
-dtype. Pyrefly reports `column-schema-mismatch` when statically known data names
-do not match the declared names.
+dtype. <Since version="1.3.0">Pyrefly reports `column-schema-mismatch` when statically known data names
+do not match the declared names.</Since>
 
 A `pl.Schema` value bound to a name or imported from another module is not
 modeled. Record input combined with `schema=` is accepted by Polars at runtime
@@ -274,6 +278,8 @@ pl.DataFrame(
     schema={"score": pl.Float64},
 )  # Error column-schema-mismatch
 ```
+
+<Since version="1.3.0">
 
 #### Schema Propagation Across Functions
 
@@ -319,6 +325,10 @@ A plain `pl.DataFrame` annotation deliberately erases inferred schema
 information at that boundary. Rich schemas appear in hovers and `reveal_type`
 output, while infer output, stub generation, inlay hints, and quick fixes emit
 the plain `DataFrame` annotation that other tools accept.
+
+</Since>
+
+<Since version="1.3.0">
 
 ### CSV Reading
 
@@ -369,10 +379,12 @@ Dynamic schemas and selections, missing or colliding names, and inconsistent
 projection or override combinations use the ordinary stubs. Lazy scans do not
 model `schema_overrides` or `new_columns`.
 
+</Since>
+
 ### Column Access
 
 A complete Polars schema supports typed bracket accesses, ordered multi-column
-projections, `get_column`, and positive or negative `to_series` indexes.
+projections, <Since version="1.3.0">`get_column`, and positive or negative `to_series` indexes</Since>.
 
 ```python
 df = pl.DataFrame({"name": ["Alice"], "age": [30], "active": [True]})
@@ -388,10 +400,12 @@ reveal_type(df[NAME])  # Series[String]
 reveal_type(df.to_series(INDEX))  # Series[Boolean]
 ```
 
-`Final` and `Literal` values work for column names and indexes. A broad `str`
+<Since version="1.3.0">`Final` and `Literal` values work for column names and indexes.</Since> A broad `str`
 name or broad `int` index uses the ordinary untyped return and reports no column
 error. Static values also resolve construction keys, schema keys, cast keys,
 expression names, join modes, and `strict` flags.
+
+<Since version="1.3.0">
 
 ### Series Construction
 
@@ -407,6 +421,8 @@ reveal_type(pl.Series("value", [1, 2.5], strict=False))  # Series[Float64]
 
 Typed Series accesses require a complete Polars schema. Partial Polars schemas
 and pandas schemas return the ordinary Series type.
+
+</Since>
 
 ### Column Transformation
 
@@ -429,6 +445,8 @@ reveal_type(df.drop("active"))  # DataFrame[name: String, age: Int64]
 reveal_type(df.rename({"age": "years"}))  # DataFrame[name: String, years: Int64, active: Boolean]
 reveal_type(df.cast({"age": pl.Float64}))  # DataFrame[name: String, age: Float64, active: Boolean]
 ```
+
+<Since version="1.3.0">
 
 #### Expression Inference
 
@@ -461,6 +479,10 @@ reveal_type(
 `select("*")` preserves the schema. Regular expression selectors and unresolved
 selectors produce an opaque frame.
 
+</Since>
+
+<Since version="1.3.0">
+
 ### Grouping and Aggregation
 
 A direct `group_by(...).agg(...)` chain produces the ordered group keys followed
@@ -483,6 +505,8 @@ reveal_type(
 )  # DataFrame[team: String, total: Int64, average: Float64, rows: UInt32]
 ```
 
+</Since>
+
 ### DataFrame Combination
 
 Pyrefly models common ways to combine complete Polars schemas.
@@ -494,8 +518,8 @@ Pyrefly models common ways to combine complete Polars schemas.
 - `join` supports same-name `on=` keys and the `semi`, `anti`, `inner`, `left`,
   `right`, `full`, and `cross` modes with default suffix and coalesce behavior.
 
-A `join` whose suffixed name collides with a column that already exists is a
-`duplicate-column` error. A selector, wildcard, or regex in `on` names a set of
+<Since version="1.3.0">A `join` whose suffixed name collides with a column that already exists is a
+`duplicate-column` error.</Since> A selector, wildcard, or regex in `on` names a set of
 columns rather than one, so the join is left unmodeled.
 
 Separate `left_on` and `right_on` keys, custom suffixes, explicit coalesce
@@ -521,14 +545,14 @@ reveal_type(pl.concat([integers, floats], how="vertical_relaxed"))  # DataFrame[
 ### Schema Preservation and Mutation
 
 Operations that change rows without changing columns preserve the schema,
-including `filter`, `sort`, `drop_nulls`, `unique`, `head`, and `slice`. The
+including `filter`, `sort`, `drop_nulls`, `unique`, `head`, and `slice`. <Since version="1.3.0">The
 `lazy()` and `collect()` pair also preserves the schema while changing the frame
-class.
+class.</Since>
 
-`fill_null` preserves column names but can change dtypes. Filling with a Python
+<Since version="1.3.0">`fill_null` preserves column names but can change dtypes. Filling with a Python
 float widens signed and unsigned integer columns to `Float64` when
 `matches_supertype=True`, which is the default. Existing float and nonnumeric
-dtypes are unchanged, and `matches_supertype=False` preserves integer dtypes.
+dtypes are unchanged, and `matches_supertype=False` preserves integer dtypes.</Since>
 
 Pyrefly models this widening only when the fill value resolves statically to a
 Python `float`. Dynamic values and Polars expressions leave the inferred schema
@@ -622,8 +646,8 @@ pandas gets a smaller feature set than Polars and Narwhals, because its
 open-ended mutation model means an inferred schema is always partial.
 
 Pyrefly infers visible primitive columns from a pandas dictionary constructor
-passed positionally or through `data=`. A static `columns=` list projects and
-reorders known columns. Because the schema is partial, column accesses return
+passed positionally or through `data=`. <Since version="1.3.0">A static `columns=` list projects and
+reorders known columns.</Since> Because the schema is partial, column accesses return
 the ordinary pandas Series type and an unrecognized name is not reported as an
 error.
 
@@ -654,11 +678,11 @@ configuration.
 - [`column-type-mismatch`](../error-kinds/#column-type-mismatch) reports a
   strict Polars or Narwhals construction value that does not fit the dtype
   established by the first non-null value.
-- [`column-schema-mismatch`](../error-kinds/#column-schema-mismatch) reports
-  statically known data names that do not match declared schema names.
-- [`duplicate-column`](../error-kinds/#duplicate-column) reports an operation
+- <Since version="1.3.0">[`column-schema-mismatch`](../error-kinds/#column-schema-mismatch) reports
+  statically known data names that do not match declared schema names.</Since>
+- <Since version="1.3.0">[`duplicate-column`](../error-kinds/#duplicate-column) reports an operation
   that would produce two columns with the same name, such as a projection with
-  duplicate output names or a join suffix collision.
+  duplicate output names or a join suffix collision.</Since>
 
 ---
 

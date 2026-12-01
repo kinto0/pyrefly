@@ -510,6 +510,8 @@ testing specific behavior, or having trouble with [Environment Autoconfiguration
 Setting this explicitly, especially when not using a venv, will make it difficult for your configuration
 to be reused between different systems and platforms.
 
+<Since version="1.3.0">
+
 ### `python-interpreter-find-command`
 
 A command that prints the path of the Python interpreter Pyrefly should query. Configure it as an
@@ -535,6 +537,8 @@ equivalent `cmd /C` or PowerShell command.
 - Notes:
     - This executes the configured program without checking whether it is trusted. Review project
       configuration before running Pyrefly in an untrusted checkout.
+
+</Since>
 
 ### `fallback-python-interpreter-name`
 
@@ -634,6 +638,8 @@ more details on how baseline files work.
       [`sub-config`](#sub-configs) sections.
     - Errors suppressed by the baseline file are still shown in the IDE.
 
+<Since version="1.3.0">
+
 ### `baseline-matching-mode`
 
 Controls how diagnostics are matched against baseline entries. `"column"`
@@ -683,6 +689,10 @@ baseline-matching-mode = "concise-description"
       that setting, run `pyrefly check --update-baseline` after switching to
       `"column-ordered"`.
 
+</Since>
+
+<Since version="1.3.0">
+
 ### `baseline-format`
 
 Controls how much information `--update-baseline` writes for each baseline
@@ -701,6 +711,10 @@ baseline-format = "minimal"
       in [`sub-config`](#sub-configs) sections.
     - There is intentionally no CLI equivalent so every baseline update uses
       the same format, avoiding conflicting rewrites.
+
+</Since>
+
+<Since version="1.3.0">
 
 ### `baseline-error-level`
 
@@ -724,6 +738,8 @@ baseline-error-level = "warn"
     - A CLI flag takes precedence over the configuration value.
     - The IDE also applies this setting, but displays matched diagnostics as hints
       when it is unset.
+
+</Since>
 
 ### `baseline-auto-update`
 
@@ -837,14 +853,14 @@ set on the CLI.
 - Notes:
     - `output-format` is a **project-level setting** and cannot be overridden in
       [`sub-config`](#sub-configs) sections.
-    - A CLI `--output-format` flag takes precedence over the config value and sets
-      the default for every `--output` without a format prefix.
+    - A CLI `--output-format` flag takes precedence over the config value and <Since version="1.3.0">sets
+      the default for every `--output` without a format prefix.</Since>
     - <Since version="1.1.0">`"junit-xml"` emits a JUnit XML `<testsuites>` report suitable for CI
       dashboards (Jenkins, GitLab MR widgets, CircleCI, Azure DevOps, etc.).</Since>
     - <Since version="1.2.0">`"code-climate"` emits a JSON array of CodeClimate issues, for
       example for GitLab Code Quality reports.</Since>
-    - `"sarif"` emits a SARIF 2.1.0 report suitable for static-analysis
-      integrations.
+    - <Since version="1.3.0">`"sarif"` emits a SARIF 2.1.0 report suitable for static-analysis
+      integrations.</Since>
 
 ### `extends`
 
@@ -862,6 +878,8 @@ extends = "pyproject.toml"
 - Flag equivalent: none
 - Notes:
     - `extends` cannot be set in [`sub-config`](#sub-configs) sections.
+
+<Since version="1.3.0">
 
 ### `required-version`
 
@@ -891,6 +909,8 @@ required-version = ">=1.2.0,<2.0.0"
 - Notes:
     - `required-version` is a **project-level setting** and cannot be overridden
       in [`sub-config`](#sub-configs) sections.
+
+</Since>
 
 ### `preset`
 
@@ -1062,6 +1082,8 @@ will always, unconditionally replace the import with `typing.Any`.
     - When a `.pyc` file is encountered and no source/stub files are available, Pyrefly automatically treats module as `typing.Any`.
       This behavior ensures that compiled Python files without available source code do not cause import errors and are handled permissively.
 
+<Since version="1.3.0">
+
 ### `replace-untyped-imports-with-any`
 
 Instruct Pyrefly to replace the given [`ModuleGlob`](#module-globbing)s from
@@ -1078,6 +1100,8 @@ Note that Pyrefly's bundled stubs are ignored for this calculation.
 - Flag equivalent: `--replace-untyped-imports-with-any`
 - Equivalent config: `follow_untyped_imports = false` in mypy; use `["*"]` to
   apply it to every module. `pyrefly init` converts global and per-module values.
+
+</Since>
 
 ### `ignore-errors-in-generated-code`
 
@@ -1277,6 +1301,8 @@ When set to `true`, parameter list compatibility is checked strictly even when
 - Default: `false`
 - Flag equivalent: `--strict-callable-subtyping`
 
+<Since version="1.3.0">
+
 ### `treat-all-caps-as-final`
 
 Treat `ALL_CAPS` names as final after their first assignment, in any scope
@@ -1299,6 +1325,8 @@ Names inside function bodies and non-constant names are unaffected.
 - Default: `false`
 - Flag equivalent: `--treat-all-caps-as-final`
 - Equivalent configs: `reportConstantRedefinition` in Pyright
+
+</Since>
 
 ### `untyped-def-behavior` (deprecated)
 
@@ -1486,9 +1514,9 @@ The command must print JSON to stdout with the following structure:
 
 `root` is the absolute path that relative paths elsewhere in the response are
 resolved against, and `db` maps each target name to either a library target
-definition or an alias to another target. A response may also set
+definition or an alias to another target. <Since version="1.3.0">A response may also set
 [`configs` and `default_config`](#per-target-configuration) to give targets
-their own type checking settings.
+their own type checking settings.</Since>
 
 Each library target definition has the following fields:
 
@@ -1499,9 +1527,11 @@ Each library target definition has the following fields:
 | `python_platform` | yes | The target's [`python-platform`](#python-platform). |
 | `deps` | no | List of target names this target depends on. Defaults to `[]`. |
 | `buildfile_path` | no | Relative path to the build file that defines this target. Pyrefly treats any of the target's `srcs` outside this file's directory as generated, and does not watch generated files for changes by default. Defaults to `""`. |
-| `root` | no | Absolute path override for absolutizing this target's `srcs` and `buildfile_path`. When omitted, the top-level `root` is used. |
+| <Since version="1.3.0">`root`</Since> | no | Absolute path override for absolutizing this target's `srcs` and `buildfile_path`. When omitted, the top-level `root` is used. |
 | `relative_to` | no | Directory, itself resolved against the target's root, that this target's `srcs` resolve against instead of that root. A build system sets this when it materializes generated sources outside the source tree, such as the output directory of a Buck genrule. Every `src` of a target that sets this counts as generated. |
-| `config` | no | Name of an entry in the top-level [`configs`](#per-target-configuration) map, holding the type checking settings for this target. |
+| <Since version="1.3.0">`config`</Since> | no | Name of an entry in the top-level [`configs`](#per-target-configuration) map, holding the type checking settings for this target. |
+
+<Since version="1.3.0">
 
 #### Per-target configuration
 
@@ -1564,6 +1594,8 @@ checking. An undefined name supplies no settings, which is indistinguishable
 from a config that sets nothing, so accepting it would mean silently checking
 your repository under the wrong settings.
 
+</Since>
+
 ### `permissive-ignores`
 
 Should Pyrefly ignore errors based on annotations from other tools, e.g. `# pyright: ignore` or `# ty: ignore`?
@@ -1582,6 +1614,8 @@ Passing the names of all tools is equivalent to enabling `permissive-ignores`.
 - Type: list of tools
 - Default: `["type", "pyrefly"]`
 - Flag equivalent: `--enabled-ignores`
+
+<Since version="1.3.0">
 
 ### `type-ignore-unknown-tag-behavior`
 
@@ -1605,6 +1639,8 @@ same comment independently use the configured behavior.
       regenerate the baseline once with `pyrefly check --update-baseline`
       immediately after the switch, so that it records the severity threshold it
       was written with. Later runs need no special treatment.
+
+</Since>
 
 ### `sub-config`
 
@@ -1865,7 +1901,7 @@ We currently allow the following config options to be overridden in a SubConfig:
 - `preset`
 - `errors`
 - `replace-imports-with-any`
-- `replace-untyped-imports-with-any`
+- <Since version="1.3.0">`replace-untyped-imports-with-any`</Since>
 - `check-unannotated-defs`
 - `infer-return-types`
 - `class-decorator-behavior`

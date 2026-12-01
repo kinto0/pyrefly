@@ -348,11 +348,15 @@ Every other key means exactly what the same-named [VSCode setting](#vscode-exten
 
 Absolute path to the Python interpreter whose environment (version, platform, `site-packages`) Pyrefly should use. Equivalent to [`python-interpreter-path`](../configuration#python-interpreter-path) in a config file, and ignored for files whose resolved config specifies an interpreter of its own.
 
+<Since version="1.3.0">
+
 ##### `pyrefly.extraSearchPaths`
 
 **Type:** array of strings &nbsp; **Default:** `[]`
 
 Extra directories to resolve imports from, appended to the [`search-path`](../configuration#search-path) of whatever config Pyrefly resolves for a file. Named to match Pyrefly's own `search-path`, and prefixed `extra` because the entries are added to that path rather than replacing it.
+
+</Since>
 
 ##### `pyrefly.extraPaths` (deprecated)
 
@@ -361,6 +365,8 @@ Extra directories to resolve imports from, appended to the [`search-path`](../co
 :::warning
 Renamed to [`extraSearchPaths`](#pyreflyextrasearchpaths) in 1.3.0. Still accepted for backwards compatibility, and for clients already forwarding Pylance's similarly-named `python.analysis.extraPaths`.
 :::
+
+<Since version="1.3.0">
 
 ##### `pyrefly.extraProjectExcludes`
 
@@ -376,17 +382,23 @@ Because the globs are appended, this can only ever remove files from a project â
 Excluded files are still available for import resolution: an excluded module that a checked file imports is read and analyzed, it just doesn't report its own errors. Language services (hover, go-to-definition, completions) also keep working inside excluded files. To stop resolving imports out of a directory entirely, leave it off the [`search-path`](../configuration#search-path).
 :::
 
+</Since>
+
 ##### `pyrefly.typeErrorDisplayStatusVersion`
 
 **Type:** enum (`v1`, `v2`) &nbsp; **Default:** `"v1"`
 
 Wire shape the server should use when answering [`pyrefly/textDocument/typeErrorDisplayStatus`](#custom-request-pyreflytextdocumenttypeerrordisplaystatus). See that section for the two shapes and the version-negotiation rules.
 
+<Since version="1.3.0">
+
 ##### `pyrefly.pushTypeErrorDisplayStatus`
 
 **Type:** boolean &nbsp; **Default:** `false`
 
 Opt in to the [`pyrefly/typeErrorDisplayStatusChanged`](#custom-notification-pyreflytypeerrordisplaystatuschanged) notification, which tells the client to re-request [`typeErrorDisplayStatus`](#custom-request-pyreflytextdocumenttypeerrordisplaystatus) when the build-system state changes. See that section for the notification's contract. Only meaningful alongside `typeErrorDisplayStatusVersion: "v2"`.
+
+</Since>
 
 ##### `analysis.diagnosticMode`
 
@@ -462,10 +474,10 @@ versioned via `initializationOptions.pyrefly.typeErrorDisplayStatusVersion`:
   extension uses V2 to render the status-bar parenthetical (e.g.
   `Pyrefly (Basic)` or `Pyrefly (Errors Off)`).
 
-  `buildSystem` reports the state of the most recent source-database
+  <Since version="1.3.0">`buildSystem` reports the state of the most recent source-database
   query if any open files have an IDE-compatible one configured. If
   no open projects have a configured build system, it will be set to
-  `null`, and clients should not render it.
+  `null`, and clients should not render it.</Since>
 
 Clients should dispatch on response shape (`typeof resp === 'string'`
 for V1, `resp.version` for V2+) so they can transparently support
@@ -479,6 +491,8 @@ client asked for. A fallback to `v1` would silently strip features
 the client explicitly requested. Clients should still defensively
 dispatch on `resp.version` so they can recognize when the server has
 clamped them down.
+
+<Since version="1.3.0">
 
 ### Custom notification: `pyrefly/typeErrorDisplayStatusChanged`
 
@@ -500,6 +514,8 @@ document and only the client knows which document it is displaying, so
 the correct reaction is to re-issue `typeErrorDisplayStatus` for the
 current file. Clients should debounce: a single rebuild sends at least a
 `building` and a `ready` transition.
+
+</Since>
 
 ## Issues?
 

@@ -42,7 +42,7 @@ A simple unannotated assignment to a module-level variable only counts as a typa
 a call, since a call hides the type at the assignment site. Four kinds of call are exempt:
 
 - Constructors of non-generic classes that return an instance of that class, like `Path(".")`.
-- Constructors of some generic builtins, like `list()`.
+- <Since version="1.3.0">Constructors of some generic builtins, like `list()`.</Since>
 - Explicitly specialized classes, like `Spam[int]()`.
 - Anything that returns a `logging.Logger` or `re.Pattern`, since those are conventionally left
   unannotated.

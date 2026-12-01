@@ -35,7 +35,7 @@ not show shape errors. Set
 
 **PyPI.** Install the package for your library into the
 [Python environment](../configuration#python-interpreter-path) Pyrefly uses:
-`pyrefly-numpy-stubs`, `pyrefly-torch-stubs`, `jax-pyrefly-stubs`, or
+<Since version="1.3.0">`pyrefly-numpy-stubs`</Since>, `pyrefly-torch-stubs`, `jax-pyrefly-stubs`, or
 `pyrefly-einops-stubs` (for PyTorch).
 
 ```bash
@@ -68,6 +68,8 @@ shape-aware stubs and inferred the result shape expected by `assert_type`.
 
 <Tabs groupId="hello-world-library">
   <TabItem value="numpy" label="NumPy" default>
+    <Since version="1.3.0">
+
     ```python
     from __future__ import annotations
 
@@ -83,6 +85,8 @@ shape-aware stubs and inferred the result shape expected by `assert_type`.
         result = left @ right
         assert_type(result, np.ndarray[[2, 4], np.dtype[np.float64]])
     ```
+
+    </Since>
   </TabItem>
   <TabItem value="pytorch" label="PyTorch">
     ```python
@@ -100,6 +104,8 @@ shape-aware stubs and inferred the result shape expected by `assert_type`.
     ```
   </TabItem>
   <TabItem value="jax" label="JAX">
+    <Since version="1.3.0">
+
     ```python
     from __future__ import annotations
 
@@ -113,6 +119,8 @@ shape-aware stubs and inferred the result shape expected by `assert_type`.
         result = jnp.matmul(left, right)
         assert_type(result, jax.Array[[2, 4]])
     ```
+
+    </Since>
   </TabItem>
 </Tabs>
 
