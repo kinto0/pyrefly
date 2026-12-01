@@ -1171,8 +1171,11 @@ from enum import Enum
 
 class Color(Enum):
     RED = 1
+    CRIMSON = RED
 
 Color.RED
+import enum
+enum.Enum
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
@@ -1182,22 +1185,37 @@ line: 1, column: 5, length: 4, text: enum
 token-type: namespace
 
 line: 1, column: 17, length: 4, text: Enum
-token-type: class
+token-type: enum
 
 line: 3, column: 6, length: 5, text: Color
-token-type: class
+token-type: enum
 
 line: 3, column: 12, length: 4, text: Enum
-token-type: class
+token-type: enum
 
 line: 4, column: 4, length: 3, text: RED
-token-type: variable, token-modifiers: [readonly]
-
-line: 6, column: 0, length: 5, text: Color
-token-type: class
-
-line: 6, column: 6, length: 3, text: RED
 token-type: enumMember
+
+line: 5, column: 4, length: 7, text: CRIMSON
+token-type: enumMember
+
+line: 5, column: 14, length: 3, text: RED
+token-type: enumMember
+
+line: 7, column: 0, length: 5, text: Color
+token-type: enum
+
+line: 7, column: 6, length: 3, text: RED
+token-type: enumMember
+
+line: 8, column: 7, length: 4, text: enum
+token-type: namespace
+
+line: 9, column: 0, length: 4, text: enum
+token-type: namespace
+
+line: 9, column: 5, length: 4, text: Enum
+token-type: enum
 "#,
     );
 }
@@ -1257,8 +1275,8 @@ normalized_union_class: type[SingletonE] | type[SingletonF]
 "#,
     );
     for (expression, receiver_kind, attribute_kind) in [
-        ("E.A", "class", "enumMember"),
-        ("E.ALIAS", "class", "enumMember"),
+        ("E.A", "enum", "enumMember"),
+        ("E.ALIAS", "enum", "enumMember"),
         ("e.A", "variable", "enumMember"),
         ("enum_class.A", "class", "enumMember"),
         ("union_class.A", "class", "enumMember"),
@@ -1271,7 +1289,7 @@ normalized_union_class: type[SingletonE] | type[SingletonF]
         ("Holder.A", "class", "property, token-modifiers: [readonly]"),
         ("holder.kind", "variable", "property"),
         ("e.kind", "variable", "property"),
-        ("X.title", "class", "enumMember"),
+        ("X.title", "enum", "enumMember"),
         ("x.title", "variable", "enumMember"),
         ("str_enum_class.title", "class", "enumMember"),
         ("mixed_str_enum_class.title", "class", "property"),
@@ -1338,19 +1356,19 @@ line: 1, column: 5, length: 4, text: enum
 token-type: namespace
 
 line: 1, column: 17, length: 4, text: Enum
-token-type: class
+token-type: enum
 
 line: 3, column: 6, length: 1, text: E
-token-type: class
+token-type: enum
 
 line: 3, column: 8, length: 4, text: Enum
-token-type: class
+token-type: enum
 
 line: 4, column: 4, length: 1, text: A
-token-type: variable, token-modifiers: [readonly]
+token-type: enumMember
 
 line: 5, column: 4, length: 1, text: B
-token-type: variable, token-modifiers: [readonly]
+token-type: enumMember
 
 line: 7, column: 6, length: 6, text: Holder
 token-type: class
@@ -1359,7 +1377,7 @@ line: 8, column: 4, length: 4, text: kind
 token-type: variable
 
 line: 8, column: 10, length: 1, text: E
-token-type: class
+token-type: enum
 
 line: 10, column: 4, length: 1, text: f
 token-type: function
@@ -1377,7 +1395,7 @@ line: 11, column: 14, length: 4, text: kind
 token-type: property
 
 line: 11, column: 22, length: 1, text: E
-token-type: class
+token-type: enum
 
 line: 11, column: 24, length: 1, text: A
 token-type: enumMember
@@ -1389,7 +1407,7 @@ line: 13, column: 16, length: 4, text: kind
 token-type: property
 
 line: 13, column: 24, length: 1, text: E
-token-type: class
+token-type: enum
 
 line: 13, column: 26, length: 1, text: B
 token-type: enumMember
@@ -2458,25 +2476,25 @@ line: 1, column: 5, length: 4, text: enum
 token-type: namespace
 
 line: 1, column: 17, length: 4, text: Enum
-token-type: class
+token-type: enum
 
 line: 3, column: 6, length: 1, text: E
-token-type: class
+token-type: enum
 
 line: 3, column: 8, length: 4, text: Enum
-token-type: class
+token-type: enum
 
 line: 4, column: 4, length: 1, text: A
-token-type: variable, token-modifiers: [readonly]
+token-type: enumMember
 
 line: 5, column: 4, length: 1, text: B
-token-type: variable, token-modifiers: [readonly]
+token-type: enumMember
 
 line: 7, column: 4, length: 4, text: make
 token-type: function
 
 line: 7, column: 14, length: 1, text: E
-token-type: class
+token-type: enum
 
 line: 8, column: 0, length: 2, text: es
 token-type: variable
@@ -2485,7 +2503,7 @@ line: 8, column: 4, length: 4, text: list
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 8, column: 9, length: 1, text: E
-token-type: class
+token-type: enum
 
 line: 9, column: 0, length: 4, text: make
 token-type: function

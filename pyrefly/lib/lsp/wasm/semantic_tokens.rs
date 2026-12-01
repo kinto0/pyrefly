@@ -34,7 +34,10 @@ impl Transaction<'_> {
         attr: &ExprAttribute,
     ) -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)> {
         let ty = self.get_type_trace(handle, attr.range())?;
-        let kind = attribute_symbol_kind_from_type(&ty);
+        let kind = match &ty {
+            Type::ClassDef(cls) => self.class_symbol_kind(handle, cls),
+            _ => attribute_symbol_kind_from_type(&ty),
+        };
         let name = &attr.attr.id;
         // Enum-valued fields can have the same type as enum members, and a field is
         // `Final` only through its declaration. Check the winning declaration on each

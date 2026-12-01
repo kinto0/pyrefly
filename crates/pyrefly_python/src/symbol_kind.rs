@@ -26,6 +26,8 @@ pub enum SymbolKind {
     Function,
     Method,
     Class,
+    Enum,
+    EnumMember,
 }
 
 impl SymbolKind {
@@ -41,6 +43,8 @@ impl SymbolKind {
             SymbolKind::Function => lsp_types::SymbolKind::Function,
             SymbolKind::Method => lsp_types::SymbolKind::Method,
             SymbolKind::Class => lsp_types::SymbolKind::Class,
+            SymbolKind::Enum => lsp_types::SymbolKind::Enum,
+            SymbolKind::EnumMember => lsp_types::SymbolKind::EnumMember,
         }
     }
 
@@ -56,6 +60,8 @@ impl SymbolKind {
             SymbolKind::Function => CompletionItemKind::Function,
             SymbolKind::Method => CompletionItemKind::Method,
             SymbolKind::Class => CompletionItemKind::Class,
+            SymbolKind::Enum => CompletionItemKind::Enum,
+            SymbolKind::EnumMember => CompletionItemKind::EnumMember,
         }
     }
 
@@ -71,6 +77,8 @@ impl SymbolKind {
             SymbolKind::Function => "(function)".to_owned(),
             SymbolKind::Method => "(method)".to_owned(),
             SymbolKind::Class => "(class)".to_owned(),
+            SymbolKind::Enum => "(enum)".to_owned(),
+            SymbolKind::EnumMember => "(enum member)".to_owned(),
         }
     }
 
@@ -92,6 +100,8 @@ impl SymbolKind {
             SymbolKind::Function => (SemanticTokenTypes::Function, vec![]),
             SymbolKind::Method => (SemanticTokenTypes::Method, vec![]),
             SymbolKind::Class => (SemanticTokenTypes::Class, vec![]),
+            SymbolKind::Enum => (SemanticTokenTypes::Enum, vec![]),
+            SymbolKind::EnumMember => (SemanticTokenTypes::EnumMember, vec![]),
         }
     }
 }

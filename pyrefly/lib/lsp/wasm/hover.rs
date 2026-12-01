@@ -119,7 +119,7 @@ pub struct HoverOptions {
 /// Hover qualifies the module of a value's type, but not of a signature, where a
 /// prefix on every parameter costs more than it explains.
 fn qualify_hover_names(kind: Option<SymbolKind>, type_: &Type) -> bool {
-    kind != Some(SymbolKind::Class) && !type_.is_toplevel_callable()
+    !matches!(kind, Some(SymbolKind::Class | SymbolKind::Enum)) && !type_.is_toplevel_callable()
 }
 
 impl HoverValue {
@@ -598,7 +598,10 @@ fn docstring_for_class_object_type(
                     ..FindPreference::default()
                 },
             )?;
-            if export.symbol_kind != Some(SymbolKind::Class) {
+            if !matches!(
+                export.symbol_kind,
+                Some(SymbolKind::Class | SymbolKind::Enum)
+            ) {
                 return None;
             }
             let range = export.doc_ranges.docstring()?;
@@ -1874,7 +1877,7 @@ pub fn get_hover_with_verbosity(
     let type_parameter_owner_class = hover_identifier.as_ref().and_then(|id| {
         get_owner_class_of_pep695_type_parameter_at(id, transaction, handle, position)
     });
-    let show_constructor = (kind == Some(SymbolKind::Class)
+    let show_constructor = (matches!(kind, Some(SymbolKind::Class | SymbolKind::Enum))
         || matches!(&type_, Type::SpecializedClassDef(_)))
         && hover_identifier
             .as_ref()

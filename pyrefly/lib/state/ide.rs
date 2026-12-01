@@ -78,7 +78,10 @@ pub fn key_to_intermediate_definition(
 
 /// If `key` is already a definition, return it.
 /// Otherwise, follow the use-def chain in bindings, and return non-None if we could reach a definition.
-fn find_definition_key_from<'a>(bindings: &'a Bindings, key: &'a Key) -> Option<&'a Key> {
+pub(crate) fn find_definition_key_from<'a>(
+    bindings: &'a Bindings,
+    key: &'a Key,
+) -> Option<&'a Key> {
     let mut gas = KEY_TO_DEFINITION_INITIAL_GAS;
     let mut current_idx = bindings.key_to_idx_hashed_opt(Hashed::new(key))?;
     let base_key_of_assign_target = |expr: &Expr| {
@@ -152,7 +155,7 @@ fn find_definition_key_from<'a>(bindings: &'a Bindings, key: &'a Key) -> Option<
 
 /// Given a `def_key` which is guaranteed to point to a definition, do our best to construct a
 /// `IntermediateDefinition` that holds the most exact information for it.
-fn create_intermediate_definition_from(
+pub(crate) fn create_intermediate_definition_from(
     bindings: &Bindings,
     def_key: &Key,
 ) -> Option<IntermediateDefinition> {

@@ -104,6 +104,8 @@ fn is_supported_symbol_kind(kind: SymbolKind) -> bool {
         SymbolKind::Function
             | SymbolKind::Method
             | SymbolKind::Class
+            | SymbolKind::Enum
+            | SymbolKind::EnumMember
             | SymbolKind::Variable
             | SymbolKind::Constant
             | SymbolKind::TypeAlias

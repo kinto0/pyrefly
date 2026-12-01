@@ -105,9 +105,10 @@ use crate::module::finder::ImportReplacementPolicy;
 use crate::state::ide::ImportEdit;
 use crate::state::ide::IntermediateDefinition;
 use crate::state::ide::common_alias_target_module;
+use crate::state::ide::create_intermediate_definition_from;
+use crate::state::ide::find_definition_key_from;
 use crate::state::ide::import_regular_import_edit;
 use crate::state::ide::insert_import_edit;
-use crate::state::ide::key_to_intermediate_definition;
 use crate::state::lsp_attributes::AttributeContext;
 use crate::state::lsp_attributes::definition_from_ast;
 use crate::state::lsp_attributes::expr_matches_name;
@@ -2282,6 +2283,19 @@ impl<'a> Transaction<'a> {
         Some((module, range, doc_ranges))
     }
 
+    /// The symbol kind of a class. Whether a class is an enum is known only after solving its
+    /// metadata.
+    pub(crate) fn class_symbol_kind(&self, handle: &Handle, cls: &Class) -> SymbolKind {
+        if self.ad_hoc_solve(handle, "symbol_kind_enum", |solver| {
+            solver.get_metadata_for_class(cls).is_enum()
+        }) == Some(true)
+        {
+            SymbolKind::Enum
+        } else {
+            SymbolKind::Class
+        }
+    }
+
     pub fn key_to_export(
         &self,
         handle: &Handle,
@@ -2290,7 +2304,8 @@ impl<'a> Transaction<'a> {
     ) -> Option<(Handle, Export)> {
         let answers = self.get_answers(handle)?;
         let bindings = answers.bindings();
-        let intermediate_definition = key_to_intermediate_definition(bindings, key)?;
+        let def_key = find_definition_key_from(bindings, key)?;
+        let intermediate_definition = create_intermediate_definition_from(bindings, def_key)?;
         let (definition_handle, mut export) =
             self.resolve_intermediate_definition(handle, intermediate_definition, preference)?;
         if let Some(symbol_kind) = export.symbol_kind
@@ -2301,10 +2316,12 @@ impl<'a> Transaction<'a> {
                     SymbolKind::Function
                 }
                 (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Method,
-                (
-                    SymbolKind::Variable,
-                    Type::ClassDef(_) | Type::SpecializedClassDef(_) | Type::Type(_),
-                ) => SymbolKind::Class,
+                (SymbolKind::Variable | SymbolKind::Class, Type::ClassDef(cls)) => {
+                    self.class_symbol_kind(handle, cls)
+                }
+                (SymbolKind::Variable, Type::SpecializedClassDef(_) | Type::Type(_)) => {
+                    SymbolKind::Class
+                }
                 (SymbolKind::Variable, Type::Module(_)) => SymbolKind::Module,
                 (SymbolKind::Variable, Type::TypeAlias(_)) => SymbolKind::TypeAlias,
                 // A property is accessed like an attribute, not called like a method.
@@ -2314,6 +2331,17 @@ impl<'a> Transaction<'a> {
                 _ => symbol_kind,
             };
             export.symbol_kind = Some(symbol_kind);
+        }
+        // An enum member is a class-body assignment that the solved enum class lists as a
+        // member. Check the definition, so that a reference in the class body agrees with it.
+        if let Binding::NameAssign(x) = bindings.get(bindings.key_to_idx(def_key))
+            && let Some(class_key) = x.class_key
+            && let Some(cls) = answers.get_idx(class_key).and_then(|cls| cls.0)
+            && self.ad_hoc_solve(handle, "symbol_kind_enum_member", |solver| {
+                solver.get_enum_member(&cls, &x.name).is_some()
+            }) == Some(true)
+        {
+            export.symbol_kind = Some(SymbolKind::EnumMember);
         }
         Some((definition_handle, export))
     }
