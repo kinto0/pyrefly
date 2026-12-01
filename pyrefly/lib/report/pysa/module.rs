@@ -12,7 +12,6 @@ use std::sync::atomic::Ordering;
 use dashmap::DashMap;
 use dupe::Dupe;
 use pyrefly_build::handle::Handle;
-use pyrefly_python::module::Module;
 use pyrefly_python::sys_info::SysInfo;
 use serde::Serialize;
 
@@ -120,9 +119,5 @@ impl ModuleIds {
 
     pub fn get_from_handle(&self, handle: &Handle) -> ModuleId {
         self.get_or_insert(handle.dupe())
-    }
-
-    pub fn get_from_module(&self, module: &Module, sys_info: SysInfo) -> ModuleId {
-        self.get_or_insert(Handle::new(module.name(), module.path().dupe(), sys_info))
     }
 }

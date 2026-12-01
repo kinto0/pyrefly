@@ -130,10 +130,9 @@ impl ClassRef {
 
     pub fn from_class(class: &Class, context: &ModuleContext) -> ClassRef {
         let env = context.resolver.type_env();
-        let module_id = context.module_ids().get_from_module(
-            class.module(env),
-            context.answers_context.handle.sys_info().dupe(),
-        );
+        let module_id = context
+            .module_ids()
+            .get_from_handle(&context.resolver.imported_handle(class.module(env)));
         ClassRef::new(module_id, class, env)
     }
 }

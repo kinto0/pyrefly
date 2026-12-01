@@ -110,14 +110,17 @@ impl<'a> PysaResolver<'a> {
         }
     }
 
+    /// The handle of `module` as the current module imports it, which can be a copy of `module`
+    /// checked in the current module's Python environment.
+    pub fn imported_handle(&self, module: &Module) -> Handle {
+        self.transaction
+            .imported_handle(&self.current_handle, module.name(), module.path().dupe())
+    }
+
     /// Resolve pysa solutions for a given module, demanding it to Solutions
     /// if needed. Caches the result for subsequent lookups by ModuleId.
     pub fn resolve_pysa_solutions(&self, module: &Module) -> Arc<PysaSolutions> {
-        let handle = Handle::new(
-            module.name(),
-            module.path().dupe(),
-            self.current_handle.sys_info().dupe(),
-        );
+        let handle = self.imported_handle(module);
         let module_id = self.module_ids.get_from_handle(&handle);
         if let Some(cached) = self.cache.borrow().get(&module_id) {
             return cached.clone();
