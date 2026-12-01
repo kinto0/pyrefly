@@ -3461,6 +3461,15 @@ impl Scopes {
         }
     }
 
+    /// Check if a name is a parameter of the current scope.
+    pub fn is_current_scope_parameter(&self, name: &Name) -> bool {
+        match &self.current().kind {
+            ScopeKind::Function(scope) => scope.parameters.contains_key(name),
+            ScopeKind::Method(scope) => scope.parameters.contains_key(name),
+            _ => false,
+        }
+    }
+
     /// Check if a name is declared as `global` or `nonlocal` in the current scope.
     pub fn is_mutable_capture(&self, name: &Name) -> bool {
         self.current()

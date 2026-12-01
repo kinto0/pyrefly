@@ -2310,6 +2310,12 @@ impl<'a> Transaction<'a> {
         let intermediate_definition = create_intermediate_definition_from(bindings, def_key)?;
         let (definition_handle, mut export) =
             self.resolve_intermediate_definition(handle, intermediate_definition, preference)?;
+        // A name that rebinds a parameter is still that parameter.
+        if export.symbol_kind == Some(SymbolKind::Variable)
+            && bindings.is_parameter_definition(bindings.key_to_idx(def_key))
+        {
+            export.symbol_kind = Some(SymbolKind::Parameter);
+        }
         if let Some(symbol_kind) = export.symbol_kind
             && let Some(type_) = answers.get_type_at(bindings.key_to_idx(key))
         {

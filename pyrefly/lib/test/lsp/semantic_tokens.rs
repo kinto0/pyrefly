@@ -3635,13 +3635,17 @@ token-type: method
     );
 }
 
-// BUG: a parameter must stay a parameter after the body assigns to it.
+// A parameter stays a parameter after the body assigns to it.
 #[test]
 fn reassigned_parameter_test() {
     let code = r#"
 def f(x):
     x = str(x)
     return x
+def g(x):
+    [x for x in "ab"]
+    def h():
+        x = 1
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
@@ -3654,7 +3658,7 @@ line: 1, column: 6, length: 1, text: x
 token-type: parameter
 
 line: 2, column: 4, length: 1, text: x
-token-type: variable
+token-type: parameter
 
 line: 2, column: 8, length: 3, text: str
 token-type: class, token-modifiers: [defaultLibrary]
@@ -3663,6 +3667,24 @@ line: 2, column: 12, length: 1, text: x
 token-type: parameter
 
 line: 3, column: 11, length: 1, text: x
+token-type: parameter
+
+line: 4, column: 4, length: 1, text: g
+token-type: function
+
+line: 4, column: 6, length: 1, text: x
+token-type: parameter
+
+line: 5, column: 5, length: 1, text: x
+token-type: variable
+
+line: 5, column: 11, length: 1, text: x
+token-type: variable
+
+line: 6, column: 8, length: 1, text: h
+token-type: function
+
+line: 7, column: 8, length: 1, text: x
 token-type: variable
 "#,
     );

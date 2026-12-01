@@ -489,6 +489,8 @@ pub struct Bindings {
     call_base_classes: Vec<(TextRange, ClassDefIndex)>,
     /// Class-body definitions and their owning fields. Other scopes have no entries.
     class_field_definitions: SmallMap<Idx<Key>, KeyClassField>,
+    /// See `Bindings::is_parameter_definition`.
+    parameter_definitions: SmallSet<Idx<Key>>,
     pub(crate) shape_declarations: ShapeDeclarations,
     /// Annotation-only declarations (`x: Final[int]`) that are subsequently
     /// initialized by an assignment that cannot be syntactically merged with
@@ -598,6 +600,7 @@ pub struct BindingsBuilder<'a> {
     /// Call bases of `class` statements, paired with their classes' definition indices.
     pub(crate) call_base_classes: Vec<(TextRange, ClassDefIndex)>,
     class_field_definitions: SmallMap<Idx<Key>, KeyClassField>,
+    parameter_definitions: SmallSet<Idx<Key>>,
     pub shape_declarations: ShapeDeclarations,
     pub(super) shape_comments: ShapeComments,
     /// The annotation whose `Shaped` string or comment payload is being bound.
@@ -729,6 +732,12 @@ impl Bindings {
     /// The class field owned by a class-body definition, excluding captures from other scopes.
     pub(crate) fn class_field_for_definition(&self, idx: Idx<Key>) -> Option<&KeyClassField> {
         self.class_field_definitions.get(&idx)
+    }
+
+    /// Whether a definition binds a parameter name in the parameter's own function scope, as
+    /// the parameter itself or as a later assignment to it.
+    pub(crate) fn is_parameter_definition(&self, idx: Idx<Key>) -> bool {
+        self.parameter_definitions.contains(&idx)
     }
 
     /// Per-module class index for a class definition statement (`ClassDefIndex`),
@@ -1147,6 +1156,7 @@ impl Bindings {
             class_scopes: Vec::new(),
             call_base_classes: Vec::new(),
             class_field_definitions: SmallMap::new(),
+            parameter_definitions: SmallSet::new(),
             shape_declarations: ShapeDeclarations::default(),
             shape_comments,
             shape_string_annotation: None,
@@ -1328,6 +1338,7 @@ impl Bindings {
             class_scopes: builder.class_scopes,
             call_base_classes: builder.call_base_classes,
             class_field_definitions: builder.class_field_definitions,
+            parameter_definitions: builder.parameter_definitions,
             shape_declarations: builder.shape_declarations.finish(),
             subsequently_initialized: builder.subsequently_initialized,
             class_scope_fallbacks: builder.class_scope_fallbacks,
@@ -3053,6 +3064,11 @@ impl<'a> BindingsBuilder<'a> {
         {
             self.class_field_definitions
                 .insert(idx, KeyClassField(class_index, name.clone()));
+        }
+        if self.scopes.is_current_scope_parameter(name)
+            && matches!(self.idx_to_key(idx), Key::Definition(_))
+        {
+            self.parameter_definitions.insert(idx);
         }
         // Suppress the ALL_CAPS check when a more specific check already reported
         // on this reassignment, to avoid emitting two overlapping errors. Both
