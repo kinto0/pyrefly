@@ -1918,7 +1918,7 @@ line: 1, column: 19, length: 8, text: overload
 token-type: function, token-modifiers: [defaultLibrary]
 
 line: 3, column: 1, length: 8, text: overload
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [decorator, defaultLibrary]
 
 line: 4, column: 4, length: 3, text: foo
 token-type: function
@@ -1930,7 +1930,7 @@ line: 4, column: 11, length: 3, text: str
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 1, length: 8, text: overload
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [decorator, defaultLibrary]
 
 line: 6, column: 4, length: 3, text: foo
 token-type: function
@@ -2657,10 +2657,10 @@ line: 2, column: 6, length: 1, text: C
 token-type: class
 
 line: 3, column: 5, length: 5, text: final
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [decorator, defaultLibrary]
 
 line: 4, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [decorator, defaultLibrary]
 
 line: 5, column: 8, length: 1, text: p
 token-type: property
@@ -2850,7 +2850,7 @@ line: 2, column: 6, length: 1, text: C
 token-type: class
 
 line: 3, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [decorator, defaultLibrary]
 
 line: 4, column: 8, length: 1, text: p
 token-type: property
@@ -2865,7 +2865,7 @@ line: 5, column: 5, length: 1, text: p
 token-type: property
 
 line: 5, column: 7, length: 6, text: setter
-token-type: method
+token-type: method, token-modifiers: [decorator]
 
 line: 6, column: 8, length: 1, text: p
 token-type: property
@@ -2880,7 +2880,7 @@ line: 6, column: 23, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 7, column: 5, length: 15, text: cached_property
-token-type: class
+token-type: class, token-modifiers: [decorator]
 
 line: 8, column: 8, length: 1, text: q
 token-type: property
@@ -2975,7 +2975,7 @@ line: 1, column: 19, length: 8, text: overload
 token-type: function, token-modifiers: [defaultLibrary]
 
 line: 2, column: 1, length: 8, text: overload
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [decorator, defaultLibrary]
 
 line: 3, column: 4, length: 1, text: f
 token-type: function
@@ -2990,7 +2990,7 @@ line: 3, column: 17, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 4, column: 1, length: 8, text: overload
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [decorator, defaultLibrary]
 
 line: 5, column: 4, length: 1, text: f
 token-type: function
@@ -3500,7 +3500,7 @@ line: 1, column: 24, length: 9, text: dataclass
 token-type: function
 
 line: 2, column: 1, length: 9, text: dataclass
-token-type: function
+token-type: function, token-modifiers: [decorator]
 
 line: 3, column: 6, length: 1, text: P
 token-type: class
@@ -3619,7 +3619,7 @@ line: 2, column: 6, length: 1, text: A
 token-type: class
 
 line: 3, column: 5, length: 9, text: lru_cache
-token-type: function
+token-type: function, token-modifiers: [decorator]
 
 line: 4, column: 8, length: 1, text: m
 token-type: method
@@ -3711,7 +3711,7 @@ line: 1, column: 6, length: 1, text: A
 token-type: class
 
 line: 2, column: 5, length: 11, text: classmethod
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [decorator, defaultLibrary]
 
 line: 3, column: 8, length: 6, text: create
 token-type: method
@@ -3856,7 +3856,7 @@ token-type: parameter, token-modifiers: [keywordArgument]
     );
 }
 
-// BUG: a name used as a decorator must have the `decorator` modifier.
+// A name used as a decorator has the `decorator` modifier.
 #[test]
 fn decorator_name_test() {
     let code = r#"
@@ -3882,7 +3882,7 @@ line: 2, column: 24, length: 9, text: dataclass
 token-type: function
 
 line: 3, column: 1, length: 9, text: dataclass
-token-type: function
+token-type: function, token-modifiers: [decorator]
 
 line: 3, column: 11, length: 6, text: frozen
 token-type: parameter, token-modifiers: [keywordArgument]
@@ -3891,13 +3891,13 @@ line: 4, column: 6, length: 1, text: A
 token-type: class
 
 line: 5, column: 5, length: 12, text: staticmethod
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [decorator, defaultLibrary]
 
 line: 6, column: 5, length: 9, text: functools
 token-type: namespace
 
 line: 6, column: 15, length: 5, text: cache
-token-type: function
+token-type: function, token-modifiers: [decorator]
 
 line: 7, column: 8, length: 1, text: f
 token-type: method

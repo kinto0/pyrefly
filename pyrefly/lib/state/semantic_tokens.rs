@@ -7,6 +7,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use lsp_types::SemanticToken;
@@ -23,6 +24,7 @@ use pyrefly_util::visit::Visit as _;
 use regex::Regex;
 use ruff_python_ast::AnyStringFlags;
 use ruff_python_ast::Arguments;
+use ruff_python_ast::Decorator;
 use ruff_python_ast::ExceptHandler;
 use ruff_python_ast::Expr;
 use ruff_python_ast::ExprAttribute;
@@ -55,6 +57,8 @@ const MAGIC_FUNCTION_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("magicFunction"));
 const KEYWORD_ARGUMENT_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("keywordArgument"));
+const DECORATOR_MODIFIER: SemanticTokenModifiers =
+    SemanticTokenModifiers::Custom(Cow::Borrowed("decorator"));
 const BYTE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("byteString"));
 const ESCAPE_SEQUENCE_MODIFIER: SemanticTokenModifiers =
@@ -188,6 +192,7 @@ impl SemanticTokensLegends {
             CLS_PARAMETER_MODIFIER.clone(),
             MAGIC_FUNCTION_MODIFIER.clone(),
             KEYWORD_ARGUMENT_MODIFIER.clone(),
+            DECORATOR_MODIFIER.clone(),
         ]
     }
 
@@ -464,6 +469,8 @@ pub struct SemanticTokenBuilder<'a> {
     tokens: Vec<SemanticTokenWithFullRange>,
     limit_range: Option<TextRange>,
     disabled_ranges: Vec<TextRange>,
+    /// The ranges of the names that decorators call, like `cache` in `@functools.cache`.
+    decorator_names: HashSet<TextRange>,
 }
 
 impl<'a> SemanticTokenBuilder<'a> {
@@ -484,6 +491,7 @@ impl<'a> SemanticTokenBuilder<'a> {
             tokens: Vec::new(),
             limit_range,
             disabled_ranges,
+            decorator_names: HashSet::new(),
         }
     }
 
@@ -491,9 +499,12 @@ impl<'a> SemanticTokenBuilder<'a> {
         &mut self,
         range: TextRange,
         token_type: SemanticTokenTypes,
-        token_modifiers: Vec<SemanticTokenModifiers>,
+        mut token_modifiers: Vec<SemanticTokenModifiers>,
     ) {
         if !range.is_empty() && range_overlaps(self.limit_range, range) {
+            if self.decorator_names.contains(&range) {
+                token_modifiers.push(DECORATOR_MODIFIER.clone());
+            }
             self.tokens.push(SemanticTokenWithFullRange {
                 range,
                 token_type,
@@ -866,6 +877,26 @@ impl<'a> SemanticTokenBuilder<'a> {
         }
     }
 
+    /// Record the name that a decorator calls: the last name of the decorator expression, or of
+    /// its callee when the decorator is a call.
+    fn record_decorator_names(&mut self, decorators: &[Decorator]) {
+        for decorator in decorators {
+            let expr = match &decorator.expression {
+                Expr::Call(call) => call.func.as_ref(),
+                expr => expr,
+            };
+            match expr {
+                Expr::Name(name) => {
+                    self.decorator_names.insert(name.range);
+                }
+                Expr::Attribute(attr) => {
+                    self.decorator_names.insert(attr.attr.range);
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn process_stmt(
         &mut self,
         x: &Stmt,
@@ -875,6 +906,7 @@ impl<'a> SemanticTokenBuilder<'a> {
     ) {
         match x {
             Stmt::ClassDef(class_def) => {
+                self.record_decorator_names(&class_def.decorator_list);
                 let (token_type, modifiers) =
                     get_symbol_kind(&Key::Definition(ShortIdentifier::new(&class_def.name)))
                         .map_or(
@@ -896,6 +928,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                 x.recurse(&mut |x| self.process_stmt(x, true, get_symbol_kind, module_exists));
             }
             Stmt::FunctionDef(function_def) => {
+                self.record_decorator_names(&function_def.decorator_list);
                 let (token_type, mut modifiers) = match get_symbol_kind(&Key::Definition(
                     ShortIdentifier::new(&function_def.name),
                 )) {
