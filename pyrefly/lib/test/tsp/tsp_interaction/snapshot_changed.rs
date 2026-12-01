@@ -193,3 +193,33 @@ fn test_tsp_recheck_commit_moves_snapshot() {
 
     tsp.shutdown();
 }
+
+/// Every open, edit, and close moves the snapshot, even when the editor text
+/// equals the text on disk. `TspServer::process_event` explains why.
+#[test]
+fn test_tsp_unchanged_open_and_close_move_snapshot() {
+    let temp_dir = TempDir::new().unwrap();
+    write_pyproject(temp_dir.path());
+    std::fs::write(temp_dir.path().join("main.py"), "x = 1\n").unwrap();
+
+    let mut tsp = TspInteraction::new();
+    tsp.set_root(temp_dir.path().to_path_buf());
+    tsp.initialize(Default::default());
+    // Each `getSnapshot` waits for the events before it, so every snapshot
+    // below is read after its event.
+    tsp.server.did_open("main.py");
+    let after_open = get_current_snapshot(&mut tsp, 2);
+    tsp.server.did_change("main.py", "x = 1\n", 2);
+    let after_change = get_current_snapshot(&mut tsp, 3);
+    tsp.server.did_close("main.py");
+    let after_close = get_current_snapshot(&mut tsp, 4);
+    tsp.server.did_open("main.py");
+    let after_reopen = get_current_snapshot(&mut tsp, 5);
+
+    assert_eq!(
+        [after_open, after_change, after_close, after_reopen],
+        [1, 2, 3, 4]
+    );
+
+    tsp.shutdown();
+}

@@ -404,7 +404,12 @@ impl<T: TspInterface> TspServer<T> {
             }
             ProcessEvent::Continue
         } else {
-            // These events change the contents of open files without a commit.
+            // These events can change the text that queries read without a
+            // commit, so each one moves the snapshot, even an open or a close
+            // whose editor text equals the text on disk. Skipping those moves
+            // needs a comparison with the text Pyrefly last read for the file:
+            // a comparison with the disk is wrong after a disk write whose
+            // `didChangeWatchedFiles` has not arrived yet.
             let changes_open_files = matches!(
                 event.event(),
                 LspEvent::DidOpenTextDocument(_)
