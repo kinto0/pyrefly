@@ -3567,3 +3567,335 @@ token-type: string, token-modifiers: [escapeSequence]
 "#,
     );
 }
+
+// BUG: a function that the solver special-cases, accessed through its module, must be a function.
+#[test]
+fn special_cased_module_function_test() {
+    let code = r#"
+import dataclasses
+dataclasses.field()
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 7, length: 11, text: dataclasses
+token-type: namespace
+
+line: 2, column: 0, length: 11, text: dataclasses
+token-type: namespace
+
+line: 2, column: 12, length: 5, text: field
+token-type: method
+"#,
+    );
+}
+
+// BUG: a call to a method whose decorator returns a callable object must be a method call.
+#[test]
+fn decorated_method_call_test() {
+    let code = r#"
+from functools import lru_cache
+class A:
+    @lru_cache
+    def m(self) -> int: return 1
+A().m()
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 9, text: functools
+token-type: namespace
+
+line: 1, column: 22, length: 9, text: lru_cache
+token-type: function
+
+line: 2, column: 6, length: 1, text: A
+token-type: class
+
+line: 3, column: 5, length: 9, text: lru_cache
+token-type: function
+
+line: 4, column: 8, length: 1, text: m
+token-type: method
+
+line: 4, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 4, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 0, length: 1, text: A
+token-type: class
+
+line: 5, column: 4, length: 1, text: m
+token-type: property
+"#,
+    );
+}
+
+// BUG: a parameter must stay a parameter after the body assigns to it.
+#[test]
+fn reassigned_parameter_test() {
+    let code = r#"
+def f(x):
+    x = str(x)
+    return x
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 4, length: 1, text: f
+token-type: function
+
+line: 1, column: 6, length: 1, text: x
+token-type: parameter
+
+line: 2, column: 4, length: 1, text: x
+token-type: variable
+
+line: 2, column: 8, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 12, length: 1, text: x
+token-type: parameter
+
+line: 3, column: 11, length: 1, text: x
+token-type: variable
+"#,
+    );
+}
+
+// BUG: `cls` must have its own modifier, like Pylance's `clsParameter`.
+#[test]
+fn cls_parameter_test() {
+    let code = r#"
+class A:
+    @classmethod
+    def create(cls) -> None:
+        cls
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 1, text: A
+token-type: class
+
+line: 2, column: 5, length: 11, text: classmethod
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 8, length: 6, text: create
+token-type: method
+
+line: 3, column: 15, length: 3, text: cls
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 4, column: 8, length: 3, text: cls
+token-type: parameter, token-modifiers: [selfParameter]
+"#,
+    );
+}
+
+// BUG: a type alias must be a class, and an alias of a `Literal` must be a variable.
+#[test]
+fn type_alias_kind_test() {
+    let code = r#"
+from typing import Literal
+Mode = Literal["a", "b"]
+IntOrStr = int | str
+type New = int
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 7, text: Literal
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 0, length: 4, text: Mode
+token-type: interface
+
+line: 2, column: 7, length: 7, text: Literal
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 0, length: 8, text: IntOrStr
+token-type: interface
+
+line: 3, column: 11, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 17, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 4, column: 0, length: 4, text: type
+token-type: keyword
+
+line: 4, column: 5, length: 3, text: New
+token-type: interface
+
+line: 4, column: 11, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+"#,
+    );
+}
+
+// BUG: a dunder method must have a modifier, like Pylance's `magicFunction`.
+#[test]
+fn dunder_method_test() {
+    let code = r#"
+class A:
+    def __str__(self) -> str:
+        return ""
+A().__str__()
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 1, text: A
+token-type: class
+
+line: 2, column: 8, length: 7, text: __str__
+token-type: method
+
+line: 2, column: 16, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 2, column: 25, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 4, column: 0, length: 1, text: A
+token-type: class
+
+line: 4, column: 4, length: 7, text: __str__
+token-type: method
+"#,
+    );
+}
+
+// BUG: a keyword at a call site must have the `keywordArgument` modifier.
+#[test]
+fn keyword_argument_test() {
+    let code = r#"
+def f(x: int) -> None: ...
+f(x=1)
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 4, length: 1, text: f
+token-type: function
+
+line: 1, column: 6, length: 1, text: x
+token-type: parameter
+
+line: 1, column: 9, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 0, length: 1, text: f
+token-type: function
+
+line: 2, column: 2, length: 1, text: x
+token-type: parameter
+"#,
+    );
+}
+
+// BUG: a name used as a decorator must have the `decorator` modifier.
+#[test]
+fn decorator_name_test() {
+    let code = r#"
+import functools
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class A:
+    @staticmethod
+    @functools.cache
+    def f() -> None: ...
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 7, length: 9, text: functools
+token-type: namespace
+
+line: 2, column: 5, length: 11, text: dataclasses
+token-type: namespace
+
+line: 2, column: 24, length: 9, text: dataclass
+token-type: function
+
+line: 3, column: 1, length: 9, text: dataclass
+token-type: function
+
+line: 3, column: 11, length: 6, text: frozen
+token-type: parameter
+
+line: 4, column: 6, length: 1, text: A
+token-type: class
+
+line: 5, column: 5, length: 12, text: staticmethod
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 5, length: 9, text: functools
+token-type: namespace
+
+line: 6, column: 15, length: 5, text: cache
+token-type: function
+
+line: 7, column: 8, length: 1, text: f
+token-type: method
+"#,
+    );
+}
+
+// BUG: a definition site must have the `declaration` modifier.
+#[test]
+fn declaration_modifier_test() {
+    let code = r#"
+class A[T]:
+    def f(self, x: int) -> None:
+        y = x
+        y
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 1, text: A
+token-type: class
+
+line: 1, column: 8, length: 1, text: T
+token-type: typeParameter
+
+line: 2, column: 8, length: 1, text: f
+token-type: method
+
+line: 2, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 2, column: 16, length: 1, text: x
+token-type: parameter
+
+line: 2, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 8, length: 1, text: y
+token-type: variable
+
+line: 3, column: 12, length: 1, text: x
+token-type: parameter
+
+line: 4, column: 8, length: 1, text: y
+token-type: variable
+"#,
+    );
+}
