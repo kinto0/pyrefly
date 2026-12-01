@@ -12,6 +12,7 @@ use pyrefly_build::handle::Handle;
 use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::literal::Lit;
+use pyrefly_types::types::AnyStyle;
 use pyrefly_types::types::Type;
 use ruff_python_ast::ExprAttribute;
 use ruff_text_size::Ranged;
@@ -29,19 +30,27 @@ use crate::state::semantic_tokens::maybe_add_default_library_modifier;
 use crate::state::state::Transaction;
 
 impl Transaction<'_> {
-    /// Classify an attribute using its value type and effective definition.
+    /// Classify an attribute using its value type and effective definition. Return `None`
+    /// for an attribute that does not resolve: one whose receiver is unknown, or whose lookup
+    /// failed. An attribute with no type trace is not known to be unresolved, so it is a
+    /// property.
     fn attribute_semantic_token(
         &self,
         handle: &Handle,
         attr: &ExprAttribute,
     ) -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)> {
-        let ty = self.get_type_trace(handle, attr.range())?;
+        let Some(ty) = self.get_type_trace(handle, attr.range()) else {
+            return Some((SemanticTokenTypes::Property, Vec::new()));
+        };
+        let base = self.get_type_trace(handle, attr.value.range());
+        if matches!(ty, Type::Any(AnyStyle::Error)) || matches!(base, Some(Type::Any(_))) {
+            return None;
+        }
         let kind = match &ty {
             Type::ClassDef(cls) => self.class_symbol_kind(handle, cls),
             _ => attribute_symbol_kind_from_type(&ty),
         };
         let name = &attr.attr.id;
-        let base = self.get_type_trace(handle, attr.value.range());
         // A module attribute is a module-level name, so it is classified like that name. The
         // value type already tells functions, classes, and modules apart. The export tells
         // the other names apart, for example a constant from a variable.
@@ -132,6 +141,7 @@ impl Transaction<'_> {
             &|key: &Key| {
                 let find_preference = FindPreference {
                     import_behavior: ImportBehavior::StopAtRenamedImports,
+                    fall_back_to_unresolved_import: false,
                     ..Default::default()
                 };
                 self.key_to_export(handle, key, find_preference)

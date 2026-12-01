@@ -1309,9 +1309,6 @@ normalized_union_class: type[SingletonE] | type[SingletonF]
 line: 0, column: 5, length: 8, text: fixtures
 token-type: namespace
 
-line: 0, column: 21, length: 1, text: *
-token-type: namespace
-
 line: 1, column: 0, length: {}, text: {receiver}
 token-type: {receiver_kind}
 
@@ -3120,7 +3117,8 @@ token-type: variable, token-modifiers: [readonly]
     );
 }
 
-// BUG: names that do not resolve must not get a token.
+// Names that do not resolve get no token.
+// BUG: the module name `not_module` does not resolve, so it must not get a token either.
 #[test]
 fn unresolved_names_test() {
     let code = r#"
@@ -3143,21 +3141,15 @@ def f(x: Any, y) -> None:
             "1 typing: namespace",
             "1 Any: class",
             "2 not_module: namespace",
-            "2 a: variable",
-            "2 b: variable",
             "3 typing: namespace",
-            "3 not_exist: variable",
             "4 C: class",
             "5 f: function",
             "5 x: parameter",
             "5 Any: class",
             "5 y: parameter",
             "6 x: parameter",
-            "6 attr: property",
             "7 y: parameter",
-            "7 attr: property",
             "8 C: class",
-            "8 missing: property",
         ]
     );
 }

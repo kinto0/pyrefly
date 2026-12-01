@@ -674,9 +674,9 @@ impl SemanticTokenBuilder {
                 x.recurse(&mut |x| self.process_expr(x, get_attribute_kind, get_symbol_kind));
             }
             Expr::Attribute(attr) => {
-                if range_overlaps(self.limit_range, attr.attr.range()) {
-                    let (kind, modifiers) = get_attribute_kind(attr)
-                        .unwrap_or((SemanticTokenTypes::Property, Vec::new()));
+                if range_overlaps(self.limit_range, attr.attr.range())
+                    && let Some((kind, modifiers)) = get_attribute_kind(attr)
+                {
                     self.push_if_in_range(attr.attr.range(), kind, modifiers);
                 }
                 attr.value
@@ -890,20 +890,6 @@ impl SemanticTokenBuilder {
                             );
                         }
                         self.push_if_in_range(bound_name.range, token_type, token_modifiers);
-                    } else {
-                        // Fallback to NAMESPACE if we can't resolve
-                        if alias.asname.is_some() {
-                            self.push_if_in_range(
-                                alias.name.range,
-                                SemanticTokenTypes::Namespace,
-                                vec![],
-                            );
-                        }
-                        self.push_if_in_range(
-                            bound_name.range,
-                            SemanticTokenTypes::Namespace,
-                            vec![],
-                        );
                     }
                 }
             }

@@ -320,6 +320,10 @@ pub struct FindPreference {
     /// which can open any file, but not consumers like Glean, which must
     /// target files inside the project.
     pub include_interpreter_stdlib: bool,
+    /// When true (the default), a named import that does not resolve resolves to the import
+    /// statement itself, so that features like go-to-definition still land somewhere. Set to
+    /// false when an unresolved name must have no definition, as in semantic tokens.
+    pub fall_back_to_unresolved_import: bool,
 }
 
 impl Default for FindPreference {
@@ -332,6 +336,7 @@ impl Default for FindPreference {
             replacement_policy: ImportReplacementPolicy::Respect,
             disable_style_fallback: false,
             include_interpreter_stdlib: false,
+            fall_back_to_unresolved_import: true,
         }
     }
 }
@@ -2012,7 +2017,7 @@ impl<'a> Transaction<'a> {
                         name.as_str(),
                         preference,
                     );
-                    if non_module_result.is_some() {
+                    if non_module_result.is_some() || !preference.fall_back_to_unresolved_import {
                         return non_module_result;
                     }
                     // Fall back to the import statement itself so the
