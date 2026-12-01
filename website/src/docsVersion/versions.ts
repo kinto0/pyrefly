@@ -41,6 +41,12 @@ export function compareVersions(a: string, b: string): number {
     return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 }
 
+/** Compares only the major and minor versions, so patch releases tie. */
+export function compareMinors(a: string, b: string): number {
+    const [x, y] = [parseOrThrow(a), parseOrThrow(b)];
+    return x[0] - y[0] || x[1] - y[1];
+}
+
 /** Sorts release versions from newest to oldest. */
 export function sortNewestFirst(versions: Iterable<string>): string[] {
     return [...versions].sort((a, b) => compareVersions(b, a));

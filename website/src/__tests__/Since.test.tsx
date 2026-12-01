@@ -16,7 +16,7 @@ jest.mock('@docusaurus/useDocusaurusContext', () => () => ({
     siteConfig: {
         customFields: {
             docsVersions: {
-                released: ['1.5.0', '1.4.0', '1.0.0'],
+                released: ['1.5.0', '1.4.1', '1.4.0', '1.0.0'],
                 nextMinor: '1.6.0',
                 pageSince: {},
             },
@@ -53,6 +53,28 @@ jest.mock('@docusaurus/router', () => {
 const { freezeRenderedLocation } = jest.requireMock('@docusaurus/router') as {
     freezeRenderedLocation: (frozen: boolean) => void;
 };
+// A stand-in for Docusaurus's dropdown that renders the items as links.
+jest.mock('@theme/NavbarItem/DropdownNavbarItem', () => {
+    const { createElement } = require('react');
+    return ({ label, items, 'aria-label': ariaLabel }: any) =>
+        createElement(
+            'nav',
+            null,
+            createElement('a', { role: 'button', 'aria-label': ariaLabel }, label),
+            items.map((item: any) =>
+                createElement(
+                    'a',
+                    {
+                        key: item.label,
+                        href: item.to,
+                        onClick: item.onClick,
+                        'aria-current': item.isActive() ? 'true' : undefined,
+                    },
+                    item.label
+                )
+            )
+        );
+}, { virtual: true });
 
 describe('Since', () => {
     beforeEach(() => {
@@ -73,9 +95,7 @@ describe('Since', () => {
     const isGray = (text: string) =>
         screen.getByText(text).getAttribute('title') != null;
     const select = (version: string) =>
-        fireEvent.change(screen.getByLabelText('Pyrefly version'), {
-            target: { value: version },
-        });
+        fireEvent.click(screen.getByRole('link', { name: version }));
 
     test('defaults to the latest release', () => {
         renderTagged();
@@ -112,7 +132,31 @@ describe('Since', () => {
         expect(window.location.search).toBe('?version=dev');
     });
 
-    test('grays out deprecated content from its deprecation on', () => {
+    test('links each version and switches in place on a plain click', () => {
+        renderTagged();
+        const link = screen.getByRole('link', { name: '1.4.0' });
+        expect(link.getAttribute('href')).toBe('/docs/page?version=1.4.0');
+        // A modified click opens the link in a new tab instead of switching.
+        expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+        expect(isGray('latest feature')).toBe(false);
+        expect(fireEvent.click(link)).toBe(false);
+        expect(isGray('latest feature')).toBe(true);
+        expect(link.getAttribute('aria-current')).toBe('true');
+    });
+
+    test('names the dropdown after what it selects', () => {
+        renderTagged();
+        expect(screen.getByRole('button', { name: 'Pyrefly version 1.5.0' })).not.toBeNull();
+    });
+
+    test('closes the mobile menu after switching', () => {
+        const closeMenu = jest.fn();
+        render(<DocsVersionSelector mobile onClick={closeMenu} />);
+        select('1.4.0');
+        expect(closeMenu).toHaveBeenCalled();
+    });
+
+    test('grays out deprecated content after its deprecation', () => {
         render(
             <>
                 <DocsVersionSelector />
@@ -128,30 +172,36 @@ describe('Since', () => {
             );
         expect(screen.queryAllByText('Deprecated in 1.4.0')).toHaveLength(2);
         expect(screen.queryByText('Deprecated')).not.toBeNull();
-        expect(gray()).toEqual([true, true, true, true]);
-        select('1.4.0');
         expect(gray()).toEqual([true, false, true, true]);
         expect(screen.getByText('deprecated on arrival').getAttribute('title')).toBe(
             'Deprecated in 1.4.0'
         );
+        select('1.4.0');
+        expect(gray()).toEqual([false, false, true, false]);
+        // A patch release still has what its minor release deprecated.
+        select('1.4.1');
+        expect(gray()).toEqual([false, false, true, false]);
         select('1.0.0');
         expect(gray()).toEqual([false, true, true, true]);
         // The deprecation badge is a heads-up even before the deprecation.
         expect(screen.queryByText('Deprecated in 1.5.0')).not.toBeNull();
     });
 
-    test('grays out a scheduled deprecation only once it is due', () => {
+    test('grays out a scheduled deprecation only after its release', () => {
         render(
             <>
                 <DocsVersionSelector />
+                <Since deprecated="1.5.0">latest release</Since>
                 <Since deprecated="1.6.0">next release</Since>
                 <Since deprecated="1.9.0">later release</Since>
             </>
         );
+        const gray = () => ['latest release', 'next release', 'later release'].map(isGray);
         expect(screen.queryByText('Will be deprecated in 1.9.0')).not.toBeNull();
-        expect([isGray('next release'), isGray('later release')]).toEqual([false, false]);
+        expect(gray()).toEqual([false, false, false]);
+        // `dev` is the next release, 1.6.0.
         select('dev');
-        expect([isGray('next release'), isGray('later release')]).toEqual([true, false]);
+        expect(gray()).toEqual([true, false, false]);
     });
 
     test('uses the URL version without saving it', () => {

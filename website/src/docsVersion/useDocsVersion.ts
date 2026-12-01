@@ -8,7 +8,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useHistory, useLocation } from '@docusaurus/router';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
-import { BASELINE_VERSION, DEV, compareVersions, isAvailableIn } from './versions';
+import { BASELINE_VERSION, DEV, compareMinors, isAvailableIn } from './versions';
 
 /** Build-time data exposed through `customFields.docsVersions`. */
 export interface DocsVersionData {
@@ -76,7 +76,7 @@ function readCandidates(): string {
     ]);
 }
 
-function withVersion(
+export function withVersion(
     location: { pathname: string; search: string; hash: string },
     version: string
 ) {
@@ -162,7 +162,7 @@ export function useDocsVersionUrl(selected: string, enabled: boolean): void {
 /**
  * The badges to show for content tagged with `version` and `deprecated`, and
  * why it is grayed out for the selected version, if it is. Content is grayed
- * out before it is added and once it is deprecated.
+ * out before it is added and after it is deprecated.
  */
 export function useSinceStatus(
     version: string | undefined,
@@ -188,10 +188,16 @@ export function useSinceStatus(
     // `dev` is the upcoming release, so a deprecation scheduled for a later
     // release doesn't apply to it yet.
     const deprecatedIn = selected === DEV ? nextMinor : selected;
+    // Deprecated content still works in the minor release that deprecates it,
+    // including its patches. The baseline marks content that was deprecated
+    // before it.
+    const isDeprecated =
+        deprecated != null &&
+        (deprecated === BASELINE_VERSION || compareMinors(deprecated, deprecatedIn) < 0);
     const grayedOut =
         version != null && !isAvailableIn(version, selected)
             ? `Not available in ${selected}`
-            : deprecated != null && compareVersions(deprecated, deprecatedIn) <= 0
+            : isDeprecated
               ? deprecatedBadge
               : null;
     return { badges, grayedOut };

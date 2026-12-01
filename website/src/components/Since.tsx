@@ -22,8 +22,7 @@ interface Props {
 
 /**
  * Marks docs content as added in `version` and deprecated in `deprecated`,
- * and grays it out when the selected version is older than `version` or not
- * older than `deprecated`.
+ * and grays it out before it is added and after it is deprecated.
  */
 export default function Since({
     version,
