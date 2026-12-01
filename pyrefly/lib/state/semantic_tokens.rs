@@ -891,12 +891,6 @@ impl SemanticTokenBuilder {
                     }
                 }
             }
-            Stmt::AnnAssign(ann_assign) => {
-                if let Expr::Name(name) = &*ann_assign.target {
-                    self.push_if_in_range(name.range, SemanticTokenTypes::Variable, vec![]);
-                }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind));
-            }
             _ => x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind)),
         }
     }

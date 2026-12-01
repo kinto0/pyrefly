@@ -259,7 +259,7 @@ line: 5, column: 4, length: 6, text: walrus
 token-type: function
 
 line: 6, column: 0, length: 8, text: declared
-token-type: variable
+token-type: class
 
 line: 6, column: 10, length: 4, text: type
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2780,7 +2780,7 @@ token-type: property
     );
 }
 
-// BUG: an explicit `TypeAlias` must be an interface, like other type aliases.
+// An explicit `TypeAlias` is an interface, like other type aliases.
 #[test]
 fn explicit_type_alias_test() {
     let code = r#"
@@ -2799,7 +2799,7 @@ line: 1, column: 19, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 0, length: 5, text: Alias
-token-type: variable
+token-type: interface
 
 line: 2, column: 7, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
