@@ -19,17 +19,20 @@ use ruff_python_ast::ExprAttribute;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 
+use crate::alt::answers_solver::AnswersSolver;
 use crate::binding::binding::Key;
 use crate::binding::scope::is_constant_name;
 use crate::state::ide::find_definition_key_from;
 use crate::state::lsp::FindPreference;
 use crate::state::lsp::ImportBehavior;
 use crate::state::lsp::attribute_symbol_kind_from_type;
+use crate::state::lsp::class_symbol_kind;
 use crate::state::semantic_tokens::SemanticTokenBuilder;
 use crate::state::semantic_tokens::SemanticTokensLegends;
 use crate::state::semantic_tokens::disabled_ranges_for_module;
 use crate::state::semantic_tokens::maybe_add_default_library_modifier;
 use crate::state::state::Transaction;
+use crate::state::state::TransactionHandle;
 
 impl Transaction<'_> {
     /// Classify an attribute using its value type and effective definition. Return `None`
@@ -38,18 +41,20 @@ impl Transaction<'_> {
     /// property.
     fn attribute_semantic_token(
         &self,
+        solver: &AnswersSolver<TransactionHandle<'_>>,
         handle: &Handle,
         attr: &ExprAttribute,
     ) -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)> {
-        let Some(ty) = self.get_type_trace(handle, attr.range()) else {
+        let answers = solver.current();
+        let Some(ty) = answers.get_type_trace(attr.range()) else {
             return Some((SemanticTokenTypes::Property, Vec::new()));
         };
-        let base = self.get_type_trace(handle, attr.value.range());
+        let base = answers.get_type_trace(attr.value.range());
         if matches!(ty, Type::Any(AnyStyle::Error)) || matches!(base, Some(Type::Any(_))) {
             return None;
         }
         let kind = match &ty {
-            Type::ClassDef(cls) => self.class_symbol_kind(handle, cls),
+            Type::ClassDef(cls) => class_symbol_kind(solver, cls),
             _ => attribute_symbol_kind_from_type(&ty),
         };
         let name = &attr.attr.id;
@@ -84,36 +89,30 @@ impl Transaction<'_> {
         let (is_enum_member, is_final, is_method) = if (is_enum_literal
             || kind == SymbolKind::Attribute)
             && let Some(base) = base
+            && let Some(classes) = solver.attribute_lookup_classes(&base)
+            && !classes.is_empty()
+            && let Some(members) = classes
+                .iter()
+                .map(|cls| solver.get_class_member_with_defining_class(cls, name))
+                .collect::<Option<Vec<_>>>()
         {
-            self.ad_hoc_solve(handle, "semantic_token_attribute", |solver| {
-                let classes = solver.attribute_lookup_classes(&base)?;
-                if classes.is_empty() {
-                    return None;
-                }
-                let members = classes
-                    .iter()
-                    .map(|cls| solver.get_class_member_with_defining_class(cls, name))
-                    .collect::<Option<Vec<_>>>()?;
-                Some((
-                    is_enum_literal
-                        && members.iter().all(|member| {
-                            solver
-                                .get_enum_member(&member.defining_class, name)
-                                .is_some()
-                        }),
-                    members
-                        .iter()
-                        .all(|member| member.value.has_final_qualifier()),
-                    members.iter().all(|member| {
+            (
+                is_enum_literal
+                    && members.iter().all(|member| {
                         solver
-                            .get_class_fields(&member.defining_class)
-                            .is_some_and(|fields| fields.is_field_def(name))
-                            && member.value.ty().property_metadata().is_none()
+                            .get_enum_member(&member.defining_class, name)
+                            .is_some()
                     }),
-                ))
-            })
-            .flatten()
-            .unwrap_or_default()
+                members
+                    .iter()
+                    .all(|member| member.value.has_final_qualifier()),
+                members.iter().all(|member| {
+                    solver
+                        .get_class_fields(&member.defining_class)
+                        .is_some_and(|fields| fields.is_field_def(name))
+                        && member.value.ty().property_metadata().is_none()
+                }),
+            )
         } else {
             (false, false, false)
         };
@@ -161,70 +160,66 @@ impl Transaction<'_> {
         let ast = parsed.module();
         let legends = SemanticTokensLegends::new();
         let disabled_ranges = disabled_ranges_for_module(ast.as_ref(), *handle.sys_info());
-        let answers = self.get_answers(handle);
-        let is_forward_ref = |range| {
-            answers
-                .as_ref()
-                .is_some_and(|answers| answers.bindings().is_forward_ref(range))
-        };
-        let mut builder = SemanticTokenBuilder::new(
-            module_info.contents().as_str(),
-            &is_forward_ref,
-            limit_range,
-            disabled_ranges,
-        );
-
-        if let Some(tokens) = parsed.tokens() {
-            if include_syntax_tokens {
-                builder.process_syntax_tokens(&tokens, &ast);
-            } else {
-                builder.process_escape_sequences(&tokens, module_info.contents().as_str());
-            }
-        }
-
-        builder.process_ast(
-            &ast,
-            &|attr| self.attribute_semantic_token(handle, attr),
-            &|key: &Key| {
-                let find_preference = FindPreference {
-                    import_behavior: ImportBehavior::StopAtRenamedImports,
-                    fall_back_to_unresolved_import: false,
-                    ..Default::default()
-                };
-                if let Some((def_handle, export)) = self.key_to_export(handle, key, find_preference)
-                {
-                    let symbol_kind = match export.symbol_kind? {
-                        SymbolKind::TypeAlias if self.is_literal_type_alias(handle, key) => {
-                            SymbolKind::Variable
-                        }
-                        symbol_kind => symbol_kind,
-                    };
-                    return Some((def_handle.module(), symbol_kind));
+        // All queries share one solver, because creating a solver costs more than most queries.
+        // A module without answers has no solver, so it gets no tokens.
+        self.ad_hoc_solve(handle, "semantic_tokens", |solver| {
+            let is_forward_ref = |range| solver.bindings().is_forward_ref(range);
+            let mut builder = SemanticTokenBuilder::new(
+                module_info.contents().as_str(),
+                &is_forward_ref,
+                limit_range,
+                disabled_ranges,
+            );
+            if let Some(tokens) = parsed.tokens() {
+                if include_syntax_tokens {
+                    builder.process_syntax_tokens(&tokens, &ast);
+                } else {
+                    builder.process_escape_sequences(&tokens, module_info.contents().as_str());
                 }
-                // An implicit module global, such as `__name__`, has no definition. It is a
-                // constant, like the export of an implicit global.
-                let answers = self.get_answers(handle)?;
-                matches!(
-                    find_definition_key_from(answers.bindings(), key),
-                    Some(Key::ImplicitGlobal(_))
-                )
-                .then(|| (handle.module(), SymbolKind::Constant))
-            },
-            &|level, name| {
-                module_info
-                    .name()
-                    .new_maybe_relative(module_info.path().is_init(), level, Some(name))
-                    .is_some_and(|module| {
-                        self.import_handle(handle, module, None).finding().is_some()
-                    })
-            },
-        );
-
-        Some(legends.convert_tokens_into_lsp_semantic_tokens(
-            &builder.all_tokens_sorted(),
-            module_info,
-            limit_range,
-            limit_cell_idx,
-        ))
+            }
+            builder.process_ast(
+                &ast,
+                &|attr| self.attribute_semantic_token(&solver, handle, attr),
+                &|key: &Key| {
+                    let find_preference = FindPreference {
+                        import_behavior: ImportBehavior::StopAtRenamedImports,
+                        fall_back_to_unresolved_import: false,
+                        ..Default::default()
+                    };
+                    if let Some((def_handle, export)) =
+                        self.key_to_export_with_solver(&solver, handle, key, find_preference)
+                    {
+                        let symbol_kind = match export.symbol_kind? {
+                            SymbolKind::TypeAlias if self.is_literal_type_alias(handle, key) => {
+                                SymbolKind::Variable
+                            }
+                            symbol_kind => symbol_kind,
+                        };
+                        return Some((def_handle.module(), symbol_kind));
+                    }
+                    // An implicit module global, such as `__name__`, has no definition. It is a
+                    // constant, like the export of an implicit global.
+                    matches!(
+                        find_definition_key_from(solver.bindings(), key),
+                        Some(Key::ImplicitGlobal(_))
+                    )
+                    .then(|| (handle.module(), SymbolKind::Constant))
+                },
+                &|level, name| {
+                    module_info
+                        .name()
+                        .new_maybe_relative(module_info.path().is_init(), level, Some(name))
+                        .is_some_and(|module| {
+                            self.import_handle(handle, module, None).finding().is_some()
+                        })
+                },
+            );
+            legends.convert_tokens_into_lsp_semantic_tokens(
+                &builder.all_tokens_sorted(),
+                module_info,
+                limit_range,
+                limit_cell_idx,
+            )
+        })
     }
 }

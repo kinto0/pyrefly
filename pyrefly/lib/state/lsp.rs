@@ -456,6 +456,19 @@ impl DefinitionMetadata {
     }
 }
 
+/// The symbol kind of a class. Whether a class is an enum is known only after solving its
+/// metadata.
+pub(crate) fn class_symbol_kind(
+    solver: &AnswersSolver<TransactionHandle<'_>>,
+    cls: &Class,
+) -> SymbolKind {
+    if solver.get_metadata_for_class(cls).is_enum() {
+        SymbolKind::Enum
+    } else {
+        SymbolKind::Class
+    }
+}
+
 pub(crate) fn attribute_symbol_kind_from_type(ty: &Type) -> SymbolKind {
     match ty {
         Type::Union(union) => {
@@ -2285,26 +2298,28 @@ impl<'a> Transaction<'a> {
         Some((module, range, doc_ranges))
     }
 
-    /// The symbol kind of a class. Whether a class is an enum is known only after solving its
-    /// metadata.
-    pub(crate) fn class_symbol_kind(&self, handle: &Handle, cls: &Class) -> SymbolKind {
-        if self.ad_hoc_solve(handle, "symbol_kind_enum", |solver| {
-            solver.get_metadata_for_class(cls).is_enum()
-        }) == Some(true)
-        {
-            SymbolKind::Enum
-        } else {
-            SymbolKind::Class
-        }
-    }
-
     pub fn key_to_export(
         &self,
         handle: &Handle,
         key: &Key,
         preference: FindPreference,
     ) -> Option<(Handle, Export)> {
-        let answers = self.get_answers(handle)?;
+        self.ad_hoc_solve(handle, "key_to_export", |solver| {
+            self.key_to_export_with_solver(&solver, handle, key, preference)
+        })
+        .flatten()
+    }
+
+    /// Like `key_to_export`, with a solver for `handle` that the caller creates. A caller that
+    /// looks up many keys, such as semantic tokens, shares one solver between them.
+    pub(crate) fn key_to_export_with_solver(
+        &self,
+        solver: &AnswersSolver<TransactionHandle<'_>>,
+        handle: &Handle,
+        key: &Key,
+        preference: FindPreference,
+    ) -> Option<(Handle, Export)> {
+        let answers = solver.current();
         let bindings = answers.bindings();
         let def_key = find_definition_key_from(bindings, key)?;
         let intermediate_definition = create_intermediate_definition_from(bindings, def_key)?;
@@ -2317,13 +2332,13 @@ impl<'a> Transaction<'a> {
             export.symbol_kind = Some(SymbolKind::Parameter);
         }
         if let Some(symbol_kind) = export.symbol_kind
-            && let Some(type_) = answers.get_type_at(bindings.key_to_idx(key))
+            && let Some(info) = answers.get_idx(bindings.key_to_idx(key))
         {
-            let symbol_kind = match (symbol_kind, &type_) {
+            let symbol_kind = match (symbol_kind, info.ty()) {
                 (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Method,
                 (SymbolKind::Variable, ty) if ty.is_toplevel_callable() => SymbolKind::Function,
                 (SymbolKind::Variable | SymbolKind::Class, Type::ClassDef(cls)) => {
-                    self.class_symbol_kind(handle, cls)
+                    class_symbol_kind(solver, cls)
                 }
                 (SymbolKind::Variable, Type::SpecializedClassDef(_) | Type::Type(_)) => {
                     SymbolKind::Class
@@ -2343,9 +2358,7 @@ impl<'a> Transaction<'a> {
         if let Binding::NameAssign(x) = bindings.get(bindings.key_to_idx(def_key))
             && let Some(class_key) = x.class_key
             && let Some(cls) = answers.get_idx(class_key).and_then(|cls| cls.0)
-            && self.ad_hoc_solve(handle, "symbol_kind_enum_member", |solver| {
-                solver.get_enum_member(&cls, &x.name).is_some()
-            }) == Some(true)
+            && solver.get_enum_member(&cls, &x.name).is_some()
         {
             export.symbol_kind = Some(SymbolKind::EnumMember);
         }
