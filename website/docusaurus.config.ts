@@ -76,6 +76,10 @@ function getNavBarItems() {
         },
         {to: 'blog', label: 'Blog', position: 'left'},
         {to: 'talks/', label: 'Talks', position: 'left'},
+        {
+            type: 'custom-docsVersionSelector',
+            position: 'right' as const,
+        },
         // Please keep GitHub link to the right for consistency.
         {
             href: 'https://github.com/pyrefly-org/pyrefly',

@@ -6,8 +6,9 @@
  */
 
 import * as React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import Since from '../components/Since';
+import DocsVersionSelector from '../components/DocsVersionSelector';
 
 jest.mock('@docusaurus/useDocusaurusContext', () => () => ({
     siteConfig: {
@@ -16,6 +17,9 @@ jest.mock('@docusaurus/useDocusaurusContext', () => () => ({
         },
     },
 }));
+jest.mock('@docusaurus/plugin-content-docs/client', () => ({
+    useActivePlugin: () => ({ pluginId: 'default' }),
+}));
 
 describe('Since', () => {
     beforeEach(() => window.localStorage.clear());
@@ -23,6 +27,7 @@ describe('Since', () => {
     const renderTagged = () =>
         render(
             <>
+                <DocsVersionSelector />
                 <Since version="1.4.0">old feature</Since>
                 <Since version="1.5.0">latest feature</Since>
                 <Since version="1.6.0">dev feature</Since>
@@ -30,6 +35,10 @@ describe('Since', () => {
         );
     const isGray = (text: string) =>
         screen.getByText(text).getAttribute('title') != null;
+    const select = (version: string) =>
+        fireEvent.change(screen.getByLabelText('Pyrefly version'), {
+            target: { value: version },
+        });
 
     test('defaults to the latest release', () => {
         renderTagged();
@@ -51,5 +60,16 @@ describe('Since', () => {
         renderTagged();
         expect([isGray('old feature'), isGray('latest feature'), isGray('dev feature')])
             .toEqual([false, false, true]);
+    });
+
+    test('grays out content newer than the selected version', () => {
+        renderTagged();
+        select('1.4.0');
+        expect([isGray('old feature'), isGray('latest feature'), isGray('dev feature')])
+            .toEqual([false, true, true]);
+        select('dev');
+        expect([isGray('old feature'), isGray('latest feature'), isGray('dev feature')])
+            .toEqual([false, false, false]);
+        expect(window.localStorage.getItem('pyrefly-docs-version')).toBe('dev');
     });
 });
