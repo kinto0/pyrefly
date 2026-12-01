@@ -9,6 +9,7 @@ use lsp_types::SemanticToken;
 use lsp_types::SemanticTokenModifiers;
 use lsp_types::SemanticTokenTypes;
 use pyrefly_build::handle::Handle;
+use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::literal::Lit;
 use pyrefly_types::types::Type;
@@ -24,6 +25,7 @@ use crate::state::lsp::attribute_symbol_kind_from_type;
 use crate::state::semantic_tokens::SemanticTokenBuilder;
 use crate::state::semantic_tokens::SemanticTokensLegends;
 use crate::state::semantic_tokens::disabled_ranges_for_module;
+use crate::state::semantic_tokens::maybe_add_default_library_modifier;
 use crate::state::state::Transaction;
 
 impl Transaction<'_> {
@@ -39,6 +41,27 @@ impl Transaction<'_> {
             _ => attribute_symbol_kind_from_type(&ty),
         };
         let name = &attr.attr.id;
+        let base = self.get_type_trace(handle, attr.value.range());
+        // A module attribute is a module-level name, so it is classified like that name. The
+        // value type already tells functions, classes, and modules apart. The export tells
+        // the other names apart, for example a constant from a variable.
+        if let Some(Type::Module(module)) = &base
+            && let Some((def_handle, _, export)) = self.resolve_named_import(
+                handle,
+                ModuleName::from_parts(module.parts()),
+                name.clone(),
+                FindPreference::default(),
+            )
+        {
+            let symbol_kind = match export.symbol_kind {
+                Some(symbol_kind) if kind == SymbolKind::Attribute => symbol_kind,
+                _ => kind,
+            };
+            let (token_type, mut modifiers) =
+                symbol_kind.to_lsp_semantic_token_type_with_modifiers();
+            maybe_add_default_library_modifier(def_handle.module(), &mut modifiers);
+            return Some((token_type, modifiers));
+        }
         // Enum-valued fields can have the same type as enum members, and a field is
         // `Final` only through its declaration. Check the winning declaration on each
         // receiver branch, not shadowed bases.
@@ -47,7 +70,7 @@ impl Transaction<'_> {
             .iter()
             .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))));
         let (is_enum_member, is_final) = if (is_enum_literal || kind == SymbolKind::Attribute)
-            && let Some(base) = self.get_type_trace(handle, attr.value.range())
+            && let Some(base) = base
         {
             self.ad_hoc_solve(handle, "semantic_token_attribute", |solver| {
                 let classes = solver.attribute_lookup_classes(&base)?;

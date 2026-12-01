@@ -1870,7 +1870,7 @@ line: 3, column: 0, length: 6, text: typing
 token-type: namespace, token-modifiers: [defaultLibrary]
 
 line: 3, column: 7, length: 13, text: SupportsFloat
-token-type: class
+token-type: class, token-modifiers: [defaultLibrary]
 
 line: 4, column: 0, length: 13, text: SupportsFloat
 token-type: class, token-modifiers: [defaultLibrary]"#,
@@ -3057,27 +3057,42 @@ token-type: function
     );
 }
 
-// BUG: a module-level variable accessed through its module must be a variable, not a property.
+// A module-level variable accessed through its module is a variable, not a property.
 #[test]
 fn module_variable_attribute_test() {
     let lib = r#"
+from typing import Final
 value = 1
 CONST = 2
+final_value: Final = 3
 "#;
     let code = r#"
 import lib
 lib.value
 lib.CONST
+lib.final_value
 "#;
     assert_full_semantic_tokens(
         &[("lib", lib), ("main", code)],
         r#"
 # lib.py
-line: 1, column: 0, length: 5, text: value
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 0, length: 5, text: value
 token-type: variable
 
-line: 2, column: 0, length: 5, text: CONST
+line: 3, column: 0, length: 5, text: CONST
 token-type: variable, token-modifiers: [readonly]
+
+line: 4, column: 0, length: 11, text: final_value
+token-type: variable, token-modifiers: [readonly]
+
+line: 4, column: 13, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
 
 
 # main.py
@@ -3088,13 +3103,19 @@ line: 2, column: 0, length: 3, text: lib
 token-type: namespace
 
 line: 2, column: 4, length: 5, text: value
-token-type: property
+token-type: variable
 
 line: 3, column: 0, length: 3, text: lib
 token-type: namespace
 
 line: 3, column: 4, length: 5, text: CONST
-token-type: property, token-modifiers: [readonly]
+token-type: variable, token-modifiers: [readonly]
+
+line: 4, column: 0, length: 3, text: lib
+token-type: namespace
+
+line: 4, column: 4, length: 11, text: final_value
+token-type: variable, token-modifiers: [readonly]
 "#,
     );
 }

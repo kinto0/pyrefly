@@ -84,7 +84,7 @@ static PRINTF_PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Adds the DEFAULT_LIBRARY modifier if the module is a standard library module
 /// (builtins, typing, typing_extensions).
-fn maybe_add_default_library_modifier(
+pub(crate) fn maybe_add_default_library_modifier(
     module: ModuleName,
     modifiers: &mut Vec<SemanticTokenModifiers>,
 ) {
