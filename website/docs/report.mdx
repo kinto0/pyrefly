@@ -43,11 +43,13 @@ a call, since a call hides the type at the assignment site. Four kinds of call a
 
 - Constructors of non-generic classes that return an instance of that class, like `Path(".")`.
 - <Since version="1.3.0">Constructors of some generic builtins, like `list()`.</Since>
-- Explicitly specialized classes, like `Spam[int]()`.
+- <Since version="1.4.1">Explicitly specialized classes, like `Spam[int]()`.</Since>
 - Anything that returns a `logging.Logger` or `re.Pattern`, since those are conventionally left
   unannotated.
 
 A variable assigned in both branches of an `if`/`else` counts whatever the values.
+
+<Since version="1.4.1">
 
 ### Cython
 
@@ -71,6 +73,8 @@ An extension type's `__cinit__` counts as its `__new__`, so a stub must declare 
 - Keyword declarations such as `cython.declare(x=cython.int)` aren't recognized.
 
 :::
+
+</Since>
 
 <Since version="1.1.0">
 
@@ -112,11 +116,15 @@ Findings go to stdout, the summary to stderr. With `--strict`, annotations that 
 count as untyped. `--output-format` controls the findings format.
 See `pyrefly coverage check --help` for all flags.
 
+<Since version="1.4.1">
+
 ### Pre-commit
 
 To check coverage on every commit with [prek](https://prek.j178.dev/) or
 [pre-commit](https://pre-commit.com/), use the `pyrefly-coverage-check` hook from
 [pyrefly-org/pyrefly-pre-commit](https://github.com/pyrefly-org/pyrefly-pre-commit#enforcing-type-coverage).
+
+</Since>
 
 </Since>
 
