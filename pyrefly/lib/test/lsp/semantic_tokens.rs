@@ -2493,3 +2493,657 @@ token-type: enumMember
 "#,
     );
 }
+
+// BUG: `属性` has no letter case, so it is not a constant name and must not be readonly.
+#[test]
+fn caseless_name_is_not_constant_test() {
+    let code = r#"
+属性 = 1
+CONST = 2
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 0, length: 2, text: 属性
+token-type: variable, token-modifiers: [readonly]
+
+line: 2, column: 0, length: 5, text: CONST
+token-type: variable, token-modifiers: [readonly]
+"#,
+    );
+}
+
+// BUG: names declared `Final` must be readonly at every definition and use.
+#[test]
+fn final_name_is_readonly_test() {
+    let code = r#"
+from typing import Final
+module_final: Final = 1
+parametrized_final: Final[int] = 2
+class C:
+    class_final: Final = 3
+    def __init__(self) -> None:
+        self.instance_final: Final = 4
+module_final
+C.class_final
+C().instance_final
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 0, length: 12, text: module_final
+token-type: variable
+
+line: 2, column: 14, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 0, length: 18, text: parametrized_final
+token-type: variable
+
+line: 3, column: 20, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 26, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 4, column: 6, length: 1, text: C
+token-type: class
+
+line: 5, column: 4, length: 11, text: class_final
+token-type: variable
+
+line: 5, column: 17, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 8, length: 8, text: __init__
+token-type: method
+
+line: 6, column: 17, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 7, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 7, column: 13, length: 14, text: instance_final
+token-type: property
+
+line: 7, column: 29, length: 5, text: Final
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 8, column: 0, length: 12, text: module_final
+token-type: variable
+
+line: 9, column: 0, length: 1, text: C
+token-type: class
+
+line: 9, column: 2, length: 11, text: class_final
+token-type: property
+
+line: 10, column: 0, length: 1, text: C
+token-type: class
+
+line: 10, column: 4, length: 14, text: instance_final
+token-type: property
+"#,
+    );
+}
+
+// BUG: an import alias of a constant must stay readonly.
+#[test]
+fn renamed_import_of_constant_is_readonly_test() {
+    let lib = r#"
+MAX_SIZE = 1
+"#;
+    let code = r#"
+from lib import MAX_SIZE as max_size
+max_size
+"#;
+    assert_full_semantic_tokens(
+        &[("lib", lib), ("main", code)],
+        r#"
+# lib.py
+line: 1, column: 0, length: 8, text: MAX_SIZE
+token-type: variable, token-modifiers: [readonly]
+
+
+# main.py
+line: 1, column: 5, length: 3, text: lib
+token-type: namespace
+
+line: 1, column: 16, length: 8, text: MAX_SIZE
+token-type: variable
+
+line: 1, column: 28, length: 8, text: max_size
+token-type: variable
+
+line: 2, column: 0, length: 8, text: max_size
+token-type: variable
+"#,
+    );
+}
+
+// BUG: an attribute access of a constant must be readonly.
+#[test]
+fn constant_attribute_is_readonly_test() {
+    let code = r#"
+class C:
+    CONST = 1
+    def __init__(self) -> None:
+        self.INSTANCE_CONST = 2
+        self.regular = 3
+C.CONST
+C().INSTANCE_CONST
+C().regular
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 1, text: C
+token-type: class
+
+line: 2, column: 4, length: 5, text: CONST
+token-type: variable, token-modifiers: [readonly]
+
+line: 3, column: 8, length: 8, text: __init__
+token-type: method
+
+line: 3, column: 17, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 4, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 4, column: 13, length: 14, text: INSTANCE_CONST
+token-type: property
+
+line: 5, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 5, column: 13, length: 7, text: regular
+token-type: property
+
+line: 6, column: 0, length: 1, text: C
+token-type: class
+
+line: 6, column: 2, length: 5, text: CONST
+token-type: property
+
+line: 7, column: 0, length: 1, text: C
+token-type: class
+
+line: 7, column: 4, length: 14, text: INSTANCE_CONST
+token-type: property
+
+line: 8, column: 0, length: 1, text: C
+token-type: class
+
+line: 8, column: 4, length: 7, text: regular
+token-type: property
+"#,
+    );
+}
+
+// BUG: the declaration of a property must be a property, not a method.
+#[test]
+fn property_declaration_test() {
+    let code = r#"
+from functools import cached_property
+class C:
+    @property
+    def p(self) -> int: ...
+    @p.setter
+    def p(self, value: int) -> None: ...
+    @cached_property
+    def q(self) -> int: ...
+    def m(self) -> int: ...
+C().p
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 9, text: functools
+token-type: namespace
+
+line: 1, column: 22, length: 15, text: cached_property
+token-type: class
+
+line: 2, column: 6, length: 1, text: C
+token-type: class
+
+line: 3, column: 5, length: 8, text: property
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 4, column: 8, length: 1, text: p
+token-type: method
+
+line: 4, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 4, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 5, length: 1, text: p
+token-type: method
+
+line: 5, column: 7, length: 6, text: setter
+token-type: method
+
+line: 6, column: 8, length: 1, text: p
+token-type: method
+
+line: 6, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 6, column: 16, length: 5, text: value
+token-type: parameter
+
+line: 6, column: 23, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 7, column: 5, length: 15, text: cached_property
+token-type: class
+
+line: 8, column: 8, length: 1, text: q
+token-type: method
+
+line: 8, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 8, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 9, column: 8, length: 1, text: m
+token-type: method
+
+line: 9, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 9, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 10, column: 0, length: 1, text: C
+token-type: class
+
+line: 10, column: 4, length: 1, text: p
+token-type: property
+"#,
+    );
+}
+
+// BUG: an explicit `TypeAlias` must be an interface, like other type aliases.
+#[test]
+fn explicit_type_alias_test() {
+    let code = r#"
+from typing import TypeAlias
+Alias: TypeAlias = int | str
+x: Alias
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 9, text: TypeAlias
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 0, length: 5, text: Alias
+token-type: variable
+
+line: 2, column: 7, length: 9, text: TypeAlias
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 25, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 0, length: 1, text: x
+token-type: variable
+
+line: 3, column: 3, length: 5, text: Alias
+token-type: interface
+"#,
+    );
+}
+
+// BUG: an alias of an overloaded function must be a function, like an alias of a plain function.
+#[test]
+fn overloaded_function_alias_test() {
+    let code = r#"
+from typing import overload
+@overload
+def f(x: int) -> int: ...
+@overload
+def f(x: str) -> str: ...
+def f(x: int | str) -> int | str: return x
+def g() -> None: ...
+f_alias = f
+g_alias = g
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 8, text: overload
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 2, column: 1, length: 8, text: overload
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 3, column: 4, length: 1, text: f
+token-type: function
+
+line: 3, column: 6, length: 1, text: x
+token-type: parameter
+
+line: 3, column: 9, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 3, column: 17, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 4, column: 1, length: 8, text: overload
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 5, column: 4, length: 1, text: f
+token-type: function
+
+line: 5, column: 6, length: 1, text: x
+token-type: parameter
+
+line: 5, column: 9, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 17, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 4, length: 1, text: f
+token-type: function
+
+line: 6, column: 6, length: 1, text: x
+token-type: parameter
+
+line: 6, column: 9, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 15, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 23, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 29, length: 3, text: str
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 41, length: 1, text: x
+token-type: parameter
+
+line: 7, column: 4, length: 1, text: g
+token-type: function
+
+line: 8, column: 0, length: 7, text: f_alias
+token-type: variable
+
+line: 8, column: 10, length: 1, text: f
+token-type: function
+
+line: 9, column: 0, length: 7, text: g_alias
+token-type: function
+
+line: 9, column: 10, length: 1, text: g
+token-type: function
+"#,
+    );
+}
+
+// BUG: a module-level variable accessed through its module must be a variable, not a property.
+#[test]
+fn module_variable_attribute_test() {
+    let lib = r#"
+value = 1
+CONST = 2
+"#;
+    let code = r#"
+import lib
+lib.value
+lib.CONST
+"#;
+    assert_full_semantic_tokens(
+        &[("lib", lib), ("main", code)],
+        r#"
+# lib.py
+line: 1, column: 0, length: 5, text: value
+token-type: variable
+
+line: 2, column: 0, length: 5, text: CONST
+token-type: variable, token-modifiers: [readonly]
+
+
+# main.py
+line: 1, column: 7, length: 3, text: lib
+token-type: namespace
+
+line: 2, column: 0, length: 3, text: lib
+token-type: namespace
+
+line: 2, column: 4, length: 5, text: value
+token-type: property
+
+line: 3, column: 0, length: 3, text: lib
+token-type: namespace
+
+line: 3, column: 4, length: 5, text: CONST
+token-type: property
+"#,
+    );
+}
+
+// BUG: names that do not resolve must not get a token.
+#[test]
+fn unresolved_names_test() {
+    let code = r#"
+from typing import Any
+from not_module import a as b
+from typing import not_exist
+class C: ...
+def f(x: Any, y) -> None:
+    x.attr
+    y.attr
+    C().missing
+"#;
+    let tokens: Vec<_> = decoded_semantic_tokens(code, false, None)
+        .into_iter()
+        .map(|(line, _, text, token_type)| format!("{line} {text}: {token_type}"))
+        .collect();
+    assert_eq!(
+        tokens,
+        [
+            "1 typing: namespace",
+            "1 Any: class",
+            "2 not_module: namespace",
+            "2 a: variable",
+            "2 b: variable",
+            "3 typing: namespace",
+            "3 not_exist: variable",
+            "4 C: class",
+            "5 f: function",
+            "5 x: parameter",
+            "5 Any: class",
+            "5 y: parameter",
+            "6 x: parameter",
+            "6 attr: property",
+            "7 y: parameter",
+            "7 attr: property",
+            "8 C: class",
+            "8 missing: property",
+        ]
+    );
+}
+
+// BUG: each component of a dotted module name must get its own token.
+#[test]
+fn dotted_module_name_test() {
+    let code = r#"
+import os.path
+from os.path import join
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 7, length: 7, text: os.path
+token-type: namespace
+
+line: 2, column: 5, length: 7, text: os.path
+token-type: namespace
+
+line: 2, column: 20, length: 4, text: join
+token-type: function
+"#,
+    );
+}
+
+// BUG: names inside string annotations and `cast` type strings must get tokens.
+#[test]
+fn string_annotation_test() {
+    let code = r#"
+from typing import cast
+class Box: ...
+x: "Box" = Box()
+y: "list[Box]" = []
+z = cast("Box", object())
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 4, text: cast
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 2, column: 6, length: 3, text: Box
+token-type: class
+
+line: 3, column: 0, length: 1, text: x
+token-type: variable
+
+line: 3, column: 11, length: 3, text: Box
+token-type: class
+
+line: 4, column: 0, length: 1, text: y
+token-type: variable
+
+line: 5, column: 0, length: 1, text: z
+token-type: variable
+
+line: 5, column: 4, length: 4, text: cast
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 5, column: 16, length: 6, text: object
+token-type: class, token-modifiers: [defaultLibrary]
+"#,
+    );
+}
+
+// BUG: implicit module globals such as `__debug__` and `__name__` must get tokens.
+#[test]
+fn implicit_module_global_test() {
+    let code = r#"
+__debug__
+__name__
+__file__
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+"#,
+    );
+}
+
+// BUG: keyword attributes in class patterns must be properties.
+#[test]
+fn class_pattern_keyword_test() {
+    let code = r#"
+from dataclasses import dataclass
+@dataclass
+class P:
+    x: int
+def f(p: P) -> None:
+    match p:
+        case P(x=1):
+            pass
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 11, text: dataclasses
+token-type: namespace
+
+line: 1, column: 24, length: 9, text: dataclass
+token-type: function
+
+line: 2, column: 1, length: 9, text: dataclass
+token-type: function
+
+line: 3, column: 6, length: 1, text: P
+token-type: class
+
+line: 4, column: 4, length: 1, text: x
+token-type: variable
+
+line: 4, column: 7, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 4, length: 1, text: f
+token-type: function
+
+line: 5, column: 6, length: 1, text: p
+token-type: parameter
+
+line: 5, column: 9, length: 1, text: P
+token-type: class
+
+line: 6, column: 10, length: 1, text: p
+token-type: parameter
+
+line: 7, column: 13, length: 1, text: P
+token-type: class
+"#,
+    );
+}
+
+// BUG: escape sequences must get tokens when the client augments syntax tokens.
+#[test]
+fn escape_sequence_with_augmenting_client_test() {
+    let code = r#"
+s = "a\tb"
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 0, length: 1, text: s
+token-type: variable
+"#,
+    );
+}
