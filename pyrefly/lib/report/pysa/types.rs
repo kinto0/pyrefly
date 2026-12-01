@@ -185,9 +185,11 @@ fn strip_awaitable<'a>(type_: &'a Type, context: &ModuleContext) -> Option<&'a T
 }
 
 fn strip_coroutine<'a>(type_: &'a Type, context: &ModuleContext) -> Option<&'a Type> {
+    let stdlib = &context.answers_context.stdlib;
     match type_ {
         Type::ClassType(class_type)
-            if class_type.class_object() == context.answers_context.stdlib.coroutine_object()
+            if (class_type.class_object() == stdlib.coroutine_object()
+                || class_type.class_object() == stdlib.coroutine_type_object())
                 && class_type.targs().as_slice().len() >= 3 =>
         {
             Some(&class_type.targs().as_slice()[2])

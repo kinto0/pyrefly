@@ -91,6 +91,7 @@ pub struct Stdlib {
     awaitable: StdlibResult<(Class, Arc<TParams>)>,
     coroutine: StdlibResult<(Class, Arc<TParams>)>,
     hashable: StdlibResult<ClassType>,
+    coroutine_type: StdlibResult<(Class, Arc<TParams>)>,
     type_var: StdlibResult<ClassType>,
     /// Defined in `typing_extensions` util 3.13, defined in `typing` since 3.10.
     /// After 3.13, `typing_extensions` reexports from `typing`.
@@ -274,6 +275,7 @@ impl Stdlib {
             awaitable: lookup_generic(typing, "Awaitable", 1),
             coroutine: lookup_generic(typing, "Coroutine", 3),
             hashable: lookup_concrete(typing, "Hashable"),
+            coroutine_type: lookup_generic(types, "CoroutineType", 3),
             type_var: lookup_concrete(typing, "TypeVar"),
             param_spec: lookup_concrete(standardised(3, 10), "ParamSpec"),
             param_spec_args: lookup_concrete(standardised(3, 10), "ParamSpecArgs"),
@@ -589,6 +591,15 @@ impl Stdlib {
 
     pub fn hashable(&self) -> &ClassType {
         Self::primitive(&self.hashable)
+    }
+
+    /// The runtime type of the object returned by calling an `async def` function.
+    pub fn coroutine_type(&self, yield_ty: Type, send_ty: Type, return_ty: Type) -> ClassType {
+        Self::apply(&self.coroutine_type, vec![yield_ty, send_ty, return_ty])
+    }
+
+    pub fn coroutine_type_object(&self) -> &Class {
+        &Self::unwrap(&self.coroutine_type).0
     }
 
     pub fn type_var(&self) -> &ClassType {

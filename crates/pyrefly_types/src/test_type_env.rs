@@ -203,7 +203,7 @@ impl TestTypeEnv {
                 tparam("_YieldT_co", Covariant, None, None),
                 tparam("_SendT_contra", Contravariant, None, Some(Type::None)),
             ],
-            "Coroutine" => vec![
+            "Coroutine" | "CoroutineType" => vec![
                 tparam("_YieldT_co", Covariant, None, None),
                 tparam("_SendT_nd_contra", Contravariant, None, None),
                 tparam("_ReturnT_nd_co", Covariant, None, None),
@@ -567,6 +567,8 @@ mod tests {
         stdlib.awaitable_object();
         stdlib.coroutine(x(), x(), x());
         stdlib.coroutine_object();
+        stdlib.coroutine_type(x(), x(), x());
+        stdlib.coroutine_type_object();
         stdlib.type_var();
         stdlib.param_spec();
         stdlib.type_var_tuple();

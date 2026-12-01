@@ -1610,7 +1610,8 @@ reveal_type(A.f.fset)  # E: revealed type: ((Any, Any) -> None) | None
 testcase!(
     test_builtin_descriptors_on_awaitable_func,
     r#"
-from typing import assert_type, Coroutine, Any
+from types import CoroutineType
+from typing import assert_type, Any
 class A:
     async def f(self) -> int: return 0
     @classmethod
@@ -1618,9 +1619,9 @@ class A:
     @staticmethod
     async def h() -> int: return 0
 def f(a: A):
-    assert_type(a.f(), Coroutine[Any, Any, int])
-    assert_type(A.g(), Coroutine[Any, Any, int])
-    assert_type(A.h(), Coroutine[Any, Any, int])
+    assert_type(a.f(), CoroutineType[Any, Any, int])
+    assert_type(A.g(), CoroutineType[Any, Any, int])
+    assert_type(A.h(), CoroutineType[Any, Any, int])
     "#,
 );
 

@@ -5042,7 +5042,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 } else if x.is_async {
                     // As in `return_type_from_annotation`, the coroutine's `Any`s are explicit.
                     let any_explicit = self.heap.mk_any_explicit();
-                    self.heap.mk_class_type(self.stdlib.coroutine(
+                    self.heap.mk_class_type(self.stdlib.coroutine_type(
                         any_explicit.clone(),
                         any_explicit,
                         return_ty,
@@ -7499,7 +7499,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             // An `async def` returns `Coroutine[Any, Any, T]`, as typeshed writes it, so these
             // `Any`s are explicit rather than unknown.
             let any_explicit = self.heap.mk_any_explicit();
-            self.heap.mk_class_type(self.stdlib.coroutine(
+            self.heap.mk_class_type(self.stdlib.coroutine_type(
                 any_explicit.clone(),
                 any_explicit,
                 annotated_ty,

@@ -14,7 +14,8 @@ testcase!(
     test_function_check_and_inference_with_mode_infer_return_type,
     TestEnv::new_with_untyped_def_behavior(UntypedDefBehavior::CheckAndInferReturnType),
     r#"
-from typing import assert_type, Any, Callable, Coroutine, Generator, AsyncGenerator
+from types import CoroutineType
+from typing import assert_type, Any, Callable, Generator, AsyncGenerator
 
 x: int = ...  # E:
 
@@ -26,7 +27,7 @@ assert_type(f, Callable[[], int])
 async def async_f():
     oops: int = "oops"  # E:
     return x
-assert_type(async_f, Callable[[], Coroutine[Any, Any, int]])
+assert_type(async_f, Callable[[], CoroutineType[Any, Any, int]])
 
 def gen():
     oops: int = "oops"  # E:
@@ -50,7 +51,8 @@ testcase!(
     test_function_check_and_inference_with_mode_infer_return_any,
     TestEnv::new_with_untyped_def_behavior(UntypedDefBehavior::CheckAndInferReturnAny),
     r#"
-from typing import assert_type, Any, Callable, Coroutine, Generator, AsyncGenerator
+from types import CoroutineType
+from typing import assert_type, Any, Callable, Generator, AsyncGenerator
 
 x: int = ...  # E:
 
@@ -62,7 +64,7 @@ assert_type(f, Callable[[], Any])
 async def async_f():
     oops: int = "oops"  # E:
     return x
-assert_type(async_f, Callable[[], Coroutine[Any, Any, Any]])
+assert_type(async_f, Callable[[], CoroutineType[Any, Any, Any]])
 
 def gen():
     oops: int = "oops"  # E:
@@ -86,7 +88,8 @@ testcase!(
     test_function_check_and_inference_with_mode_skip_and_infer_return_any,
     TestEnv::new_with_untyped_def_behavior(UntypedDefBehavior::SkipAndInferReturnAny),
     r#"
-from typing import assert_type, Any, Callable, Coroutine, Generator, AsyncGenerator
+from types import CoroutineType
+from typing import assert_type, Any, Callable, Generator, AsyncGenerator
 
 x: int = ...  # E:
 
@@ -98,7 +101,7 @@ assert_type(f, Callable[[], Any])
 async def async_f():
     oops: int = "oops"  # E:
     return x
-assert_type(async_f, Callable[[], Coroutine[Any, Any, Any]])
+assert_type(async_f, Callable[[], CoroutineType[Any, Any, Any]])
 
 def gen():
     oops: int = "oops"  # E:
@@ -255,7 +258,8 @@ testcase!(
     test_annotated_defs_check_and_transform_with_mode_infer_return_any,
     TestEnv::new_with_untyped_def_behavior(UntypedDefBehavior::CheckAndInferReturnAny),
     r#"
-from typing import assert_type, Any, Callable, Coroutine, Generator, AsyncGenerator
+from types import CoroutineType
+from typing import assert_type, Any, Callable, Generator, AsyncGenerator
 
 x: int = ...  # E:
 
@@ -267,7 +271,7 @@ assert_type(f, Callable[[], str])
 async def async_f() -> str:
     oops: int = "oops"  # E:
     return x  # E:
-assert_type(async_f, Callable[[], Coroutine[Any, Any, str]])
+assert_type(async_f, Callable[[], CoroutineType[Any, Any, str]])
 
 def gen() -> Generator[str, Any, None]:
     oops: int = "oops"  # E:
@@ -333,17 +337,18 @@ def missing_return(x: int) -> int:  # E: missing an explicit `return`
 );
 
 // State 1b: async/generators with check-unannotated-defs=false, infer-return-types=never.
-// Return types must always be Any (wrapped in Coroutine for async).
+// Return types must always be Any (wrapped in CoroutineType for async).
 testcase!(
     test_skip_check_no_infer_async_and_generators,
     TestEnv::new_skip_check_no_infer(),
     r#"
-from typing import assert_type, Any, Callable, Coroutine
+from types import CoroutineType
+from typing import assert_type, Any, Callable
 
-# Unannotated async: body analyzed for IDE, return type is Coroutine[Any, Any, Any]
+# Unannotated async: body analyzed for IDE, return type is CoroutineType[Any, Any, Any]
 async def async_f():
     return 42
-assert_type(async_f, Callable[[], Coroutine[Any, Any, Any]])
+assert_type(async_f, Callable[[], CoroutineType[Any, Any, Any]])
 
 # Unannotated generator: body analyzed for IDE, return type is Any
 def gen():
@@ -355,10 +360,10 @@ async def async_gen():
     yield 42
 assert_type(async_gen, Callable[[], Any])
 
-# Annotated async: return type is NOT inferred (still Any), wrapped in Coroutine
+# Annotated async: return type is NOT inferred (still Any), wrapped in CoroutineType
 async def annotated_async(x: int):
     return x + 1
-assert_type(annotated_async(0), Coroutine[Any, Any, Any])
+assert_type(annotated_async(0), CoroutineType[Any, Any, Any])
 
 # Annotated generator: return type is NOT inferred (still Any)
 def annotated_gen(x: int):
@@ -393,12 +398,13 @@ testcase!(
     test_skip_check_infer_annotated_async_and_generators,
     TestEnv::new_skip_check_infer_return_types(),
     r#"
-from typing import assert_type, Any, Callable, Coroutine, Generator, AsyncGenerator
+from types import CoroutineType
+from typing import assert_type, Any, Callable, Generator, AsyncGenerator
 
-# Unannotated async: body analyzed for IDE, return type is Coroutine[Any, Any, Any]
+# Unannotated async: body analyzed for IDE, return type is CoroutineType[Any, Any, Any]
 async def unannotated_async():
     return 42
-assert_type(unannotated_async, Callable[[], Coroutine[Any, Any, Any]])
+assert_type(unannotated_async, Callable[[], CoroutineType[Any, Any, Any]])
 
 # Unannotated generator: body analyzed for IDE, return type is Any
 def unannotated_gen():
@@ -408,7 +414,7 @@ assert_type(unannotated_gen, Callable[[], Any])
 # Annotated async: return type IS inferred
 async def annotated_async(x: int):
     return x + 1
-assert_type(annotated_async(0), Coroutine[Any, Any, int])
+assert_type(annotated_async(0), CoroutineType[Any, Any, int])
 
 # Annotated generator: return type IS inferred
 def annotated_gen(x: int):
@@ -454,13 +460,14 @@ testcase!(
     test_check_all_no_infer_async_and_generators,
     TestEnv::new_check_all_no_infer(),
     r#"
-from typing import assert_type, Any, Callable, Coroutine
+from types import CoroutineType
+from typing import assert_type, Any, Callable
 
-# Unannotated async: body IS checked, return type is Coroutine[Any, Any, Any]
+# Unannotated async: body IS checked, return type is CoroutineType[Any, Any, Any]
 async def unannotated_async():
     oops: int = "oops"  # E:
     return 42
-assert_type(unannotated_async, Callable[[], Coroutine[Any, Any, Any]])
+assert_type(unannotated_async, Callable[[], CoroutineType[Any, Any, Any]])
 
 # Unannotated generator: body IS checked, return type is Any
 def unannotated_gen():
@@ -471,7 +478,7 @@ assert_type(unannotated_gen, Callable[[], Any])
 # Annotated async: body IS checked, return type is NOT inferred
 async def annotated_async(x: int):
     return x + 1
-assert_type(annotated_async(0), Coroutine[Any, Any, Any])
+assert_type(annotated_async(0), CoroutineType[Any, Any, Any])
 
 # Annotated generator: body IS checked, return type is NOT inferred
 def annotated_gen(x: int):

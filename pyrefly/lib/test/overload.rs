@@ -1667,7 +1667,8 @@ assert_type(astream(diff=False), AsyncIterator[FullState])
 testcase!(
     test_overloaded_async_iterator_coroutine_factory,
     r#"
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator
+from types import CoroutineType
 from typing import Any, assert_type, overload
 
 async def stream[T](value: T) -> AsyncIterator[T]:
@@ -1684,7 +1685,7 @@ def factory(value: int | str) -> Any:
     return make_stream(value)
 
 async def check() -> None:
-    result = assert_type(factory(1), Coroutine[Any, Any, AsyncIterator[int]])
+    result = assert_type(factory(1), CoroutineType[Any, Any, AsyncIterator[int]])
     assert_type(await result, AsyncIterator[int])
     assert_type(await factory("value"), AsyncIterator[str])
     "#,
@@ -1719,7 +1720,8 @@ async def check() -> None:
 testcase!(
     test_overloaded_async_iterator_inconsistent_impl,
     r#"
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator
+from types import CoroutineType
 from typing import Any, Protocol, assert_type, overload
 
 class StreamFactory(Protocol):
@@ -1736,10 +1738,10 @@ async def stream(value: int | str) -> AsyncIterator[int | str]:
     yield value
 
 async def check(factory: StreamFactory) -> None:
-    result = assert_type(stream(1), Coroutine[Any, Any, AsyncIterator[int]])
+    result = assert_type(stream(1), CoroutineType[Any, Any, AsyncIterator[int]])
     assert_type(await result, AsyncIterator[int])
     assert_type(await stream("value"), AsyncIterator[str])
-    result_from_protocol = assert_type(factory.stream(1), Coroutine[Any, Any, AsyncIterator[int]])
+    result_from_protocol = assert_type(factory.stream(1), CoroutineType[Any, Any, AsyncIterator[int]])
     assert_type(await result_from_protocol, AsyncIterator[int])
     assert_type(await factory.stream("value"), AsyncIterator[str])
     "#,

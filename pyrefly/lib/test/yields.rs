@@ -223,17 +223,18 @@ assert_type(async_count_up_to(), AsyncGenerator[int, None])
 testcase!(
     test_that_async_functions_are_not_incorrectly_treated_as_generators,
     r#"
-from typing import AsyncGenerator, assert_type, Coroutine, Any, Never
+from types import CoroutineType
+from typing import AsyncGenerator, assert_type, Any, Never
 
 async def async_any_or_none() -> Any | None:
     return 2
-assert_type(async_any_or_none(), Coroutine[Any, Any, Any | None])
+assert_type(async_any_or_none(), CoroutineType[Any, Any, Any | None])
 
 async def async_coroutine_of_async_generator() -> AsyncGenerator[int, None]:
     async def inner() -> AsyncGenerator[int, None]:
         yield 2
     return inner()
-assert_type(async_coroutine_of_async_generator(), Coroutine[Any, Any, AsyncGenerator[int, None]])
+assert_type(async_coroutine_of_async_generator(), CoroutineType[Any, Any, AsyncGenerator[int, None]])
 "#,
 );
 

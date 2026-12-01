@@ -713,14 +713,15 @@ def f() -> int: # E: Function declared to return `int` but is missing an explici
 testcase!(
     test_async_return_inference,
     r#"
-from typing import assert_type, Any, Callable, Coroutine
+from types import CoroutineType
+from typing import assert_type, Any, Callable
 x: int = ...  # E:
 async def async_f_annotated() -> int:
     return x
 async def async_f_inferred():
     return x
-assert_type(async_f_annotated, Callable[[], Coroutine[Any, Any, int]])
-assert_type(async_f_inferred, Callable[[], Coroutine[Any, Any, int]])
+assert_type(async_f_annotated, Callable[[], CoroutineType[Any, Any, int]])
+assert_type(async_f_inferred, Callable[[], CoroutineType[Any, Any, int]])
      "#,
 );
 
