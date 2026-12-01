@@ -18,6 +18,8 @@ import path from "path";
 import fs from "fs";
 import { execSync } from "child_process";
 import remarkSandboxPlugin from "./src/sandbox/remarkSandboxPlugin";
+import remarkSincePlugin from "./src/docsVersion/remarkSincePlugin";
+import { loadPageSinceVersions, loadVersionPolicy } from "./src/docsVersion/loadVersionPolicy";
 
 const BasePath = 'en/docs';
 
@@ -35,6 +37,8 @@ try {
 const baseUrl = process.env.DOCUSAURUS_BASE_URL || '/';
 
 const siteUrl = 'https://pyrefly.org';
+
+const versionPolicy = loadVersionPolicy(path.resolve(__dirname, '..'));
 
 function getNavBarItems() {
     return [
@@ -600,6 +604,7 @@ const config: Config = {
                         external: 'https://github.com/pyrefly-org/pyrefly/edit/main/website/',
                     }),
                     beforeDefaultRemarkPlugins: [
+                        [remarkSincePlugin, versionPolicy],
                         [remarkSandboxPlugin, {
                             sandboxExamplesDir: path.resolve(__dirname, 'sandbox-examples'),
                             sourceDirectories: {
@@ -636,4 +641,16 @@ const config: Config = {
     stylesheets: ['/css/code-block-buttons.css']
 };
 
-export default config;
+export default async function createConfig(): Promise<Config> {
+    const pageSince = await loadPageSinceVersions(
+        path.resolve(__dirname, 'docs'),
+        versionPolicy
+    );
+    return {
+        ...config,
+        customFields: {
+            ...config.customFields,
+            docsVersions: { released: versionPolicy.released, pageSince },
+        },
+    };
+}
