@@ -17,11 +17,15 @@ on:
     paths:
       - 'website/**'
       - 'pyrefly_wasm/**'
+      - 'release_notes/**'
+      - 'version.bzl'
       - '.github/workflows/ci_website.yml'
   pull_request:
     paths:
       - 'website/**'
       - 'pyrefly_wasm/**'
+      - 'release_notes/**'
+      - 'version.bzl'
       - '.github/workflows/ci_website.yml'
 
 # GitHub sets `head_ref` only for a pull request. A new push to a pull request
