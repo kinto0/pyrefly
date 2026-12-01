@@ -229,11 +229,15 @@ Controls whether hover tooltips include "Go to definition" and "Go to type defin
 
 Automatically insert parentheses when completing a function or method.
 
+<Since version="1.2.0">
+
 #### `python.analysis.autoImportCompletions`
 
 **Type:** boolean &nbsp; **Default:** `true`
 
 Controls whether completions include symbols that are not yet imported. When enabled, accepting such a completion also inserts the required import statement. Set to `false` to only complete symbols that are already in scope.
+
+</Since>
 
 #### `pyrefly.pyreflyExecutable`
 
@@ -396,11 +400,15 @@ Controls [diagnostic scope](#pythonanalysisdiagnosticmode). The legacy `pyrefly.
 
 Whether the import statements Pyrefly inserts — for auto-import completions and the move-symbol / convert-module code actions — are written as absolute or relative imports. Mirrors Pylance's `python.analysis.importFormat`.
 
+<Since version="1.2.0">
+
 ##### `analysis.inlayHintDebounceMs`
 
 **Type:** number &nbsp; **Default:** `0`
 
 Debounce window in milliseconds for inlay hint requests. When the document was edited within this window, the request is deferred until editing pauses, which stops hint widths from jittering on every keystroke. `0` disables debouncing.
+
+</Since>
 
 ##### `analysis.inlayHints`
 

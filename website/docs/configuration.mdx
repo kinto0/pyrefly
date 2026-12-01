@@ -274,6 +274,8 @@ so you can fully specify your `project-excludes` in case we get it wrong.
 - Default: `false`
 - Flag equivalent: `--disable-project-excludes-heuristics`
 
+<Since version="1.2.0">
+
 ### `coverage`
 
 Include/exclude overrides used only by the `pyrefly coverage` commands, for when the set of
@@ -291,6 +293,8 @@ project setting when unset.
     - Like the project globs, these are not consulted when passing in `FILES...`.
     - `coverage.excludes` gets the same default excludes appended as `project-excludes` does,
       unless [`disable-project-excludes-heuristics`](#disable-project-excludes-heuristics) is set.
+
+</Since>
 
 ### `search-path`
 
@@ -440,10 +444,10 @@ values.
 - Flag equivalent: `--python-platform`, which can be passed multiple times
 - Equivalent configs: `pythonPlatform` in Pyright, `platform` in mypy
 
-Use `python-platform = "all"` to avoid pruning platform-specific branches, or
+<Since version="1.2.0">Use `python-platform = "all"` to avoid pruning platform-specific branches, or
 provide a list such as `python-platform = ["linux", "win32"]` to type check
 branches that may run on any of those platforms. On the CLI, pass
-`--python-platform` once per platform.
+`--python-platform` once per platform.</Since>
 
 ### `python-version`
 
@@ -837,8 +841,8 @@ set on the CLI.
       the default for every `--output` without a format prefix.
     - <Since version="1.1.0">`"junit-xml"` emits a JUnit XML `<testsuites>` report suitable for CI
       dashboards (Jenkins, GitLab MR widgets, CircleCI, Azure DevOps, etc.).</Since>
-    - `"code-climate"` emits a JSON array of CodeClimate issues, for
-      example for GitLab Code Quality reports.
+    - <Since version="1.2.0">`"code-climate"` emits a JSON array of CodeClimate issues, for
+      example for GitLab Code Quality reports.</Since>
     - `"sarif"` emits a SARIF 2.1.0 report suitable for static-analysis
       integrations.
 
@@ -1666,6 +1670,8 @@ falling back to `Any` more frequently.
 - Default: `false`
 - Flag equivalent: none
 
+<Since version="1.2.0">
+
 ### `legacy-overload-expansion`
 
 Expands union arguments to narrow an overloaded call that already matched a
@@ -1676,6 +1682,8 @@ off by default and is enabled by the [`legacy`](#preset-legacy) preset.
 - Type: `bool`
 - Default: `false`
 - Flag equivalent: none
+
+</Since>
 
 ### `extra-file-extensions`
 

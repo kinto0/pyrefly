@@ -37,7 +37,7 @@ from the Pyrefly side while keeping framework-aware type checking.
 | --------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `pydantic.mypy`                               | Built-in [Pydantic support](../../pydantic.mdx)                             | Native; no plugin or manual enablement | Pydantic v2+ models, generated signatures, strict/lax coercion, aliases, extra fields, project-specific validators |
 | `mypy_django_plugin.main` from `django-stubs` | Built-in [Django support](../../django.mdx), using installed `django-stubs` | Native; no Pyrefly plugin config       | Models, field types, `id` and `pk`, relationships, choices, managers, class-based views                            |
-| Mypy's built-in attrs integration             | Built-in [attrs support](../../attrs.mdx)                                   | Native and automatic for attrs 23.2+   | Modern and classic decorators, fields, factories, converters, frozen classes, inheritance                          |
+| <Since version="1.2.0">Mypy's built-in attrs integration</Since> | Built-in [attrs support](../../attrs.mdx)                                   | Native and automatic for attrs 23.2+   | Modern and classic decorators, fields, factories, converters, frozen classes, inheritance                          |
 | A custom or proprietary mypy plugin           | No plugin-loader equivalent                                                 | Manual review                          | Every hook, generated member, decorator transform, and custom semantic assumption                                  |
 
 :::note
@@ -98,6 +98,8 @@ than assuming identical output.
 See [Django support](../../django.mdx) for setup, supported behavior, and
 documented differences from mypy.
 
+<Since version="1.2.0">
+
 ## attrs: built in, with no configuration
 
 Mypy ships attrs handling internally, so an attrs project may have no `plugins`
@@ -111,6 +113,8 @@ Support is automatic for attrs 23.2 and newer.
 
 See [attrs support](../../attrs.mdx) for decorators, fields, converters,
 factories, validators, inheritance, and helper functions.
+
+</Since>
 
 ## Custom plugins need a decision
 

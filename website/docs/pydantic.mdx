@@ -208,6 +208,8 @@ Model(x=0)
 Model(y=0)
 ```
 
+<Since version="1.2.0">
+
 ### Alias Generators
 
 Pyrefly recognizes `to_camel`, `to_pascal`, and `to_snake` from `pydantic.alias_generators` when `alias_generator` is set on `ConfigDict`. Constructor calls accept the generated alias.
@@ -224,3 +226,5 @@ Voice(firstName="Alice")
 ```
 
 Pyrefly does not recognize a custom callable or an `AliasGenerator` instance. For those configurations, Pyrefly type-checks the original field names.
+
+</Since>

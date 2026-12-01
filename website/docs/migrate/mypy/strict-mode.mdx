@@ -57,13 +57,13 @@ implicit-`Any` sub-kind),
 [`missing-override-decorator`](../../error-kinds.mdx#missing-override-decorator),
 <Since version="1.1.0">[`potential-bad-keyword-argument`](../../error-kinds.mdx#potential-bad-keyword-argument)</Since>,
 [`unused-ignore`](../../error-kinds.mdx#unused-ignore), and
-[`direct-abstract-base-instantiation`](../../error-kinds.mdx#direct-abstract-base-instantiation).
+<Since version="1.2.0">[`direct-abstract-base-instantiation`](../../error-kinds.mdx#direct-abstract-base-instantiation)</Since>.
 
 ## What the converter does with mypy strict
 
 | Mypy strict behavior                      | Generated or closest Pyrefly policy             | Review                                                                           |
 | ----------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------- |
-| Returning `Any` from a typed function     | `no-any-return = "error"`                       | Close mapping; Pyrefly splits implicit and explicit return `Any` internally      |
+| <Since version="1.2.0">Returning `Any` from a typed function</Since> | `no-any-return = "error"`                       | Close mapping; Pyrefly splits implicit and explicit return `Any` internally      |
 | Redundant casts                           | `redundant-cast = "warn"`                       | Generated at warning severity                                                    |
 | Untyped or incompletely typed definitions | `implicit-any-parameter` + `unannotated-return` | Two Pyrefly policies stand in for several mypy flags                             |
 | Missing generic arguments                 | `implicit-any = "error"`                        | Broader than `implicit-any-type-argument` alone                                  |
