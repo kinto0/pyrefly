@@ -3528,11 +3528,14 @@ token-type: property
     );
 }
 
-// BUG: escape sequences must get tokens when the client augments syntax tokens.
+// Escape sequences get tokens when the client augments syntax tokens. A raw string has none.
 #[test]
 fn escape_sequence_with_augmenting_client_test() {
     let code = r#"
 s = "a\tb"
+r = r"a\tb"
+b = b"\x00"
+f = f"{s}\n"
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
@@ -3540,6 +3543,27 @@ s = "a\tb"
 # main.py
 line: 1, column: 0, length: 1, text: s
 token-type: variable
+
+line: 1, column: 6, length: 2, text: \t
+token-type: string, token-modifiers: [escapeSequence]
+
+line: 2, column: 0, length: 1, text: r
+token-type: variable
+
+line: 3, column: 0, length: 1, text: b
+token-type: variable
+
+line: 3, column: 6, length: 4, text: \x00
+token-type: string, token-modifiers: [escapeSequence]
+
+line: 4, column: 0, length: 1, text: f
+token-type: variable
+
+line: 4, column: 7, length: 1, text: s
+token-type: variable
+
+line: 4, column: 9, length: 2, text: \n
+token-type: string, token-modifiers: [escapeSequence]
 "#,
     );
 }

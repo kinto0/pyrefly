@@ -21,6 +21,7 @@ use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_python::sys_info::SysInfo;
 use pyrefly_util::visit::Visit as _;
 use regex::Regex;
+use ruff_python_ast::AnyStringFlags;
 use ruff_python_ast::Arguments;
 use ruff_python_ast::ExceptHandler;
 use ruff_python_ast::Expr;
@@ -341,6 +342,29 @@ fn regex_content_ranges(
         .collect()
 }
 
+/// The escape sequences in the content of a string token. A raw string has none, and a byte
+/// string uses the byte escape rules.
+fn escape_sequence_ranges(
+    flags: AnyStringFlags,
+    content_range: TextRange,
+    source: &str,
+) -> Vec<StringContentRange> {
+    if flags.is_raw_string() {
+        return Vec::new();
+    }
+    let escape_regex: &Regex = if flags.is_byte_string() {
+        &BYTE_STRING_ESCAPE
+    } else {
+        &STRING_ESCAPE
+    };
+    regex_content_ranges(
+        escape_regex,
+        content_range,
+        source,
+        &ESCAPE_SEQUENCE_MODIFIER,
+    )
+}
+
 fn collect_interpolated_string_ranges(
     elements: &[InterpolatedStringElement],
     modifiers: &[SemanticTokenModifiers],
@@ -484,6 +508,34 @@ impl<'a> SemanticTokenBuilder<'a> {
         }
     }
 
+    /// Add only escape sequence tokens, for a client that augments syntax tokens. Such a
+    /// client colors strings itself, but it does not know where escape sequences are.
+    pub fn process_escape_sequences(&mut self, tokens: &Tokens, source: &str) {
+        for token in tokens.iter() {
+            let kind = token.kind();
+            if !matches!(
+                kind,
+                TokenKind::String | TokenKind::FStringMiddle | TokenKind::TStringMiddle
+            ) {
+                continue;
+            }
+            let flags = token.unwrap_string_flags();
+            let prefix_len = if kind == TokenKind::String {
+                flags.prefix().text_len()
+            } else {
+                TextSize::default()
+            };
+            let content_range = TextRange::new(token.start() + prefix_len, token.end());
+            for escape in escape_sequence_ranges(flags, content_range, source) {
+                self.push_if_in_range(
+                    escape.range,
+                    SemanticTokenTypes::String,
+                    vec![escape.modifier],
+                );
+            }
+        }
+    }
+
     /// Add syntax-level semantic tokens, using the AST for interpolated and printf formatting.
     pub fn process_syntax_tokens(&mut self, tokens: &Tokens, ast: &ModModule) {
         let source = self.source;
@@ -581,21 +633,8 @@ impl<'a> SemanticTokenBuilder<'a> {
                         );
                     }
                     let content_range = TextRange::new(token.start() + prefix_len, token.end());
-                    let escape_regex: &Regex = if flags.is_byte_string() {
-                        &BYTE_STRING_ESCAPE
-                    } else {
-                        &STRING_ESCAPE
-                    };
-                    let mut token_content_ranges = if flags.is_raw_string() {
-                        Vec::new()
-                    } else {
-                        regex_content_ranges(
-                            escape_regex,
-                            content_range,
-                            source,
-                            &ESCAPE_SEQUENCE_MODIFIER,
-                        )
-                    };
+                    let mut token_content_ranges =
+                        escape_sequence_ranges(flags, content_range, source);
                     if printf_operands
                         .iter()
                         .any(|operand| operand.contains_range(token.range()))

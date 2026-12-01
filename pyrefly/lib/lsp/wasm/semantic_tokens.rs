@@ -143,8 +143,12 @@ impl Transaction<'_> {
             disabled_ranges,
         );
 
-        if include_syntax_tokens && let Some(tokens) = parsed.tokens() {
-            builder.process_syntax_tokens(&tokens, &ast);
+        if let Some(tokens) = parsed.tokens() {
+            if include_syntax_tokens {
+                builder.process_syntax_tokens(&tokens, &ast);
+            } else {
+                builder.process_escape_sequences(&tokens, module_info.contents().as_str());
+            }
         }
 
         builder.process_ast(
