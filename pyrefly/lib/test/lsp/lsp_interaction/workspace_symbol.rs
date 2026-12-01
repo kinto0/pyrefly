@@ -194,9 +194,17 @@ fn test_workspace_symbol_deduplicates_reexported_definitions() {
         .unwrap();
 
     const REEXPORT_CONSTANT: &str = "WORKSPACE_SYMBOL_REEXPORT_CONSTANT";
-    for (name, canonical_kind) in [
-        (REEXPORT_CONSTANT, SymbolKind::Constant),
-        ("WorkspaceSymbolReexportAlias", SymbolKind::Interface),
+    for (name, canonical_kind, reexport_kind) in [
+        (
+            REEXPORT_CONSTANT,
+            SymbolKind::Constant,
+            SymbolKind::Constant,
+        ),
+        (
+            "WorkspaceSymbolReexportAlias",
+            SymbolKind::Interface,
+            SymbolKind::Variable,
+        ),
     ] {
         interaction
             .client
@@ -214,7 +222,7 @@ fn test_workspace_symbol_deduplicates_reexported_definitions() {
                     .find(|symbol| symbol.location.uri == init_uri)
                     .expect("expected synthetic re-export workspace symbol");
                 assert_eq!(canonical.base_symbol_information.kind, canonical_kind);
-                assert_eq!(reexport.base_symbol_information.kind, SymbolKind::Variable);
+                assert_eq!(reexport.base_symbol_information.kind, reexport_kind);
                 true
             })
             .unwrap();

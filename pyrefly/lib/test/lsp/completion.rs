@@ -4687,9 +4687,9 @@ Completion Results:
 
 - (Variable) LiteralString: from typing import LiteralString
 
-- (Variable) AnyOrLiteralStr: from _typeshed import AnyOrLiteralStr
+- (TypeParameter) AnyOrLiteralStr: from _typeshed import AnyOrLiteralStr
 
-- (Variable) StrOrLiteralStr: from _typeshed import StrOrLiteralStr
+- (TypeParameter) StrOrLiteralStr: from _typeshed import StrOrLiteralStr
 "#
         .trim(),
         report.trim(),
@@ -5444,34 +5444,34 @@ Completion Results:
 - (Keyword) with
 - (Keyword) yield
 - (Class) zip
-- (Variable) _AddableT1
-- (Variable) _AddableT2
-- (Variable) _AwaitableT
-- (Variable) _AwaitableT_co
-- (Variable) _BaseExceptionT
-- (Variable) _BaseExceptionT_co
+- (TypeParameter) _AddableT1
+- (TypeParameter) _AddableT2
+- (TypeParameter) _AwaitableT
+- (TypeParameter) _AwaitableT_co
+- (TypeParameter) _BaseExceptionT
+- (TypeParameter) _BaseExceptionT_co
 - (Variable) _ClassInfo
-- (Variable) _E_contra
-- (Variable) _ExceptionT
-- (Variable) _ExceptionT_co
+- (TypeParameter) _E_contra
+- (TypeParameter) _ExceptionT
+- (TypeParameter) _ExceptionT_co
 - (Class) _FormatMapMapping
 - (Class) _GetItemIterable
-- (Variable) _I
+- (TypeParameter) _I
 - (Variable) _IntegerFormats
-- (Variable) _KT
+- (TypeParameter) _KT
 - (Variable) _LiteralInteger
-- (Variable) _M_contra
+- (TypeParameter) _M_contra
 - (Variable) _NegativeInteger
 - (Variable) _Opener
-- (Variable) _P
+- (TypeParameter) _P
 - (Variable) _PositiveInteger
-- (Variable) _R_co
-- (Variable) _S
-- (Variable) _StartT_co
-- (Variable) _StepT_co
-- (Variable) _StopT_co
-- (Variable) _SupportsAnextT_co
-- (Variable) _SupportsNextT_co
+- (TypeParameter) _R_co
+- (TypeParameter) _S
+- (TypeParameter) _StartT_co
+- (TypeParameter) _StepT_co
+- (TypeParameter) _StopT_co
+- (TypeParameter) _SupportsAnextT_co
+- (TypeParameter) _SupportsNextT_co
 - (Class) _SupportsPow2
 - (Class) _SupportsPow3
 - (Class) _SupportsPow3NoneOnly
@@ -5479,20 +5479,20 @@ Completion Results:
 - (Class) _SupportsRound1
 - (Class) _SupportsRound2
 - (Variable) _SupportsSomeKindOfPow
-- (Variable) _SupportsSumNoDefaultT
+- (TypeParameter) _SupportsSumNoDefaultT
 - (Class) _SupportsSumWithNoDefaultGiven
 - (Class) _SupportsSynchronousAnext
 - (Class) _SupportsWriteAndFlush
-- (Variable) _T
-- (Variable) _T1
-- (Variable) _T2
-- (Variable) _T3
-- (Variable) _T4
-- (Variable) _T5
-- (Variable) _T_co
-- (Variable) _T_contra
+- (TypeParameter) _T
+- (TypeParameter) _T1
+- (TypeParameter) _T2
+- (TypeParameter) _T3
+- (TypeParameter) _T4
+- (TypeParameter) _T5
+- (TypeParameter) _T_co
+- (TypeParameter) _T_contra
 - (Class) _TranslateTable
-- (Variable) _VT
+- (TypeParameter) _VT
 - (Constant) __annotations__
 - (Function) __build_class__
 - (Constant) __builtins__

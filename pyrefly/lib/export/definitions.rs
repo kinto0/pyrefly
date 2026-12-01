@@ -36,6 +36,7 @@ use starlark_map::small_map::Entry;
 use starlark_map::small_map::SmallMap;
 use starlark_map::small_set::SmallSet;
 
+use crate::binding::scope::is_constant_name;
 use crate::binding::stmt::SpecialImportForm;
 use crate::binding::stmt::is_special_import_function;
 use crate::binding::stmt::special_import_form;
@@ -400,6 +401,29 @@ pub(crate) fn is_final_annotation(annotation: &Expr) -> bool {
         other => other,
     };
     SpecialExport::from_syntax(target) == Some(SpecialExport::Final)
+}
+
+/// The symbol kind of a name that an assignment binds, matching `Binding::symbol_kind` for the
+/// binding that the binding step creates for the same assignment.
+fn assignment_symbol_kind(name: &Name, value: Option<&Expr>, is_final: bool) -> SymbolKind {
+    match value {
+        _ if is_final => SymbolKind::Constant,
+        Some(Expr::Call(call))
+            if matches!(
+                SpecialExport::from_syntax(&call.func),
+                Some(
+                    SpecialExport::TypeVar
+                        | SpecialExport::IntVar
+                        | SpecialExport::ParamSpec
+                        | SpecialExport::TypeVarTuple
+                )
+            ) =>
+        {
+            SymbolKind::TypeParameter
+        }
+        Some(_) if is_constant_name(name) => SymbolKind::Constant,
+        _ => SymbolKind::Variable,
+    }
 }
 
 impl Definitions {
@@ -827,8 +851,19 @@ impl DefinitionsBuilder {
             }
             Stmt::Assign(x) => {
                 self.named_in_expr(&x.value);
+                match x.targets.as_slice() {
+                    [Expr::Name(name)] => self.add_name(
+                        &name.id,
+                        name.range,
+                        DefinitionStyle::Unannotated(assignment_symbol_kind(
+                            &name.id,
+                            Some(&x.value),
+                            false,
+                        )),
+                    ),
+                    targets => targets.iter().for_each(|t| self.expr_lvalue(t)),
+                }
                 for t in &x.targets {
-                    self.expr_lvalue(t);
                     if DunderAllEntry::is_all(t) {
                         match DunderAllEntry::as_list(&x.value) {
                             Some(mut entries) => {
@@ -894,11 +929,11 @@ impl DefinitionsBuilder {
                             &name.id,
                             name.range,
                             DefinitionStyle::Annotated(
-                                if final_name.is_some() {
-                                    SymbolKind::Constant
-                                } else {
-                                    SymbolKind::Variable
-                                },
+                                assignment_symbol_kind(
+                                    &name.id,
+                                    x.value.as_deref(),
+                                    final_name.is_some(),
+                                ),
                                 ShortIdentifier::expr_name(name),
                             ),
                             if x.value.is_some() {

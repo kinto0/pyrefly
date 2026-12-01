@@ -2597,18 +2597,21 @@ token-type: property
     );
 }
 
-// BUG: an import alias of a constant must stay readonly.
+// An import alias of a constant stays readonly.
 #[test]
 fn renamed_import_of_constant_is_readonly_test() {
     let lib = r#"
 from typing import Final
 MAX_SIZE = 1
 module_final: Final = 2
+ANNOTATED_MAX: int = 3
 "#;
     let code = r#"
 from lib import MAX_SIZE as max_size, module_final as renamed_final
+from lib import ANNOTATED_MAX as annotated_max
 max_size
 renamed_final
+annotated_max
 "#;
     assert_full_semantic_tokens(
         &[("lib", lib), ("main", code)],
@@ -2629,16 +2632,22 @@ token-type: variable, token-modifiers: [readonly]
 line: 3, column: 14, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
 
+line: 4, column: 0, length: 13, text: ANNOTATED_MAX
+token-type: variable, token-modifiers: [readonly]
+
+line: 4, column: 15, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
 
 # main.py
 line: 1, column: 5, length: 3, text: lib
 token-type: namespace
 
 line: 1, column: 16, length: 8, text: MAX_SIZE
-token-type: variable
+token-type: variable, token-modifiers: [readonly]
 
 line: 1, column: 28, length: 8, text: max_size
-token-type: variable
+token-type: variable, token-modifiers: [readonly]
 
 line: 1, column: 38, length: 12, text: module_final
 token-type: variable, token-modifiers: [readonly]
@@ -2646,10 +2655,22 @@ token-type: variable, token-modifiers: [readonly]
 line: 1, column: 54, length: 13, text: renamed_final
 token-type: variable, token-modifiers: [readonly]
 
-line: 2, column: 0, length: 8, text: max_size
-token-type: variable
+line: 2, column: 5, length: 3, text: lib
+token-type: namespace
 
-line: 3, column: 0, length: 13, text: renamed_final
+line: 2, column: 16, length: 13, text: ANNOTATED_MAX
+token-type: variable, token-modifiers: [readonly]
+
+line: 2, column: 33, length: 13, text: annotated_max
+token-type: variable, token-modifiers: [readonly]
+
+line: 3, column: 0, length: 8, text: max_size
+token-type: variable, token-modifiers: [readonly]
+
+line: 4, column: 0, length: 13, text: renamed_final
+token-type: variable, token-modifiers: [readonly]
+
+line: 5, column: 0, length: 13, text: annotated_max
 token-type: variable, token-modifiers: [readonly]
 "#,
     );
