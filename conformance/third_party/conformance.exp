@@ -113,17 +113,6 @@
     },
     {
       "code": -2,
-      "column": 23,
-      "concise_description": "Could not find name `a`",
-      "description": "Could not find name `a`",
-      "line": 83,
-      "name": "unknown-name",
-      "severity": "error",
-      "stop_column": 24,
-      "stop_line": 83
-    },
-    {
-      "code": -2,
       "column": 28,
       "concise_description": "Could not find name `b`",
       "description": "Could not find name `b`",
@@ -990,17 +979,6 @@
     },
     {
       "code": -2,
-      "column": 24,
-      "concise_description": "Could not find name `a`",
-      "description": "Could not find name `a`",
-      "line": 41,
-      "name": "unknown-name",
-      "severity": "error",
-      "stop_column": 25,
-      "stop_line": 41
-    },
-    {
-      "code": -2,
       "column": 29,
       "concise_description": "Could not find name `b`",
       "description": "Could not find name `b`",
@@ -1351,17 +1329,6 @@
       "name": "invalid-annotation",
       "severity": "error",
       "stop_column": 52,
-      "stop_line": 56
-    },
-    {
-      "code": -2,
-      "column": 44,
-      "concise_description": "Could not find name `a`",
-      "description": "Could not find name `a`",
-      "line": 56,
-      "name": "unknown-name",
-      "severity": "error",
-      "stop_column": 45,
       "stop_line": 56
     },
     {
@@ -11182,17 +11149,6 @@
       "name": "invalid-annotation",
       "severity": "error",
       "stop_column": 27,
-      "stop_line": 41
-    },
-    {
-      "code": -2,
-      "column": 19,
-      "concise_description": "Could not find name `a`",
-      "description": "Could not find name `a`",
-      "line": 41,
-      "name": "unknown-name",
-      "severity": "error",
-      "stop_column": 20,
       "stop_line": 41
     },
     {

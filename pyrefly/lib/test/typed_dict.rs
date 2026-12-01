@@ -30,6 +30,16 @@ def baz(c: Coord) -> Mapping[str, str]:
 "#,
 );
 
+// Pyrefly does not support inline `TypedDict`s, but their keys are field names, not names to
+// look up.
+testcase!(
+    test_inline_typed_dict_key_is_not_a_name,
+    r#"
+from typing import TypedDict
+td: TypedDict[{"undefined_name": int}]  # E: `TypedDict` may not be subscripted
+"#,
+);
+
 testcase!(
     test_fields_named_like_builtins,
     r#"

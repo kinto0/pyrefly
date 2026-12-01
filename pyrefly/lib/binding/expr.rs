@@ -1594,6 +1594,22 @@ impl<'a> BindingsBuilder<'a> {
                     );
                 }
             }
+            // A dictionary in a type position, as in the inline `TypedDict[{"x": int}]`, maps
+            // field names to types. A key is a field name, not a forward reference.
+            Expr::Dict(dict) => {
+                for item in &mut dict.items {
+                    if let Some(key) = &mut item.key {
+                        self.ensure_expr(key, &mut usage.as_static_value());
+                    }
+                    self.ensure_type_impl(
+                        &mut item.value,
+                        tparams_builder.as_deref_mut(),
+                        in_string_literal,
+                        usage,
+                        allow_proxy_method,
+                    );
+                }
+            }
             _ => x.recurse_mut(&mut |x| {
                 self.ensure_type_impl(
                     x,
