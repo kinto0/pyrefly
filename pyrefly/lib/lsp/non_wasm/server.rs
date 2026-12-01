@@ -590,6 +590,16 @@ pub trait TspInterface: Send + Sync + 'static {
         queries: &[TypeFactsQuery],
     ) -> Option<Vec<Option<TypeFact>>>;
 
+    /// The semantic tokens of the file at `uri`, or of `range` in it. `None`
+    /// when `uri` is not a known file.
+    fn semantic_tokens<'a>(
+        &'a self,
+        ide_transaction_manager: &mut TransactionManager<'a>,
+        telemetry_event: &mut TelemetryEvent,
+        uri: &Uri,
+        range: Option<Range>,
+    ) -> Option<SemanticTokens>;
+
     /// Resolve a URI to a filesystem path.
     ///
     /// Handles both `file://` URIs (via [`Uri::to_file_path`]) and notebook
@@ -7810,6 +7820,38 @@ impl TspInterface for Server {
                     .get_expected_type_at(handle, position)
                     .or_else(|| transaction.get_type_at_preserving_declaration(handle, position))?;
                 Some(convert_type_in_transaction(transaction, handle, &ty))
+            },
+        )
+    }
+
+    fn semantic_tokens<'a>(
+        &'a self,
+        ide_transaction_manager: &mut TransactionManager<'a>,
+        telemetry_event: &mut TelemetryEvent,
+        uri: &Uri,
+        range: Option<Range>,
+    ) -> Option<SemanticTokens> {
+        let include_syntax_tokens = !client_augments_syntax_tokens(&self.initialize_params);
+        self.with_query_transaction(
+            ide_transaction_manager,
+            telemetry_event,
+            uri.as_str(),
+            |transaction, handle, notebook_cell| {
+                let range = match range {
+                    Some(range) => {
+                        Some(self.from_lsp_range(uri, &transaction.get_module_info(handle)?, range))
+                    }
+                    None => None,
+                };
+                Some(SemanticTokens {
+                    result_id: None,
+                    data: transaction.semantic_tokens(
+                        handle,
+                        range,
+                        notebook_cell,
+                        include_syntax_tokens,
+                    )?,
+                })
             },
         )
     }

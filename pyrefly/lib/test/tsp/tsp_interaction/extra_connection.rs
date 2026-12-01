@@ -14,7 +14,6 @@ use std::io::Write;
 use std::os::unix::net::UnixListener;
 use std::os::unix::net::UnixStream;
 
-use lsp_server::ErrorCode;
 use lsp_server::RequestId;
 use lsp_types::Uri;
 use serde_json::Value;
@@ -102,11 +101,9 @@ fn test_semantic_tokens_on_extra_connection() {
         }),
     );
     let extra_response = receive(&mut reader);
-    // Bug: the extra connection rejects every LSP request.
     assert_eq!(
-        extra_response["error"]["code"],
-        ErrorCode::MethodNotFound as i32,
-        "got: {extra_response}"
+        extra_response["result"]["data"], main_tokens,
+        "the extra connection should return the same tokens, got: {extra_response}"
     );
 
     tsp.shutdown();

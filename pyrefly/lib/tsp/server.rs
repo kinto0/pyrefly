@@ -19,6 +19,11 @@ use lsp_server::ErrorCode;
 use lsp_server::RequestId;
 use lsp_server::ResponseError;
 use lsp_types::InitializeParams;
+use lsp_types::Request as _;
+use lsp_types::SemanticTokensParams;
+use lsp_types::SemanticTokensRangeParams;
+use lsp_types::SemanticTokensRangeRequest;
+use lsp_types::SemanticTokensRequest;
 use pyrefly_util::telemetry::QueueName;
 use pyrefly_util::telemetry::Telemetry;
 use pyrefly_util::telemetry::TelemetryEvent;
@@ -325,6 +330,34 @@ impl<T: TspInterface> TspServer<T> {
         });
     }
 
+    /// Answer a `textDocument/semanticTokens/full` or `/range` request on the
+    /// connection that sent it. The LSP server can only answer on the main
+    /// connection, and Pylance asks for semantic tokens from a worker on an
+    /// extra connection, so every TSP connection answers these here.
+    fn handle_semantic_tokens<'a>(
+        &'a self,
+        ide_transaction_manager: &mut TransactionManager<'a>,
+        telemetry_event: &mut TelemetryEvent,
+        request: &Request,
+        reply: Reply,
+    ) {
+        let params = if request.method == SemanticTokensRangeRequest::METHOD.as_str() {
+            serde_json::from_value::<SemanticTokensRangeParams>(request.params.clone())
+                .map(|params| (params.text_document.uri, Some(params.range)))
+        } else {
+            serde_json::from_value::<SemanticTokensParams>(request.params.clone())
+                .map(|params| (params.text_document.uri, None))
+        };
+        match params {
+            Ok((uri, range)) => reply.ok(
+                request.id.clone(),
+                self.inner()
+                    .semantic_tokens(ide_transaction_manager, telemetry_event, &uri, range),
+            ),
+            Err(e) => reply.err(request.id.clone(), invalid_params_error(&e.to_string())),
+        }
+    }
+
     /// Deserialize `serde_json::Value` params into [`GetTypeParams`], call the
     /// handler at the snapshot that the params name, and send the response.
     /// Shared by getDeclaredType, getComputedType, and getExpectedType.
@@ -375,10 +408,20 @@ impl<T: TspInterface> TspServer<T> {
         let result = if let Some((request, parsed)) = tsp_request
             && (parsed.is_some()
                 || request.method == TYPE_FACTS_METHOD
+                || is_semantic_tokens_request(request)
                 || matches!(event.event(), LspEvent::TspExtraRequest { .. }))
         {
             if request.method == TYPE_FACTS_METHOD {
                 self.handle_type_facts(ide_transaction_manager, telemetry_event, request, reply);
+                return Ok(ProcessEvent::Continue);
+            }
+            if is_semantic_tokens_request(request) {
+                self.handle_semantic_tokens(
+                    ide_transaction_manager,
+                    telemetry_event,
+                    request,
+                    reply,
+                );
                 return Ok(ProcessEvent::Continue);
             }
             match parsed {
@@ -751,6 +794,11 @@ pub fn tsp_loop(
         server.inner.stop_sourcedb_queue();
         Ok(())
     })
+}
+
+fn is_semantic_tokens_request(request: &Request) -> bool {
+    request.method == SemanticTokensRequest::METHOD.as_str()
+        || request.method == SemanticTokensRangeRequest::METHOD.as_str()
 }
 
 /// Generate TSP-specific server capabilities.
