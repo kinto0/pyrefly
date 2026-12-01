@@ -588,6 +588,8 @@ df.insert_column(1, pl.Series("active", [True]))
 reveal_type(df)  # DataFrame[name: String, active: Unknown, age: Int64]
 ```
 
+<Since version="1.5.0">
+
 ### Narwhals Support
 
 [Narwhals](https://narwhals-dev.github.io/narwhals/) is a compatibility layer
@@ -639,6 +641,8 @@ def summarize(df: Annotated[nw.DataFrame, Sales]) -> None:
     )
     reveal_type(out)  # DataFrame[region: String, units: Float64, discount: Unknown, total: Unknown, len: Unknown]
 ```
+
+</Since>
 
 ### pandas Support
 

@@ -225,7 +225,7 @@ or remove `project-excludes`.
   anything in your `site-packages-path` (even from the interpreter) unless it would
   exclude items in your [`search-path`](#search-path).
 - Flag equivalent: `--project-excludes` replaces `project-excludes`, and
-  `--extend-project-excludes` adds patterns to it. When `pyrefly check` has file or directory
+  <Since version="1.5.0">`--extend-project-excludes` adds patterns to it.</Since> When `pyrefly check` has file or directory
   arguments:
     - In a directory argument with a config, the config's `project-excludes` apply to the
       files under the directory, but an exclude that matches the directory itself does not
@@ -233,8 +233,8 @@ or remove `project-excludes`.
     - For a file argument, or a directory argument without a config, the config's
       `project-excludes` do not apply. Pyrefly uses the default excludes and the excludes
       from the flags.
-    - `--force-exclude` skips each argument that the `project-excludes` of its config match, and
-      each file argument that its `project-includes` do not match.
+    - <Since version="1.5.0">`--force-exclude` skips each argument that the `project-excludes` of its config match, and
+      each file argument that its `project-includes` do not match.</Since>
 - Equivalent configs: `exclude` in Pyright and mypy
 - Notes:
     - Before 1.5.0, a directory argument to `pyrefly check` did not honor `project-excludes`,
@@ -255,11 +255,11 @@ or remove `project-excludes`.
       we recommend you pull and set up your dependency from GitHub, but you can achieve
       this on files in your `site-packages-path` by setting `site-packages-path = []` in
       your config.
-    - `--exclude-scripts` also skips the PEP 723 scripts (files with a `# /// script`
+    - <Since version="1.5.0">`--exclude-scripts` also skips the PEP 723 scripts (files with a `# /// script`
       block) that Pyrefly finds in the project or in the given directories, and still
       checks the files that you give explicitly. A script runs in its own environment, so
       `uv check --type-checker pyrefly` passes `--exclude-scripts` and checks a script
-      with `uv check --script`.
+      with `uv check --script`.</Since>
 
 ### `disable-project-excludes-heuristics`
 
@@ -797,14 +797,14 @@ errors cause a nonzero exit code. Warnings are also left out of `--suppress-erro
 baseline updates and the `junit-xml` report, which lists only diagnostics that cause a
 nonzero exit code.
 
-The lowest threshold, `"hint"`, also shows hint-level diagnostics such as
+<Since version="1.5.0">The lowest threshold, `"hint"`, also shows hint-level diagnostics such as
 [`unused-parameter`](../error-kinds#unused-parameter),
 [`unused-variable`](../error-kinds#unused-variable),
 [`unused-import`](../error-kinds#unused-import),
 [`unreachable`](../error-kinds#unreachable), and
 [`inactive-code`](../error-kinds#inactive-code). These are hidden by default, and
 showing them makes them count toward the exit code like any other displayed
-diagnostic.
+diagnostic.</Since>
 
 ```toml
 # pyrefly.toml — show warnings and errors
@@ -830,6 +830,8 @@ min-severity = "warn"
     - Directives such as [`reveal_type`](../error-kinds#reveal-type) are always
       shown regardless of this threshold.
 
+<Since version="1.5.0">
+
 ### `only`
 
 An array of error kinds that restricts which diagnostics Pyrefly processes.
@@ -853,6 +855,8 @@ only = ["bad-assignment", "bad-return"]
       configuration value.
     - `only = []` is rejected as a configuration error to prevent
       accidentally hiding all diagnostics.
+
+</Since>
 
 ### `output-format`
 
@@ -904,9 +908,9 @@ configuration error if its version does not satisfy the requirement. When this
 error stops `pyrefly check`, it exits with code 4. This can keep local CLI runs,
 editor integrations, and CI on compatible versions.
 
-Without `required-version`, if the project's Python environment has a different
+<Since version="1.5.0">Without `required-version`, if the project's Python environment has a different
 version of the `pyrefly` package installed than the Pyrefly that runs, Pyrefly
-prints a warning. Set `required-version` to allow other versions.
+prints a warning. Set `required-version` to allow other versions.</Since>
 
 ```toml
 # pyrefly.toml
@@ -937,20 +941,20 @@ Any explicit settings you specify override the preset.
 - Default: none (equivalent to `"default"`)
 - <Since version="1.1.0">Flag equivalent: `-p`/`--preset`</Since>
 - Notes:
-    - `preset` can also be set in [`sub-config`](#sub-configs) sections and in
+    - <Since version="1.5.0">`preset` can also be set in [`sub-config`](#sub-configs) sections and in
       [build system configs](#per-target-configuration). A file uses the first preset
       it finds, checking its build system config if it has one (see
       [per-target configuration](#per-target-configuration)), otherwise the matching
       sub-configs in the order they appear, then the top-level config. That preset
       replaces the others rather than combining with them. For example, a sub-config
       with `preset = "default"` under a top-level `preset = "basic"` restores
-      Pyrefly's default behavior for its files.
+      Pyrefly's default behavior for its files.</Since>
     - Settings that any config sets explicitly take precedence over every preset.
       If the top-level `[errors]` table sets `implicit-any = "error"`, a sub-config
       with `preset = "off"` still reports `implicit-any` for its files unless the
       sub-config sets it again.
-    - `--preset` replaces only the top-level preset. Sub-configs and build system
-      configs that set their own preset keep it.
+    - <Since version="1.5.0">`--preset` replaces only the top-level preset. Sub-configs and build system
+      configs that set their own preset keep it.</Since>
 
 #### Preset: `off`
 
@@ -1230,6 +1234,8 @@ leaves it off.
 - Type: boolean
 - Default: `false`
 
+<Since version="1.5.0">
+
 ### `infer-param-types-from-docstring`
 
 Whether to use the parameter types that a Sphinx style docstring declares for parameters
@@ -1258,6 +1264,10 @@ valid for a parameter, is ignored without an error.
 - Default: `false`
 - Flag equivalent: `--infer-param-types-from-docstring`
 
+</Since>
+
+<Since version="1.5.0">
+
 ### `use-shape-comments-and-stubs`
 
 Enables Pyrefly-specific shape information in `# shapes:` / `# shaped:` comments
@@ -1273,6 +1283,8 @@ in per-file `pyrefly check`; for per-file `check`,
 - Type: `bool`
 - Default: `true`
 - Flag equivalent: `--use-shape-comments-and-stubs=false` to opt out
+
+</Since>
 
 ### `class-decorator-behavior`
 
@@ -1380,6 +1392,8 @@ allowlist or denylist). Regular
 - Default: `true`
 - Flag equivalent: `--use-ignore-files`
 
+<Since version="1.5.0">
+
 ### `script-command`
 
 A command that finds the Python environment of each
@@ -1408,6 +1422,8 @@ script-command = ["uv", "workspace", "metadata", "--preview-features", "workspac
 - Type: list of strings
 - Default: unset
 - Flag equivalent: `--script-command`, once for each argument
+
+</Since>
 
 ### `build-system`
 
@@ -1815,10 +1831,10 @@ We look for an interpreter with the following logic:
    root from the files being checked when there is no config file or other root marker.
 
    A venv must have `pyvenv.cfg` and its canonical interpreter: `bin/python` on macOS
-   and Linux, or `Scripts/python.exe` on Windows. A Pixi default environment must have
+   and Linux, or `Scripts/python.exe` on Windows. <Since version="1.5.0">A Pixi default environment must have
    `bin/python3` or `bin/python` on macOS and Linux, or `python.exe` on Windows.
    Pixi discovery checks only the installed environment, not `pixi.toml` or
-   `pyproject.toml`.
+   `pyproject.toml`.</Since>
 
    Named Pixi environments, detached Pixi environments stored outside the workspace,
    and venvs in other directories must be activated or set explicitly with
@@ -1914,7 +1930,7 @@ to the same file.
 
 We currently allow the following config options to be overridden in a SubConfig:
 
-- `preset`
+- <Since version="1.5.0">`preset`</Since>
 - `errors`
 - `replace-imports-with-any`
 - <Since version="1.3.0">`replace-untyped-imports-with-any`</Since>
@@ -1931,9 +1947,9 @@ the root config's error overrides. The sub-config inherits error severities from
 error codes it doesn't explicitly set, and can override specific error codes on top of the root
 defaults.
 
-A sub-config's `preset` replaces the top-level preset for the files it matches, but explicit
+<Since version="1.5.0">A sub-config's `preset` replaces the top-level preset for the files it matches, but explicit
 settings in the top-level config, including its `errors`, still take precedence over it. See
-[`preset`](#preset).
+[`preset`](#preset).</Since>
 
 Any configs that change the list of files we're type checking, Python environment, or where we look
 for imports cannot be included in SubConfigs. Some other configs we also do not include because
@@ -1961,9 +1977,9 @@ If no SubConfigs match, or there are no non-null config options present, then we
 the value in the 'root'/top-level Pyrefly config (or Pyrefly default if no value is specified).
 
 `errors` follows the same rule: only the first matching SubConfig that sets `errors` is merged
-over the top-level `errors`, and the `errors` of later matching SubConfigs are not used. A
+over the top-level `errors`, and the `errors` of later matching SubConfigs are not used. <Since version="1.5.0">A
 `preset` is likewise taken from the first matching SubConfig that sets one, even if an earlier
-matching SubConfig sets only `errors`.
+matching SubConfig sets only `errors`.</Since>
 
 When a [build system](#build-system) supplies a config for a file, SubConfigs don't apply to that
 file. See [per-target configuration](#per-target-configuration).

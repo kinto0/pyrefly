@@ -168,6 +168,8 @@ This means you can extend Pyrefly's shape coverage for new array operators
 without touching Pyrefly's internals — see the
 [contributing guide](./tensor-shapes-contributing.mdx) for details.
 
+<Since version="1.5.0">
+
 ## Comment-only shape annotations
 
 Shared stubs can keep their ordinary annotations for other type checkers and add
@@ -290,6 +292,8 @@ With it, malformed or unattached directives are reported as invalid annotations,
 including directives in statically unreachable code. Diagnostics on standalone
 comment lines currently cannot be suppressed by a trailing ignore on that line.
 This syntax does not enable legacy `# type:` annotations.
+
+</Since>
 
 ## Understand array code at a glance
 

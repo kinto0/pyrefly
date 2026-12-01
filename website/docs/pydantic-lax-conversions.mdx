@@ -38,7 +38,7 @@ Named unions are used for atomic types to keep type signatures concise.
 | `UUID` | `LaxUuid` | `UUID \| str` |
 | `None` | (no conversion) | `None` |
 
-For `bool` conversions, Pyrefly checks inferred integer and string literals against Pydantic's accepted values. Non-literal values use the broader input types shown above.
+<Since version="1.5.0">For `bool` conversions, Pyrefly checks inferred integer and string literals against Pydantic's accepted values. Non-literal values use the broader input types shown above.</Since>
 
 ---
 

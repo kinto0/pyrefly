@@ -41,11 +41,11 @@ reachable from public modules via re-export chains count: the library's public A
 A simple unannotated assignment to a module-level variable only counts as a typable if the value is
 a call, since a call hides the type at the assignment site. Four kinds of call are exempt:
 
-- Constructors of non-generic classes that return an instance of that class, like `Path(".")`.
+- <Since version="1.5.0">Constructors of non-generic classes that return an instance of that class, like `Path(".")`.</Since>
 - <Since version="1.3.0">Constructors of some generic builtins, like `list()`.</Since>
 - <Since version="1.4.1">Explicitly specialized classes, like `Spam[int]()`.</Since>
-- Anything that returns a `logging.Logger` or `re.Pattern`, since those are conventionally left
-  unannotated.
+- <Since version="1.5.0">Anything that returns a `logging.Logger` or `re.Pattern`, since those are conventionally left
+  unannotated.</Since>
 
 A variable assigned in both branches of an `if`/`else` counts whatever the values.
 
