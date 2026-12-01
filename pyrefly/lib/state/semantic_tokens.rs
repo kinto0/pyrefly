@@ -248,19 +248,9 @@ impl SemanticTokensLegends {
                 if cell_idx != limit_cell_idx {
                     return;
                 }
+                let segment_source = &source[segment_range];
                 let start_pos = module_info.to_lsp_position(segment_range.start());
-                let end_pos = module_info.to_lsp_position(segment_range.end());
-                debug_assert_eq!(
-                    start_pos.line, end_pos.line,
-                    "Semantic token segment should be on a single line"
-                );
-                if start_pos.line != end_pos.line {
-                    return;
-                }
-                let length = end_pos.character.saturating_sub(start_pos.character);
-                if length == 0 {
-                    return;
-                }
+                let length = segment_source.encode_utf16().count() as u32;
                 let current_line = start_pos.line;
                 let current_col = start_pos.character;
                 let delta_line = current_line - previous_line;
@@ -289,11 +279,10 @@ impl SemanticTokensLegends {
             let start = token.range.start().to_usize();
             let end = token.range.end().to_usize();
             let token_source = &source[start..end];
-            for line in token_source.split_inclusive('\n') {
-                let line_without_lf = line.strip_suffix('\n').unwrap_or(line);
-                let line_without_ending = line_without_lf
-                    .strip_suffix('\r')
-                    .unwrap_or(line_without_lf);
+            // A lone carriage return also ends a line. A `\r\n` ending splits into a segment
+            // that ends with `\r` and an empty one.
+            for line in token_source.split_inclusive(['\r', '\n']) {
+                let line_without_ending = line.strip_suffix(['\r', '\n']).unwrap_or(line);
                 let segment_end = segment_start
                     + TextSize::try_from(line_without_ending.len())
                         .expect("semantic token segment length must fit in TextSize");

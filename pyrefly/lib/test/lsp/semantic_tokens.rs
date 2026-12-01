@@ -76,6 +76,11 @@ fn assert_full_semantic_tokens_with_syntax_and_env(
             .semantic_tokens(handle, None, None, include_syntax_tokens)
             .unwrap();
 
+        // LSP lines also end at a lone carriage return.
+        let lines: Vec<&str> = code
+            .split("\r\n")
+            .flat_map(|x| x.split(['\r', '\n']))
+            .collect();
         let mut start_line: usize = 0;
         let mut start_col: usize = 0;
         let lsp_semantic_token_legends = SemanticTokensLegends::lsp_semantic_token_legends();
@@ -86,7 +91,7 @@ fn assert_full_semantic_tokens_with_syntax_and_env(
                 _ => token.delta_start as usize,
             };
             start_line += token.delta_line as usize;
-            let line = code.lines().nth(start_line).unwrap();
+            let line = lines[start_line];
             let token_length = token.length as usize;
             let end_utf16 = start_col + token_length;
             let line_utf16_len = line.encode_utf16().count();
@@ -502,6 +507,40 @@ token-type: operator
 
 line: 1, column: 10, length: 1, text: "
 token-type: string, token-modifiers: [rawString, templateString]
+"#,
+    );
+}
+
+#[test]
+fn multi_byte_and_carriage_return_syntax_tokens_test() {
+    // The emoji is outside the Basic Multilingual Plane: two UTF-16 code units. The second
+    // string spans a lone carriage return, which ends a line.
+    let code = "x = '\u{1F600}'\ny = \"\"\"a\rb\"\"\"\n";
+    assert_full_semantic_tokens_with_syntax(
+        &[("main", code)],
+        true,
+        r#"
+# main.py
+line: 0, column: 0, length: 1, text: x
+token-type: variable, token-modifiers: [declaration]
+
+line: 0, column: 2, length: 1, text: =
+token-type: operator
+
+line: 0, column: 4, length: 4, text: '😀'
+token-type: string
+
+line: 1, column: 0, length: 1, text: y
+token-type: variable, token-modifiers: [declaration]
+
+line: 1, column: 2, length: 1, text: =
+token-type: operator
+
+line: 1, column: 4, length: 4, text: """a
+token-type: string
+
+line: 2, column: 0, length: 4, text: b"""
+token-type: string
 "#,
     );
 }

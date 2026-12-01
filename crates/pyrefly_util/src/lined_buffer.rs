@@ -253,16 +253,15 @@ impl LinedBuffer {
     /// If the module is a notebook, take an input position relative to the concatenated contents
     /// and return the index of the corresponding notebook cell.
     pub fn to_cell_for_lsp(&self, x: TextSize, notebook: Option<&Notebook>) -> Option<usize> {
+        let notebook = notebook?;
         let x = self.clamp_position(x);
         let loc = self
             .lines
             .source_location(x, &self.buffer, PositionEncoding::Utf16);
-        if let Some(notebook) = notebook
-            && let Some((cell, _)) = self.get_cell_and_line_from_concatenated_line(
-                notebook,
-                LineNumber::from_one_indexed(loc.line),
-            )
-        {
+        if let Some((cell, _)) = self.get_cell_and_line_from_concatenated_line(
+            notebook,
+            LineNumber::from_one_indexed(loc.line),
+        ) {
             // ruff's `cell()` is the raw all-cells index (markdown included), but callers
             // compare against the code-cell index from `get_code_cell_index`. Translate.
             let abs = cell.to_zero_indexed();
