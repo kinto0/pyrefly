@@ -45,6 +45,7 @@ use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
 use starlark_map::small_set::SmallSet;
 
+use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::attr::AttrInfo;
 use crate::alt::polars_specials::is_polars_col;
 use crate::binding::binding::Binding;
@@ -63,6 +64,7 @@ use crate::state::lsp::IdentifierWithContext;
 use crate::state::lsp::ImportFormat;
 use crate::state::lsp::MIN_CHARACTERS_TYPED_AUTOIMPORT;
 use crate::state::state::Transaction;
+use crate::state::state::TransactionHandle;
 use crate::types::callable::Param;
 use crate::types::env::TypeEnv;
 use crate::types::types::Type;
@@ -577,22 +579,14 @@ impl Transaction<'_> {
     }
 
     fn is_incompatible_with_expected_type(
-        &self,
-        handle: &Handle,
+        solver: &AnswersSolver<TransactionHandle<'_>>,
         expected_type: Option<&Type>,
         actual_type: Option<&Type>,
     ) -> bool {
-        let Some(expected_type) = expected_type else {
+        let (Some(expected_type), Some(actual_type)) = (expected_type, actual_type) else {
             return false;
         };
-        let Some(actual_type) = actual_type else {
-            return false;
-        };
-        self.ad_hoc_solve(handle, "completion_type_compat", |solver| {
-            solver.is_subset_eq(actual_type, expected_type)
-        })
-        .map(|compatible| !compatible)
-        .unwrap_or(false)
+        !solver.is_subset_eq(actual_type, expected_type)
     }
 
     /// Adds completions for local variables and returns true if any were added.
@@ -605,10 +599,13 @@ impl Transaction<'_> {
         expected_type: Option<&Type>,
         completions: &mut Vec<RankedCompletion>,
     ) -> bool {
-        let mut has_added_any = false;
-        if let Some(answers) = self.get_answers(handle)
-            && let Some(module_info) = self.get_module_info(handle)
-        {
+        let Some(module_info) = self.get_module_info(handle) else {
+            return false;
+        };
+        // All items share one solver, because creating a solver costs more than most queries.
+        self.ad_hoc_solve(handle, "completion_local_variables", |solver| {
+            let mut has_added_any = false;
+            let answers = solver.current();
             let type_env = self.type_env(handle);
             let bindings = answers.bindings();
             let matcher = SkimMatcherV2::default();
@@ -629,7 +626,8 @@ impl Transaction<'_> {
                     continue;
                 }
                 let ty = answers.get_type_at(idx);
-                let export_info = self.key_to_export(handle, key, FindPreference::default());
+                let export_info =
+                    self.key_to_export_with_solver(&solver, handle, key, FindPreference::default());
 
                 let kind = if let Some((_, ref export)) = export_info {
                     export
@@ -647,10 +645,7 @@ impl Transaction<'_> {
 
                 let is_deprecated = ty.as_ref().is_some_and(|t| {
                     if let Type::ClassDef(cls) = t {
-                        self.ad_hoc_solve(handle, "completion_deprecation", |solver| {
-                            solver.get_metadata_for_class(cls).deprecation().is_some()
-                        })
-                        .unwrap_or(false)
+                        solver.get_metadata_for_class(cls).deprecation().is_some()
                     } else {
                         t.function_deprecation().is_some()
                     }
@@ -658,7 +653,7 @@ impl Transaction<'_> {
                 let detail = ty.as_ref().map(|t| t.display_with(&type_env).to_string());
                 let documentation = self.get_documentation_from_export(export_info);
                 let is_incompatible =
-                    self.is_incompatible_with_expected_type(handle, expected_type, ty.as_ref());
+                    Self::is_incompatible_with_expected_type(&solver, expected_type, ty.as_ref());
 
                 has_added_any = true;
                 completions.push(RankedCompletion {
@@ -678,8 +673,9 @@ impl Transaction<'_> {
                     is_incompatible,
                 })
             }
-        }
-        has_added_any
+            has_added_any
+        })
+        .unwrap_or(false)
     }
 
     /// Adds literal completions from the expected type at `position`.
@@ -1082,8 +1078,8 @@ impl Transaction<'_> {
                         .clone()
                         .map(|t| t.as_lsp_string(&solver, LspDisplayMode::Hover));
                     let documentation = self.get_docstring_for_attribute(handle, attr);
-                    let is_incompatible = self.is_incompatible_with_expected_type(
-                        handle,
+                    let is_incompatible = Self::is_incompatible_with_expected_type(
+                        &solver,
                         expected_type,
                         attr.ty.as_ref(),
                     );
