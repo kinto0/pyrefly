@@ -51,6 +51,8 @@ const SELF_PARAMETER_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("selfParameter"));
 const CLS_PARAMETER_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("clsParameter"));
+const MAGIC_FUNCTION_MODIFIER: SemanticTokenModifiers =
+    SemanticTokenModifiers::Custom(Cow::Borrowed("magicFunction"));
 const BYTE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("byteString"));
 const ESCAPE_SEQUENCE_MODIFIER: SemanticTokenModifiers =
@@ -103,6 +105,24 @@ fn maybe_add_self_parameter_modifier(name: &str, modifiers: &mut Vec<SemanticTok
         "self" => modifiers.push(SELF_PARAMETER_MODIFIER.clone()),
         "cls" => modifiers.push(CLS_PARAMETER_MODIFIER.clone()),
         _ => {}
+    }
+}
+
+/// Adds the `magicFunction` modifier to a function or method with a dunder name, such as
+/// `__init__`.
+fn maybe_add_magic_function_modifier(
+    name: &str,
+    token_type: &SemanticTokenTypes,
+    modifiers: &mut Vec<SemanticTokenModifiers>,
+) {
+    if matches!(
+        token_type,
+        SemanticTokenTypes::Function | SemanticTokenTypes::Method
+    ) && name.len() > 4
+        && name.starts_with("__")
+        && name.ends_with("__")
+    {
+        modifiers.push(MAGIC_FUNCTION_MODIFIER.clone());
     }
 }
 
@@ -164,6 +184,7 @@ impl SemanticTokensLegends {
             STRING_PREFIX_MODIFIER.clone(),
             TEMPLATE_STRING_MODIFIER.clone(),
             CLS_PARAMETER_MODIFIER.clone(),
+            MAGIC_FUNCTION_MODIFIER.clone(),
         ]
     }
 
@@ -729,6 +750,11 @@ impl<'a> SemanticTokenBuilder<'a> {
                     if symbol_kind == SymbolKind::Parameter {
                         maybe_add_self_parameter_modifier(name.id.as_str(), &mut token_modifiers);
                     }
+                    maybe_add_magic_function_modifier(
+                        name.id.as_str(),
+                        &token_type,
+                        &mut token_modifiers,
+                    );
                     maybe_add_default_library_modifier(def_module, &mut token_modifiers);
                     self.push_if_in_range(name.range, token_type, token_modifiers);
                 } else if name.ctx == ExprContext::Store {
@@ -751,8 +777,9 @@ impl<'a> SemanticTokenBuilder<'a> {
             }
             Expr::Attribute(attr) => {
                 if range_overlaps(self.limit_range, attr.attr.range())
-                    && let Some((kind, modifiers)) = get_attribute_kind(attr)
+                    && let Some((kind, mut modifiers)) = get_attribute_kind(attr)
                 {
+                    maybe_add_magic_function_modifier(attr.attr.as_str(), &kind, &mut modifiers);
                     self.push_if_in_range(attr.attr.range(), kind, modifiers);
                 }
                 attr.value
@@ -862,7 +889,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                 x.recurse(&mut |x| self.process_stmt(x, true, get_symbol_kind, module_exists));
             }
             Stmt::FunctionDef(function_def) => {
-                let (token_type, modifiers) = match get_symbol_kind(&Key::Definition(
+                let (token_type, mut modifiers) = match get_symbol_kind(&Key::Definition(
                     ShortIdentifier::new(&function_def.name),
                 )) {
                     Some((_, symbol_kind)) => {
@@ -871,6 +898,11 @@ impl<'a> SemanticTokenBuilder<'a> {
                     None if in_class => (SemanticTokenTypes::Method, Vec::new()),
                     None => (SemanticTokenTypes::Function, Vec::new()),
                 };
+                maybe_add_magic_function_modifier(
+                    function_def.name.as_str(),
+                    &token_type,
+                    &mut modifiers,
+                );
                 self.push_if_in_range(function_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &function_def.type_params {
                     for tp in &type_params.type_params {

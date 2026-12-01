@@ -2596,7 +2596,7 @@ line: 5, column: 17, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 6, column: 8, length: 8, text: __init__
-token-type: method
+token-type: method, token-modifiers: [magicFunction]
 
 line: 6, column: 17, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
@@ -2779,7 +2779,7 @@ line: 2, column: 4, length: 5, text: CONST
 token-type: variable, token-modifiers: [readonly]
 
 line: 3, column: 8, length: 8, text: __init__
-token-type: method
+token-type: method, token-modifiers: [magicFunction]
 
 line: 3, column: 17, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
@@ -3789,7 +3789,7 @@ token-type: class
     );
 }
 
-// BUG: a dunder method must have a modifier, like Pylance's `magicFunction`.
+// A dunder method has the `magicFunction` modifier, like Pylance's `magicFunction` token type.
 #[test]
 fn dunder_method_test() {
     let code = r#"
@@ -3806,7 +3806,7 @@ line: 1, column: 6, length: 1, text: A
 token-type: class
 
 line: 2, column: 8, length: 7, text: __str__
-token-type: method
+token-type: method, token-modifiers: [magicFunction]
 
 line: 2, column: 16, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
@@ -3818,7 +3818,7 @@ line: 4, column: 0, length: 1, text: A
 token-type: class
 
 line: 4, column: 4, length: 7, text: __str__
-token-type: method
+token-type: method, token-modifiers: [magicFunction]
 "#,
     );
 }
