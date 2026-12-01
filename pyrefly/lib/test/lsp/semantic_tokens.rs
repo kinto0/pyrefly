@@ -1939,13 +1939,13 @@ print(名字)
         r#"
 # main.py
 line: 1, column: 0, length: 2, text: 名字
-token-type: variable, token-modifiers: [readonly]
+token-type: variable
 
 line: 2, column: 0, length: 5, text: print
 token-type: function, token-modifiers: [defaultLibrary]
 
 line: 2, column: 6, length: 2, text: 名字
-token-type: variable, token-modifiers: [readonly]
+token-type: variable
 "#,
     );
 }
@@ -2494,7 +2494,7 @@ token-type: enumMember
     );
 }
 
-// BUG: `属性` has no letter case, so it is not a constant name and must not be readonly.
+// `属性` has no letter case, so it is not a constant name.
 #[test]
 fn caseless_name_is_not_constant_test() {
     let code = r#"
@@ -2506,7 +2506,7 @@ CONST = 2
         r#"
 # main.py
 line: 1, column: 0, length: 2, text: 属性
-token-type: variable, token-modifiers: [readonly]
+token-type: variable
 
 line: 2, column: 0, length: 5, text: CONST
 token-type: variable, token-modifiers: [readonly]

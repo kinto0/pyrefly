@@ -3295,21 +3295,9 @@ impl Binding {
             // decision chose), so present it as a class in IDE metadata
             // rather than a constant/variable assignment.
             Binding::NameAssign(x) if x.receiver_idx.is_some() => Some(SymbolKind::Class),
-            Binding::NameAssign(x) if x.name.as_str() == x.name.to_uppercase() => {
-                Some(SymbolKind::Constant)
-            }
+            Binding::NameAssign(x) if is_constant_name(&x.name) => Some(SymbolKind::Constant),
             Binding::Sentinel(_) => Some(SymbolKind::Constant),
-            Binding::NameAssign(x) => {
-                if x.name
-                    .as_str()
-                    .chars()
-                    .all(|c| c.is_uppercase() || c == '_')
-                {
-                    Some(SymbolKind::Constant)
-                } else {
-                    Some(SymbolKind::Variable)
-                }
-            }
+            Binding::NameAssign(_) => Some(SymbolKind::Variable),
             Binding::LambdaParameter(..)
             | Binding::StaticLambdaParameter(_)
             | Binding::TypeLevelLambdaParameter(_)
