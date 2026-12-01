@@ -1146,22 +1146,32 @@ impl ClassField {
         }
     }
 
-    pub fn is_final(&self) -> bool {
+    /// Whether the field is declared with the `Final` qualifier. A `@final` decoration only
+    /// forbids overrides, so it does not count.
+    pub fn has_final_qualifier(&self) -> bool {
         match &self.0 {
-            ClassFieldInner::Property { ty, .. } => ty.has_final_decoration(),
-            ClassFieldInner::Descriptor { annotation, ty, .. } => {
-                annotation.as_ref().is_some_and(|ann| ann.is_final()) || ty.has_final_decoration()
+            ClassFieldInner::Descriptor { annotation, .. }
+            | ClassFieldInner::ClassAttribute { annotation, .. }
+            | ClassFieldInner::InstanceAttribute { annotation, .. } => {
+                annotation.as_ref().is_some_and(|ann| ann.is_final())
             }
-            ClassFieldInner::Method { ty, .. } => ty.has_final_decoration(),
-            ClassFieldInner::ProxyMethod { .. } => false,
-            ClassFieldInner::NestedClass { .. } => false,
-            ClassFieldInner::ClassAttribute { annotation, ty, .. } => {
-                annotation.as_ref().is_some_and(|ann| ann.is_final()) || ty.has_final_decoration()
-            }
-            ClassFieldInner::InstanceAttribute { annotation, ty, .. } => {
-                annotation.as_ref().is_some_and(|ann| ann.is_final()) || ty.has_final_decoration()
-            }
+            ClassFieldInner::Property { .. }
+            | ClassFieldInner::Method { .. }
+            | ClassFieldInner::ProxyMethod { .. }
+            | ClassFieldInner::NestedClass { .. } => false,
         }
+    }
+
+    pub fn is_final(&self) -> bool {
+        self.has_final_qualifier()
+            || match &self.0 {
+                ClassFieldInner::Property { ty, .. }
+                | ClassFieldInner::Descriptor { ty, .. }
+                | ClassFieldInner::Method { ty, .. }
+                | ClassFieldInner::ClassAttribute { ty, .. }
+                | ClassFieldInner::InstanceAttribute { ty, .. } => ty.has_final_decoration(),
+                ClassFieldInner::ProxyMethod { .. } | ClassFieldInner::NestedClass { .. } => false,
+            }
     }
 
     fn is_override(&self) -> bool {

@@ -6,8 +6,10 @@
  */
 
 use lsp_types::SemanticToken;
+use lsp_types::SemanticTokenModifiers;
 use lsp_types::SemanticTokenTypes;
 use pyrefly_build::handle::Handle;
+use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::literal::Lit;
 use pyrefly_types::types::Type;
 use ruff_python_ast::ExprAttribute;
@@ -15,6 +17,7 @@ use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 
 use crate::binding::binding::Key;
+use crate::binding::scope::is_constant_name;
 use crate::state::lsp::FindPreference;
 use crate::state::lsp::ImportBehavior;
 use crate::state::lsp::attribute_symbol_kind_from_type;
@@ -25,43 +28,58 @@ use crate::state::state::Transaction;
 
 impl Transaction<'_> {
     /// Classify an attribute using its value type and effective definition.
-    fn attribute_semantic_token_type(
+    fn attribute_semantic_token(
         &self,
         handle: &Handle,
         attr: &ExprAttribute,
-    ) -> Option<SemanticTokenTypes> {
+    ) -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)> {
         let ty = self.get_type_trace(handle, attr.range())?;
-        let kind = attribute_symbol_kind_from_type(&ty)
-            .to_lsp_semantic_token_type_with_modifiers()
-            .0;
+        let kind = attribute_symbol_kind_from_type(&ty);
         let name = &attr.attr.id;
-        // Enum-valued fields can have the same type as enum members. Check
-        // the winning declaration on each receiver branch, not shadowed bases.
-        if ty
+        // Enum-valued fields can have the same type as enum members, and a field is
+        // `Final` only through its declaration. Check the winning declaration on each
+        // receiver branch, not shadowed bases.
+        let is_enum_literal = ty
             .as_unions()
             .iter()
-            .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))))
+            .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))));
+        let (is_enum_member, is_final) = if (is_enum_literal || kind == SymbolKind::Attribute)
             && let Some(base) = self.get_type_trace(handle, attr.value.range())
-            && self.ad_hoc_solve(handle, "semantic_token_enum_member", |solver| {
-                solver
-                    .attribute_lookup_classes(&base)
-                    .is_some_and(|classes| {
-                        !classes.is_empty()
-                            && classes.iter().all(|cls| {
-                                solver
-                                    .get_class_member_with_defining_class(cls, name)
-                                    .is_some_and(|member| {
-                                        solver
-                                            .get_enum_member(&member.defining_class, name)
-                                            .is_some()
-                                    })
-                            })
-                    })
-            }) == Some(true)
         {
-            return Some(SemanticTokenTypes::EnumMember);
+            self.ad_hoc_solve(handle, "semantic_token_attribute", |solver| {
+                let classes = solver.attribute_lookup_classes(&base)?;
+                if classes.is_empty() {
+                    return None;
+                }
+                let members = classes
+                    .iter()
+                    .map(|cls| solver.get_class_member_with_defining_class(cls, name))
+                    .collect::<Option<Vec<_>>>()?;
+                Some((
+                    is_enum_literal
+                        && members.iter().all(|member| {
+                            solver
+                                .get_enum_member(&member.defining_class, name)
+                                .is_some()
+                        }),
+                    members
+                        .iter()
+                        .all(|member| member.value.has_final_qualifier()),
+                ))
+            })
+            .flatten()
+            .unwrap_or_default()
+        } else {
+            (false, false)
+        };
+        if is_enum_member {
+            return Some((SemanticTokenTypes::EnumMember, Vec::new()));
         }
-        Some(kind)
+        let (token_type, mut modifiers) = kind.to_lsp_semantic_token_type_with_modifiers();
+        if kind == SymbolKind::Attribute && (is_final || is_constant_name(name)) {
+            modifiers.push(SemanticTokenModifiers::Readonly);
+        }
+        Some((token_type, modifiers))
     }
 
     pub fn semantic_tokens(
@@ -84,7 +102,7 @@ impl Transaction<'_> {
 
         builder.process_ast(
             &ast,
-            &|attr| self.attribute_semantic_token_type(handle, attr),
+            &|attr| self.attribute_semantic_token(handle, attr),
             &|key: &Key| {
                 let find_preference = FindPreference {
                     import_behavior: ImportBehavior::StopAtRenamedImports,

@@ -640,7 +640,10 @@ impl SemanticTokenBuilder {
     fn process_expr(
         &mut self,
         x: &Expr,
-        get_attribute_kind: &dyn Fn(&ExprAttribute) -> Option<SemanticTokenTypes>,
+        get_attribute_kind: &dyn Fn(
+            &ExprAttribute,
+        )
+            -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
         get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
     ) {
         match x {
@@ -672,8 +675,9 @@ impl SemanticTokenBuilder {
             }
             Expr::Attribute(attr) => {
                 if range_overlaps(self.limit_range, attr.attr.range()) {
-                    let kind = get_attribute_kind(attr).unwrap_or(SemanticTokenTypes::Property);
-                    self.push_if_in_range(attr.attr.range(), kind, Vec::new());
+                    let (kind, modifiers) = get_attribute_kind(attr)
+                        .unwrap_or((SemanticTokenTypes::Property, Vec::new()));
+                    self.push_if_in_range(attr.attr.range(), kind, modifiers);
                 }
                 attr.value
                     .visit(&mut |x| self.process_expr(x, get_attribute_kind, get_symbol_kind));
@@ -898,7 +902,10 @@ impl SemanticTokenBuilder {
     pub fn process_ast(
         &mut self,
         ast: &ModModule,
-        get_attribute_kind: &dyn Fn(&ExprAttribute) -> Option<SemanticTokenTypes>,
+        get_attribute_kind: &dyn Fn(
+            &ExprAttribute,
+        )
+            -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
         get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
     ) {
         for s in &ast.body {

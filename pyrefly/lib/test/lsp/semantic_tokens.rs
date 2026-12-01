@@ -1262,9 +1262,13 @@ normalized_union_class: type[SingletonE] | type[SingletonF]
         ("e.A", "variable", "enumMember"),
         ("enum_class.A", "class", "enumMember"),
         ("union_class.A", "class", "enumMember"),
-        ("mixed_class.A", "class", "property"),
+        (
+            "mixed_class.A",
+            "class",
+            "property, token-modifiers: [readonly]",
+        ),
         ("Holder.kind", "class", "property"),
-        ("Holder.A", "class", "property"),
+        ("Holder.A", "class", "property, token-modifiers: [readonly]"),
         ("holder.kind", "variable", "property"),
         ("e.kind", "variable", "property"),
         ("X.title", "class", "enumMember"),
@@ -1274,7 +1278,11 @@ normalized_union_class: type[SingletonE] | type[SingletonF]
         ("Holder.title", "class", "property"),
         // BUG: A should be enumMember, but normalization loses the enum literal types.
         // https://github.com/pyrefly-org/pyrefly/issues/5645
-        ("normalized_union_class.A", "class", "property"),
+        (
+            "normalized_union_class.A",
+            "class",
+            "property, token-modifiers: [readonly]",
+        ),
     ] {
         let (receiver, attribute) = expression.split_once('.').unwrap();
         let code = format!("from fixtures import *\n{expression}\n");
@@ -2414,7 +2422,7 @@ fn attribute_range_skips_classification_but_visits_receiver() {
             &ast,
             &|attr| {
                 classified.borrow_mut().push(attr.attr.id.to_string());
-                Some(SemanticTokenTypes::Property)
+                Some((SemanticTokenTypes::Property, Vec::new()))
             },
             &|_| Some((ModuleName::from_str("main"), SymbolKind::Variable)),
         );
@@ -2515,7 +2523,6 @@ token-type: variable, token-modifiers: [readonly]
 }
 
 // Names declared `Final` are readonly.
-// BUG: attribute accesses of `Final` names must be readonly too.
 #[test]
 fn final_name_is_readonly_test() {
     let code = r#"
@@ -2574,7 +2581,7 @@ line: 7, column: 8, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
 
 line: 7, column: 13, length: 14, text: instance_final
-token-type: property
+token-type: property, token-modifiers: [readonly]
 
 line: 7, column: 29, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2586,12 +2593,60 @@ line: 9, column: 0, length: 1, text: C
 token-type: class
 
 line: 9, column: 2, length: 11, text: class_final
-token-type: property
+token-type: property, token-modifiers: [readonly]
 
 line: 10, column: 0, length: 1, text: C
 token-type: class
 
 line: 10, column: 4, length: 14, text: instance_final
+token-type: property, token-modifiers: [readonly]
+"#,
+    );
+}
+
+// A `@final` decoration forbids overrides, but it does not make a property readonly.
+#[test]
+fn final_decorated_property_is_not_readonly_test() {
+    let code = r#"
+from typing import final
+class C:
+    @final
+    @property
+    def p(self) -> int: ...
+C().p
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 5, text: final
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 2, column: 6, length: 1, text: C
+token-type: class
+
+line: 3, column: 5, length: 5, text: final
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 4, column: 5, length: 8, text: property
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 8, length: 1, text: p
+token-type: method
+
+line: 5, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 5, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 6, column: 0, length: 1, text: C
+token-type: class
+
+line: 6, column: 4, length: 1, text: p
 token-type: property
 "#,
     );
@@ -2676,7 +2731,7 @@ token-type: variable, token-modifiers: [readonly]
     );
 }
 
-// BUG: an attribute access of a constant must be readonly.
+// An attribute access of a constant is readonly.
 #[test]
 fn constant_attribute_is_readonly_test() {
     let code = r#"
@@ -2709,7 +2764,7 @@ line: 4, column: 8, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
 
 line: 4, column: 13, length: 14, text: INSTANCE_CONST
-token-type: property
+token-type: property, token-modifiers: [readonly]
 
 line: 5, column: 8, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
@@ -2721,13 +2776,13 @@ line: 6, column: 0, length: 1, text: C
 token-type: class
 
 line: 6, column: 2, length: 5, text: CONST
-token-type: property
+token-type: property, token-modifiers: [readonly]
 
 line: 7, column: 0, length: 1, text: C
 token-type: class
 
 line: 7, column: 4, length: 14, text: INSTANCE_CONST
-token-type: property
+token-type: property, token-modifiers: [readonly]
 
 line: 8, column: 0, length: 1, text: C
 token-type: class
@@ -2995,7 +3050,7 @@ line: 3, column: 0, length: 3, text: lib
 token-type: namespace
 
 line: 3, column: 4, length: 5, text: CONST
-token-type: property
+token-type: property, token-modifiers: [readonly]
 "#,
     );
 }
