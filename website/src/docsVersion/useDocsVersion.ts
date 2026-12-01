@@ -5,7 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { useHistory, useLocation } from '@docusaurus/router';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { BASELINE_VERSION, DEV, isAvailableIn } from './versions';
 
@@ -17,7 +18,10 @@ export interface DocsVersionData {
     pageSince: Record<string, string>;
 }
 
-const STORAGE_KEY = 'pyrefly-docs-version';
+/** The localStorage and sessionStorage key. */
+const KEY = 'pyrefly-docs-version';
+/** The URL query parameter. */
+const PARAM = 'version';
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -25,12 +29,68 @@ function subscribe(listener: () => void): () => void {
     return () => listeners.delete(listener);
 }
 
-function readStored(): string | null {
+type StorageName = 'localStorage' | 'sessionStorage';
+/** Versions that could not be saved, such as when site data is blocked. */
+const unsaved = new Map<StorageName, string>();
+
+function read(name: StorageName): string | null {
+    const version = unsaved.get(name);
+    if (version != null) {
+        return version;
+    }
     try {
-        return window.localStorage.getItem(STORAGE_KEY);
+        return window[name].getItem(KEY);
     } catch {
         return null;
     }
+}
+
+function write(name: StorageName, version: string): void {
+    try {
+        window[name].setItem(KEY, version);
+        unsaved.delete(name);
+    } catch {
+        unsaved.set(name, version);
+    }
+}
+
+/**
+ * The places a selected version can come from, in priority order: the URL,
+ * this tab's session, and the reader's saved choice. JSON keeps the snapshot
+ * comparable by value.
+ *
+ * The URL only counts for an entry opened by a full page load, whose history
+ * state is null. The router sets state on every entry it creates or replaces,
+ * so going back to a page whose URL holds an older version keeps the tab's
+ * current version.
+ */
+function readCandidates(): string {
+    return JSON.stringify([
+        window.history.state == null
+            ? new URLSearchParams(window.location.search).get(PARAM)
+            : null,
+        read('sessionStorage'),
+        read('localStorage'),
+    ]);
+}
+
+function withVersion(
+    location: { pathname: string; search: string; hash: string },
+    version: string
+) {
+    const params = new URLSearchParams(location.search);
+    params.set(PARAM, version);
+    return { ...location, search: `?${params}` };
+}
+
+/** The first known version among the candidates, or the latest release. */
+function resolve(candidates: string, released: string[]): string {
+    return (
+        (JSON.parse(candidates) as (string | null)[]).find(
+            (version) =>
+                version != null && (version === DEV || released.includes(version))
+        ) ?? released[0]
+    );
 }
 
 export function useDocsVersionData(): DocsVersionData {
@@ -41,22 +101,60 @@ export function useDocsVersionData(): DocsVersionData {
 /**
  * The version selected in the docs version selector: `dev` or a released
  * version. Defaults to the latest release, which is also what the server
- * renders.
+ * renders. Selecting a version saves it as the reader's choice.
  */
 export function useDocsVersion(): [string, (version: string) => void] {
     const { released } = useDocsVersionData();
-    const stored = useSyncExternalStore(subscribe, readStored, () => null);
-    const selected =
-        stored != null && (stored === DEV || released.includes(stored))
-            ? stored
-            : released[0];
+    const history = useHistory();
+    const selected = resolve(
+        useSyncExternalStore(subscribe, readCandidates, () => '[]'),
+        released
+    );
     const setSelected = (version: string) => {
-        try {
-            window.localStorage.setItem(STORAGE_KEY, version);
-        } catch {}
+        write('localStorage', version);
+        write('sessionStorage', version);
+        history.replace(withVersion(history.location, version));
         listeners.forEach((listener) => listener());
     };
     return [selected, setSelected];
+}
+
+/**
+ * Keeps `?version=` in a docs page's URL equal to the selected version, so a
+ * shared link opens the same version. A version from a link also applies to
+ * the rest of the tab's session, because Docusaurus drops query parameters
+ * when navigating, but it does not change the reader's saved choice.
+ */
+export function useDocsVersionUrl(selected: string, enabled: boolean): void {
+    const { released } = useDocsVersionData();
+    const history = useHistory();
+    const location = useLocation();
+    useEffect(() => {
+        if (!enabled) {
+            return;
+        }
+        // Read the version again instead of using `selected`: the first render
+        // after hydration uses the server's version, not the URL's.
+        const candidates = readCandidates();
+        const current = resolve(candidates, released);
+        // Only a version from a link is kept for the session, so a tab
+        // otherwise follows the reader's saved choice.
+        if (JSON.parse(candidates)[0] === current) {
+            write('sessionStorage', current);
+        }
+        // `location` is the rendered location, which lags behind the URL
+        // while Docusaurus loads a route. Replacing the URL again with the
+        // same value would count as a navigation and scroll to the top.
+        const { location: url } = history;
+        // Replacing also sets the entry's history state, so its URL stops
+        // counting as a link (see `readCandidates`).
+        if (
+            window.history.state == null ||
+            new URLSearchParams(url.search).get(PARAM) !== current
+        ) {
+            history.replace(withVersion(url, current));
+        }
+    }, [enabled, history, location, released, selected]);
 }
 
 /**

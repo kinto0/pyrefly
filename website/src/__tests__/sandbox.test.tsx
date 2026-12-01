@@ -119,6 +119,38 @@ describe('Sandbox Component', () => {
         expect(container).toMatchSnapshot();
     });
 
+    // On docs pages, `?version=` selects the Pyrefly docs version.
+    test('code snippets ignore the version URL parameter', async () => {
+        window.history.replaceState({}, '', '/?version=dev');
+        const pythonVersions: string[] = [];
+        loadPyreflyMock.mockImplementation(async (version: string | null) => {
+            const loaded = await actualLoader.loadPyrefly(version);
+            return {
+                ...loaded,
+                mod: {
+                    ...loaded.mod,
+                    State: function (pythonVersion: string) {
+                        pythonVersions.push(pythonVersion);
+                        return new loaded.mod.State(pythonVersion);
+                    },
+                },
+            };
+        });
+
+        await act(async () => {
+            render(
+                <Sandbox
+                    sampleFilename="snippet.py"
+                    isCodeSnippet={true}
+                    codeSample="x: int = 1"
+                />
+            );
+            await Promise.resolve();
+        });
+
+        await waitFor(() => expect(pythonVersions).toEqual(['3.12']));
+    });
+
     test('toggles parameter name hints', async () => {
         const { getByLabelText } = await act(async () => {
             const result = render(

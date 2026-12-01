@@ -626,7 +626,7 @@ export default function Sandbox({
         if (models.size === 0) {
             // Respect legacy ?version= from URL for backward compatibility
             let initialVersion: string;
-            const versionFromURL = getVersionFromURL();
+            const versionFromURL = isCodeSnippet ? null : getVersionFromURL();
             if (versionFromURL) {
                 setPythonVersion(versionFromURL);
                 initialVersion = versionFromURL;

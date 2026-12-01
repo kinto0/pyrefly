@@ -7,17 +7,22 @@
 
 import React from 'react';
 import { useActivePlugin } from '@docusaurus/plugin-content-docs/client';
-import { useDocsVersion, useDocsVersionData } from '../docsVersion/useDocsVersion';
+import {
+    useDocsVersion,
+    useDocsVersionData,
+    useDocsVersionUrl,
+} from '../docsVersion/useDocsVersion';
 import { DEV } from '../docsVersion/versions';
 
 /**
  * Navbar dropdown that selects which Pyrefly version the docs describe. It is
- * only shown on docs pages.
+ * only shown on docs pages, whose URLs it keeps in sync with the selection.
  */
 export default function DocsVersionSelector(): React.ReactElement | null {
     const activePlugin = useActivePlugin({ failfast: false });
     const { released } = useDocsVersionData();
     const [selected, setSelected] = useDocsVersion();
+    useDocsVersionUrl(selected, activePlugin != null);
     if (activePlugin == null) {
         return null;
     }
