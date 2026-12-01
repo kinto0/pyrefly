@@ -239,6 +239,8 @@ class A:
 with A(): ...  # `A` is missing an `__exit__` method!
 ```
 
+<Since version="1.3.0">
+
 ## bad-dataclass-descriptor
 
 A dataclass field is typed as a descriptor whose read-back type does not match what the
@@ -275,6 +277,8 @@ class Desc:
 class C:
     x: Desc = Desc()  # instance attribute shadows the descriptor [bad-dataclass-descriptor]
 ```
+
+</Since>
 
 ## bad-descriptor-inheritance
 
@@ -645,6 +649,8 @@ def two_elems() -> tuple:
 a, b, c = two_elems()
 ```
 
+<Since version="1.3.0">
+
 ## column-schema-mismatch
 
 A Polars DataFrame's data columns do not name exactly the columns declared by its `schema=`. A declared `schema` is the authoritative column set, so a data column that is missing from it or absent from the data raises `ValueError` or `KeyError` at runtime.
@@ -654,6 +660,8 @@ import polars as pl
 
 pl.DataFrame({"x": [1]}, schema={"a": pl.Int64})  # data column `x` is not in the schema, and `a` has no data
 ```
+
+</Since>
 
 <Since version="1.2.0">
 
@@ -707,6 +715,8 @@ y = 10 // 0  # error: division by zero
 z = 10 % 0   # error: division by zero
 ```
 
+<Since version="1.3.0">
+
 ## duplicate-column
 
 A Polars operation produces more than one column with the same name. Pyrefly reports this for projections with duplicate output names and join suffix collisions that Polars rejects at execution.
@@ -717,6 +727,8 @@ import polars as pl
 df = pl.DataFrame({"a": [1]})
 df.select("a", "a")
 ```
+
+</Since>
 
 <Since version="1.2.0">
 
@@ -1668,6 +1680,8 @@ os.jongleur()  # missing-attribute
 
 Note that objects with type `Any` will never raise this error.
 
+<Since version="1.3.0">
+
 ## missing-attribute-patch-target
 
 Default severity: `warn`
@@ -1681,6 +1695,8 @@ def f(): ...
 ```
 
 This is a sub-kind of [missing-attribute](#missing-attribute): suppressing `missing-attribute` also suppresses this error.
+
+</Since>
 
 ## missing-import
 
@@ -1913,6 +1929,8 @@ def describe(color: Color) -> str:
       return "danger"
 ```
 
+<Since version="1.3.0">
+
 ## non-exhaustive-match-open-type
 
 Default severity: `ignore`
@@ -1922,6 +1940,8 @@ subject type such as `int`, `str`, or `object` is non-exhaustive.
 
 This is a sub-kind of [non-exhaustive-match](#non-exhaustive-match), so
 configuring or suppressing the parent kind also applies to this diagnostic.
+
+</Since>
 
 ## not-a-type
 
@@ -2289,6 +2309,8 @@ x = torch.zeros(3, 4).to(device)  # pytorch-efficiency-lint-redundant-to-call
 
 </Since>
 
+<Since version="1.3.0">
+
 ## pytorch-efficiency-lints
 
 Default severity: `ignore`
@@ -2301,6 +2323,8 @@ All concrete diagnostics are emitted under one of the more specific sub-kinds:
 - [`pytorch-efficiency-lint-item-call`](#pytorch-efficiency-lint-item-call)
 - [`pytorch-efficiency-lint-print-tensor`](#pytorch-efficiency-lint-print-tensor)
 - [`pytorch-efficiency-lint-redundant-to-call`](#pytorch-efficiency-lint-redundant-to-call)
+
+</Since>
 
 ## read-only
 
@@ -2377,6 +2401,8 @@ def check(value: int) -> None:
         print(value)
 ```
 
+<Since version="1.3.0">
+
 ## regex
 
 This error is raised when Pyrefly can statically detect an invalid regular expression pattern.
@@ -2386,6 +2412,8 @@ import re
 
 re.compile("(")  # missing ), unterminated subpattern [regex]
 ```
+
+</Since>
 
 ## reveal-type
 
