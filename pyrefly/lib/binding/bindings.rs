@@ -465,6 +465,8 @@ pub struct Bindings {
     /// Literal setter names and their receiver ranges, retained only for IDE operations.
     setattr_name_literals: Vec<(Identifier, TextRange)>,
     promote_ranges: SmallSet<TextRange>,
+    /// See `Bindings::is_forward_ref`.
+    forward_ref_ranges: SmallSet<TextRange>,
     /// Immutable module-wide wrapping uncertainty, read as a solver dependency by `inspect.unwrap`.
     functools_wrapper_mutation: Idx<Key>,
     /// Yield and yield-from indices for each lambda that contains yields,
@@ -608,6 +610,7 @@ pub struct BindingsBuilder<'a> {
     /// set by `stmts()` and consumed by namedtuple synthesis in `stmt()`.
     pub adjacent_namedtuple_defaults: Option<Vec<Expr>>,
     pub promote_ranges: SmallSet<TextRange>,
+    pub forward_ref_ranges: SmallSet<TextRange>,
     /// Lexical may-mutation summary: branches, loops, and nested bodies cannot clear it.
     pub(super) has_functools_wrapper_mutation: bool,
     pub type_checking_depth: usize,
@@ -937,6 +940,12 @@ impl Bindings {
         self.promote_ranges.contains(&range)
     }
 
+    /// Whether the string literal at `range` was parsed and bound as a forward reference, such
+    /// as `"list[Foo]"` in `x: "list[Foo]"`. Only strings in a type position are.
+    pub fn is_forward_ref(&self, range: TextRange) -> bool {
+        self.forward_ref_ranges.contains(&range)
+    }
+
     pub fn key_to_idx<K: Keyed>(&self, k: &K) -> Idx<K>
     where
         BindingTable: TableKeyed<K, Value = BindingEntry<K>>,
@@ -1145,6 +1154,7 @@ impl Bindings {
             class_scope_fallbacks: SmallMap::new(),
             adjacent_namedtuple_defaults: None,
             promote_ranges: SmallSet::new(),
+            forward_ref_ranges: SmallSet::new(),
             has_functools_wrapper_mutation: false,
             type_checking_depth: 0,
             environment_suite: None,
@@ -1322,6 +1332,7 @@ impl Bindings {
             subsequently_initialized: builder.subsequently_initialized,
             class_scope_fallbacks: builder.class_scope_fallbacks,
             promote_ranges: builder.promote_ranges,
+            forward_ref_ranges: builder.forward_ref_ranges,
             functools_wrapper_mutation,
         };
         bindings.dunder_slots_entries = bindings

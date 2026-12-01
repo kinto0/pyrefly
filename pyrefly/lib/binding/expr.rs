@@ -1457,6 +1457,7 @@ impl<'a> BindingsBuilder<'a> {
                 }
                 match Ast::parse_type_literal(expr_literal, self.module_info.contents()) {
                     Ok(expr) => {
+                        self.forward_ref_ranges.insert(expr_range);
                         *x = expr;
                         self.ensure_type_impl(
                             x,
