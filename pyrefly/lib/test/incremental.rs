@@ -5836,3 +5836,19 @@ fn test_django_manager_loses_manager_base_through_cycle() {
         );
     }
 }
+
+/// A comment-only edit to one module of a recursive import cycle keeps the non-convergence warning
+/// that a fresh check reports. https://github.com/pyrefly-org/pyrefly/issues/4216
+#[test]
+fn test_comment_edit_in_recursive_cycle_keeps_non_convergence_warning() {
+    let mut i = Incremental::with_files_and_threads(
+        vec!["m_0".to_owned(), "m_1".to_owned()],
+        ThreadCount::NumThreads(NonZeroUsize::new(1).unwrap()),
+    );
+    let m_0 = "from m_1 import f as f_1  # E: Fixpoint iteration did not converge\nf = (0, f_1)\n";
+    i.set("m_0", m_0);
+    i.set("m_1", "from m_0 import f as f_0\nf = (1, f_0)\n");
+    i.check(&["m_0"], &["m_0", "m_1"]);
+    i.set("m_0", &format!("{m_0}# comment\n"));
+    i.unchecked(&["m_0"]).check_errors();
+}
