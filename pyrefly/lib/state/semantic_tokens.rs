@@ -738,12 +738,16 @@ impl SemanticTokenBuilder {
                 x.recurse(&mut |x| self.process_stmt(x, true, get_symbol_kind));
             }
             Stmt::FunctionDef(function_def) => {
-                let token_type = if in_class {
-                    SemanticTokenTypes::Method
-                } else {
-                    SemanticTokenTypes::Function
+                let (token_type, modifiers) = match get_symbol_kind(&Key::Definition(
+                    ShortIdentifier::new(&function_def.name),
+                )) {
+                    Some((_, symbol_kind)) => {
+                        symbol_kind.to_lsp_semantic_token_type_with_modifiers()
+                    }
+                    None if in_class => (SemanticTokenTypes::Method, Vec::new()),
+                    None => (SemanticTokenTypes::Function, Vec::new()),
                 };
-                self.push_if_in_range(function_def.name.range, token_type, Vec::new());
+                self.push_if_in_range(function_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &function_def.type_params {
                     for tp in &type_params.type_params {
                         self.push_if_in_range(

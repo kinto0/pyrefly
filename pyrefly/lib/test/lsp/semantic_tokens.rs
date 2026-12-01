@@ -2635,7 +2635,7 @@ line: 4, column: 5, length: 8, text: property
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 8, length: 1, text: p
-token-type: method
+token-type: property
 
 line: 5, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
@@ -2793,7 +2793,7 @@ token-type: property
     );
 }
 
-// BUG: the declaration of a property must be a property, not a method.
+// The declaration of a property is a property, not a method.
 #[test]
 fn property_declaration_test() {
     let code = r#"
@@ -2825,7 +2825,7 @@ line: 3, column: 5, length: 8, text: property
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 4, column: 8, length: 1, text: p
-token-type: method
+token-type: property
 
 line: 4, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
@@ -2834,13 +2834,13 @@ line: 4, column: 19, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 5, length: 1, text: p
-token-type: method
+token-type: property
 
 line: 5, column: 7, length: 6, text: setter
 token-type: method
 
 line: 6, column: 8, length: 1, text: p
-token-type: method
+token-type: property
 
 line: 6, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
@@ -2855,7 +2855,7 @@ line: 7, column: 5, length: 15, text: cached_property
 token-type: class
 
 line: 8, column: 8, length: 1, text: q
-token-type: method
+token-type: property
 
 line: 8, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]

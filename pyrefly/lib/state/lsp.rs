@@ -2293,22 +2293,25 @@ impl<'a> Transaction<'a> {
         let intermediate_definition = key_to_intermediate_definition(bindings, key)?;
         let (definition_handle, mut export) =
             self.resolve_intermediate_definition(handle, intermediate_definition, preference)?;
-        if let Export {
-            symbol_kind: Some(symbol_kind),
-            ..
-        } = &export
-            && *symbol_kind == SymbolKind::Variable
+        if let Some(symbol_kind) = export.symbol_kind
             && let Some(type_) = answers.get_type_at(bindings.key_to_idx(key))
         {
-            let symbol_kind = match type_ {
-                Type::Callable(_) | Type::Function(_) => SymbolKind::Function,
-                Type::BoundMethod(_) => SymbolKind::Method,
-                Type::ClassDef(_) | Type::SpecializedClassDef(_) | Type::Type(_) => {
-                    SymbolKind::Class
+            let symbol_kind = match (symbol_kind, &type_) {
+                (SymbolKind::Variable, Type::Callable(_) | Type::Function(_)) => {
+                    SymbolKind::Function
                 }
-                Type::Module(_) => SymbolKind::Module,
-                Type::TypeAlias(_) => SymbolKind::TypeAlias,
-                _ => *symbol_kind,
+                (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Method,
+                (
+                    SymbolKind::Variable,
+                    Type::ClassDef(_) | Type::SpecializedClassDef(_) | Type::Type(_),
+                ) => SymbolKind::Class,
+                (SymbolKind::Variable, Type::Module(_)) => SymbolKind::Module,
+                (SymbolKind::Variable, Type::TypeAlias(_)) => SymbolKind::TypeAlias,
+                // A property is accessed like an attribute, not called like a method.
+                (SymbolKind::Method, ty) if ty.property_metadata().is_some() => {
+                    SymbolKind::Attribute
+                }
+                _ => symbol_kind,
             };
             export.symbol_kind = Some(symbol_kind);
         }
