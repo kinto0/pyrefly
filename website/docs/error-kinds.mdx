@@ -556,6 +556,8 @@ def bad_gen() -> Generator[int, None, str]:
   return 2  # should be a str!
 ```
 
+<Since version="1.2.0">
+
 ## bad-singledispatch-register
 
 A `functools.singledispatch` implementation is registered with a dispatch type that is not a subtype of the fallback function's first parameter. Since that parameter defines the function's declared domain, the registration is outside it and can never be dispatched to through type-correct calls (often meaning the fallback was annotated too narrowly).
@@ -569,6 +571,8 @@ def f(arg: int) -> None: ...
 @f.register
 def _(arg: str) -> None: ...  # bad-singledispatch-register: `str` is not a subtype of `int`
 ```
+
+</Since>
 
 ## bad-specialization
 
@@ -651,6 +655,8 @@ import polars as pl
 pl.DataFrame({"x": [1]}, schema={"a": pl.Int64})  # data column `x` is not in the schema, and `a` has no data
 ```
 
+<Since version="1.2.0">
+
 ## column-type-mismatch
 
 A Polars DataFrame column literal has an element whose type does not fit the column's dtype. Polars infers the dtype from the first element and requires every later element to fit it, so a mismatch raises `TypeError` at runtime.
@@ -660,6 +666,8 @@ import polars as pl
 
 pl.DataFrame({"a": [1, 2.0]})  # column `a` is `int`, so the `float` does not fit
 ```
+
+</Since>
 
 ## deprecated
 
@@ -674,6 +682,8 @@ def f(): ...
 f()  # deprecated!
 ```
 
+<Since version="1.2.0">
+
 ## direct-abstract-base-instantiation
 
 Default severity: `warn`
@@ -682,6 +692,8 @@ This diagnostic is raised when code instantiates a class that directly extends
 `abc.ABC` or directly uses `abc.ABCMeta`, even if the class has no abstract
 methods. Python permits such classes to be instantiated, and some libraries use
 `ABC` without prohibiting construction.
+
+</Since>
 
 ## division-by-zero
 
@@ -706,6 +718,8 @@ df = pl.DataFrame({"a": [1]})
 df.select("a", "a")
 ```
 
+<Since version="1.2.0">
+
 ## empty-body
 
 Default severity: `ignore`
@@ -719,6 +733,8 @@ methods, overload declarations, and `if TYPE_CHECKING` blocks.
 ```python
 def f() -> int: ...  # error: empty body
 ```
+
+</Since>
 
 <Since version="1.1.0">
 
@@ -885,6 +901,8 @@ x: list[int] = []
 x = [1, 2, 3]
 ```
 
+<Since version="1.2.0">
+
 ## implicit-any-lambda
 
 Default severity: `ignore`
@@ -899,6 +917,8 @@ f = lambda x: x  # error: implicit-any-lambda
 from typing import Callable
 g: Callable[[int], int] = lambda x: x  # OK: `x` is inferred as `int` from context
 ```
+
+</Since>
 
 ## implicit-any-parameter
 
@@ -932,6 +952,8 @@ def f(xs: list[int]) -> tuple[int, ...]:
     return tuple(xs)
 ```
 
+<Since version="1.2.0">
+
 ## implicit-bool
 
 Default severity: `ignore`
@@ -953,6 +975,8 @@ if temperature is None:
     raise RuntimeError("Temperature sensor unavailable")
 ```
 
+</Since>
+
 ## implicit-import
 
 Default severity: `warn`
@@ -973,6 +997,8 @@ import urllib.request
 urllib.request.urlopen(...)
 
 ```
+
+<Since version="1.2.0">
 
 ## implicit-reexport
 
@@ -1001,6 +1027,8 @@ from bar import a  # error: `a` is not exported from module `bar`
 # Fix in bar.py:
 from foo import a as a  # or add `a` to `__all__`
 ```
+
+</Since>
 
 ## implicitly-defined-attribute
 
@@ -1200,6 +1228,8 @@ assigned via the class.
 
 Ideally you'll never see this one. If you do, please consider [filing a bug](https://github.com/pyrefly-org/pyrefly/issues).
 
+<Since version="1.2.0">
+
 ## invalid-abstract-method
 
 Default severity: `ignore`
@@ -1215,6 +1245,8 @@ class Foo:
 ```
 
 To fix the issue, either inherit from `abc.ABC` to make the class abstract, define a `Protocol` if the class is an interface, or remove the `@abstractmethod` decorator and provide a concrete implementation.
+
+</Since>
 
 ## invalid-annotation
 
@@ -1252,6 +1284,8 @@ if isinstance(1, UserId):
   ...
 ```
 
+<Since version="1.2.0">
+
 ## invalid-cast
 
 Default severity: `ignore`
@@ -1269,6 +1303,8 @@ from typing import cast
 x: int = 1
 cast(str, x)  # Cast from `int` to `str` is invalid because the types are disjoint [invalid-cast]
 ```
+
+</Since>
 
 ## invalid-decorator
 
@@ -1480,6 +1516,8 @@ x = 2
 Bad: TypeAlias = x
 ```
 
+<Since version="1.2.0">
+
 ## invalid-type-checking-constant
 
 A module-level `TYPE_CHECKING` constant that is not typed as `bool`. Type checkers treat
@@ -1489,6 +1527,8 @@ A module-level `TYPE_CHECKING` constant that is not typed as `bool`. Type checke
 ```python
 TYPE_CHECKING: str = ""  # error: not a bool
 ```
+
+</Since>
 
 ## invalid-type-var
 
@@ -1582,6 +1622,8 @@ def replacement(self: Service) -> None: ...
 Service.run = replacement  # method-assign
 ```
 
+<Since version="1.2.0">
+
 ## misplaced-ignore
 
 Default severity: `warn`
@@ -1598,6 +1640,8 @@ import os
 # pyrefly: ignore-errors  # inert here — flagged as misplaced-ignore
 x: int = "not an int"  # this error is still reported
 ```
+
+</Since>
 
 ## missing-argument
 
@@ -1690,6 +1734,8 @@ happen if you install the `types-requests` package but forget to install `reques
 
 Pyrefly has bundled stubs for a package, but no corresponding source package was found.
 
+<Since version="1.2.0">
+
 ## missing-super-call
 
 Default severity: `ignore`
@@ -1705,6 +1751,8 @@ class Child(Base):
     def __init__(self) -> None:  # missing-super-call
         pass
 ```
+
+</Since>
 
 ## name-mismatch
 
@@ -1735,6 +1783,8 @@ class Ex:
 del Ex.meaning  # no-access
 ```
 
+<Since version="1.2.0">
+
 ## no-any-return
 
 Default severity: `ignore`
@@ -1744,6 +1794,10 @@ Umbrella error code for cases where a returned expression is `Any` in a function
 Concrete diagnostics are emitted under one of the more specific sub-kinds:
 - [`no-any-return-explicit`](#no-any-return-explicit)
 - [`no-any-return-implicit`](#no-any-return-implicit)
+
+</Since>
+
+<Since version="1.2.0">
 
 ## no-any-return-explicit
 
@@ -1767,6 +1821,10 @@ def get_typed_port(config: dict[str, object]) -> int:
     raise ValueError("port must be an int")
 ```
 
+</Since>
+
+<Since version="1.2.0">
+
 ## no-any-return-implicit
 
 Default severity: `ignore`
@@ -1786,6 +1844,8 @@ def get_typed_port(config: dict[str, object]) -> int:
         return port
     raise ValueError("port must be an int")
 ```
+
+</Since>
 
 ## no-matching-overload
 
@@ -2515,6 +2575,8 @@ class C:
         pass
 ```
 
+<Since version="1.2.0">
+
 ## unknown-argument-type
 
 Default severity: `ignore`
@@ -2529,6 +2591,8 @@ def f(n: int) -> None: ...
 
 f(untyped(1))  # the argument's type is unknown [unknown-argument-type]
 ```
+
+</Since>
 
 ## unknown-attribute-access
 
@@ -2551,6 +2615,8 @@ def use(c: C, obj) -> None:
     obj.attr.deeper  # both `attr` and `deeper` are unknown [unknown-attribute-access]
 ```
 
+<Since version="1.2.0">
+
 ## unknown-attribute-type
 
 Default severity: `ignore`
@@ -2568,6 +2634,8 @@ class C:
         self.x = untyped(1)  # downstream users don't know what type `self.x` is
         self.y: int = untyped(1)  # downstream users treat `self.y` as `int`
 ```
+
+</Since>
 
 ## unknown-base-class
 
@@ -2592,9 +2660,13 @@ class Baz(DynamicBase):  # OK
     ...
 ```
 
+<Since version="1.2.0">
+
 ## unknown-column
 
 Accessing a DataFrame column that does not exist in the inferred schema.
+
+</Since>
 
 
 ## unknown-from-error
@@ -2646,6 +2718,8 @@ def get(obj: Config) -> int:
     return obj.value
 ```
 
+<Since version="1.2.0">
+
 ## unknown-variable-type
 
 Default severity: `ignore`
@@ -2663,6 +2737,8 @@ for item in untyped(1):  # the type of `item` is unknown
     pass
 a, b = untyped(1)  # the types of `a` and `b` are unknown
 ```
+
+</Since>
 
 ## unnecessary-comparison
 
@@ -2853,6 +2929,8 @@ This error occurs when attempting to `del` something that cannot be deleted.
 Besides obvious things like built-in values (you can't `del True`!), some object attributes are protected from deletion.
 For example, read-only and required `TypedDict` fields cannot be deleted.
 
+<Since version="1.2.0">
+
 ## unsupported-dynamic-base
 
 Default severity: `ignore`
@@ -2868,6 +2946,8 @@ def factory(base: type[Base]) -> type:
     # Base class `type[Base]` in `type()` call is not a statically known class [unsupported-dynamic-base]
 ```
 
+</Since>
+
 ## unsupported-operation
 
 This error arises when attempting to perform an operation between values of two incompatible types.
@@ -2875,6 +2955,8 @@ This error arises when attempting to perform an operation between values of two 
 ```python
 x = 1 + "oops"  # `+` is not supported between `int` and `str` [unsupported-operation]
 ```
+
+<Since version="1.2.0">
 
 ## untyped-class-decorator
 
@@ -2897,6 +2979,10 @@ def unannotated(cls):  # returns an implicit `Any`
 class B: ...
 ```
 
+</Since>
+
+<Since version="1.2.0">
+
 ## untyped-function-decorator
 
 Default severity: `ignore`
@@ -2911,6 +2997,8 @@ def unannotated(f):  # returns an implicit `Any`
 def h() -> int:
     return 1
 ```
+
+</Since>
 
 ## untyped-import
 
@@ -2956,6 +3044,8 @@ class Point(NamedTuple):
     y: int
 ```
 
+<Since version="1.2.0">
+
 ## unused-call-result
 
 Default severity: `ignore`
@@ -2972,6 +3062,8 @@ combine(items, [4, 5])  # warning: result is discarded
 print(items)  # ok: print returns None
 x = combine(items, [4, 5])  # ok: result is used
 ```
+
+</Since>
 
 ## unused-coroutine
 
@@ -3041,6 +3133,8 @@ def f() -> None:
     result = compute()  # unused-variable: Variable `result` is unused
 ```
 
+<Since version="1.2.0">
+
 ## useless-overload-body
 
 Default severity: `warn`
@@ -3056,6 +3150,8 @@ from typing import overload
 def parse(x: int) -> int:
     return x + 1  # warning: executable logic in an overload body
 ```
+
+</Since>
 
 ## variance-mismatch
 
