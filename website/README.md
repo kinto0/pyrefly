@@ -101,6 +101,24 @@ yarn test --updateSnapshot
 
 The docs are written in markdown (with JSX) and are located in the `docs` directory. Note that you should not explicitly add H1 headers to the docs, because docusaurus does not support this by default (https://github.com/facebook/docusaurus/issues/5036).
 
+### Versioned content
+
+The docs version selector grays out content that is newer than the selected Pyrefly release. When you document a new feature, wrap its section (or a phrase inside a paragraph) in `<Since>`, with blank lines around block content:
+
+```mdx
+<Since version="1.6.0">
+
+### `new-option`
+
+...
+
+</Since>
+```
+
+For a page that documents an entirely new feature, add `since: 1.6.0` to its front matter instead. Untagged content counts as present in 1.0.0.
+
+Tag new features with the next minor release (the version in `version.bzl` without its `-dev.N` suffix, or the minor after it if `version.bzl` holds a release version), unless the feature will ship in a patch release of the latest minor. The build fails on dev versions, on versions newer than the next release, and on patches of older minors that were never released. The list of released versions comes from the files in `release_notes/` and from `version.bzl` when it holds a release version.
+
 ## Writing Blogs
 
 The Pyrefly website uses Docusaurus v2, which has a built in blog feature. The blogs are written in markdown and are located in the `website/blog` directory. See the [Docusaurus blog documentation](https://docusaurus.io/docs/blog) for more details.

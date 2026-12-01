@@ -134,7 +134,8 @@ Do not exhaustively enumerate implementation details or edge case behavior.
 When adding or modifying configuration options, command line flags, or error
 kinds, make the *minimal* updates to the corresponding docs to keep them
 complete and up-to-date. Every error kind should have a small, self-contained
-code example.
+code example. Mark documentation of a new feature with the release that will
+ship it, as described under "Versioned content" in `website/README.md`.
 
 **When fixing a bug, do not make the documentation longer.** Only fix
 inaccuracies in the existing documentation.
