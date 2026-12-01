@@ -1723,6 +1723,190 @@ assert_type(x, Literal[3])
 "#,
 );
 
+// https://github.com/pyrefly-org/pyrefly/issues/5608
+testcase!(
+    bug = "The `finally` body does not see flows that leave the `try` statement early",
+    test_finally_runs_on_early_exits,
+    r#"
+import random
+from typing import assert_type, Literal
+
+def reporter() -> None:
+    ok: bool = False
+    try:
+        if random.random() < 0.5:
+            return
+        ok = True
+    finally:
+        if ok:
+            print("ok")
+        else:
+            print("not ok")  # E: This code is unreachable
+
+def returns(flag: bool) -> None:
+    x = 1
+    try:
+        if flag:
+            return
+        x = 2
+    finally:
+        assert_type(x, Literal[2])
+
+def raises(flag: bool) -> None:
+    x = 1
+    try:
+        if flag:
+            raise ValueError()
+        x = 2
+    finally:
+        assert_type(x, Literal[2])
+
+def breaks(flag: bool) -> None:
+    while True:
+        x = 1
+        try:
+            if flag:
+                break
+            x = 2
+        finally:
+            assert_type(x, Literal[2])
+
+def continues(flag: bool) -> None:
+    for _ in range(3):
+        x = 1
+        try:
+            if flag:
+                continue
+            x = 2
+        finally:
+            assert_type(x, Literal[2])
+
+def handler_returns() -> None:
+    x = 1
+    try:
+        x = 2
+    except ValueError:
+        x = 3
+        return
+    finally:
+        assert_type(x, Literal[2])
+
+def nested(flag: bool) -> None:
+    x = 1
+    try:
+        try:
+            if flag:
+                return
+            x = 2
+        finally:
+            assert_type(x, Literal[2])
+    finally:
+        assert_type(x, Literal[2])
+"#,
+);
+
+testcase!(
+    test_finally_early_exits_do_not_reach_code_after_try,
+    r#"
+from typing import assert_type, Literal
+
+def narrow(x: int | None) -> None:
+    try:
+        if x is None:
+            return
+    finally:
+        pass
+    assert_type(x, int)
+
+def narrow_with_branch_in_finally(x: int | None, flag: bool) -> None:
+    try:
+        if x is None:
+            return
+    finally:
+        if flag:
+            print(flag)
+    assert_type(x, int)
+
+def narrow_with_loop_in_finally(x: int | None, items: list[int]) -> None:
+    try:
+        if x is None:
+            return
+    finally:
+        for item in items:
+            print(item)
+    assert_type(x, int)
+
+def handler_returns(x: int | None) -> None:
+    try:
+        if x is None:
+            raise ValueError()
+    except ValueError:
+        return
+    finally:
+        pass
+    assert_type(x, int)
+
+def loop(xs: list[int | None]) -> None:
+    for x in xs:
+        try:
+            if x is None:
+                continue
+        finally:
+            pass
+        assert_type(x, int)
+
+def nested(x: int | None) -> None:
+    try:
+        try:
+            if x is None:
+                return
+        finally:
+            pass
+        assert_type(x, int)
+    finally:
+        pass
+    assert_type(x, int)
+
+def finally_assigns(flag: bool) -> None:
+    y = 1
+    try:
+        if flag:
+            return
+        y = 2
+    finally:
+        y = 3
+    assert_type(y, Literal[3])
+
+def inner_finally_assigns(flag: bool) -> None:
+    try:
+        try:
+            if flag:
+                return
+        finally:
+            y = 1
+    finally:
+        assert_type(y, Literal[1])
+    assert_type(y, Literal[1])
+
+def finally_raises(x: int | None) -> None:
+    try:
+        if x is None:
+            return
+    finally:
+        raise RuntimeError()
+    print(x)  # E: This code is unreachable
+
+def every_path_exits(flag: bool) -> None:
+    try:
+        if flag:
+            return
+        return
+    finally:
+        print(flag)
+    print(flag)  # E: This code is unreachable
+"#,
+);
+
 testcase!(
     test_match,
     r#"
