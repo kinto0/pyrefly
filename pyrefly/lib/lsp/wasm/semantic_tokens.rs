@@ -149,6 +149,14 @@ impl Transaction<'_> {
                         export.symbol_kind.map(|sk| (def_handle.module(), sk))
                     })
             },
+            &|level, name| {
+                module_info
+                    .name()
+                    .new_maybe_relative(module_info.path().is_init(), level, Some(name))
+                    .is_some_and(|module| {
+                        self.import_handle(handle, module, None).finding().is_some()
+                    })
+            },
         );
 
         Some(legends.convert_tokens_into_lsp_semantic_tokens(

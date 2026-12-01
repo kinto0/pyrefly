@@ -26,6 +26,7 @@ use ruff_python_ast::ExceptHandler;
 use ruff_python_ast::Expr;
 use ruff_python_ast::ExprAttribute;
 use ruff_python_ast::ExprContext;
+use ruff_python_ast::Identifier;
 use ruff_python_ast::InterpolatedElement;
 use ruff_python_ast::InterpolatedStringElement;
 use ruff_python_ast::ModModule;
@@ -717,11 +718,51 @@ impl SemanticTokenBuilder {
         }
     }
 
+    /// Push a namespace token for each component of a dotted module name that resolves.
+    /// `module_exists` takes the number of leading dots and a dotted module name.
+    fn push_module_name(
+        &mut self,
+        name: &Identifier,
+        level: u32,
+        modifiers: &[SemanticTokenModifiers],
+        module_exists: &dyn Fn(u32, &Name) -> bool,
+    ) {
+        // The name can contain whitespace around the dots, for example `import a . b`.
+        // Then the component offsets are unknown, so the name gets one token.
+        if name.range.len() != text_size(name.id.len()) {
+            if module_exists(level, &name.id) {
+                self.push_if_in_range(
+                    name.range,
+                    SemanticTokenTypes::Namespace,
+                    modifiers.to_vec(),
+                );
+            }
+            return;
+        }
+        let mut end = 0;
+        for component in name.id.split('.') {
+            let start = end;
+            end += component.len();
+            if module_exists(level, &Name::new(&name.id[..end])) {
+                self.push_if_in_range(
+                    TextRange::at(
+                        name.range.start() + text_size(start),
+                        text_size(component.len()),
+                    ),
+                    SemanticTokenTypes::Namespace,
+                    modifiers.to_vec(),
+                );
+            }
+            end += 1;
+        }
+    }
+
     fn process_stmt(
         &mut self,
         x: &Stmt,
         in_class: bool,
         get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
+        module_exists: &dyn Fn(u32, &Name) -> bool,
     ) {
         match x {
             Stmt::ClassDef(class_def) => {
@@ -743,7 +784,7 @@ impl SemanticTokenBuilder {
                         );
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, true, get_symbol_kind));
+                x.recurse(&mut |x| self.process_stmt(x, true, get_symbol_kind, module_exists));
             }
             Stmt::FunctionDef(function_def) => {
                 let (token_type, modifiers) = match get_symbol_kind(&Key::Definition(
@@ -796,7 +837,7 @@ impl SemanticTokenBuilder {
                         modifiers,
                     );
                 }
-                x.recurse(&mut |x| self.process_stmt(x, false, get_symbol_kind));
+                x.recurse(&mut |x| self.process_stmt(x, false, get_symbol_kind, module_exists));
             }
             Stmt::TypeAlias(type_alias) => {
                 self.push_if_in_range(
@@ -817,7 +858,7 @@ impl SemanticTokenBuilder {
                         }
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind));
+                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
             }
             Stmt::Try(stmt_try) => {
                 for ExceptHandler::ExceptHandler(handler) in stmt_try.handlers.iter() {
@@ -825,7 +866,7 @@ impl SemanticTokenBuilder {
                         self.push_if_in_range(name.range(), SemanticTokenTypes::Variable, vec![]);
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind));
+                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
             }
             Stmt::With(with) => {
                 for with_item in with.items.iter() {
@@ -833,13 +874,13 @@ impl SemanticTokenBuilder {
                         self.push_if_in_range(name.range(), SemanticTokenTypes::Variable, vec![]);
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind));
+                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
             }
             Stmt::Match(stmt_match) => {
                 for case in &stmt_match.cases {
                     self.process_pattern(&case.pattern);
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind));
+                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
             }
             Stmt::Import(StmtImport { names, .. }) => {
                 for alias in names {
@@ -854,13 +895,11 @@ impl SemanticTokenBuilder {
                             maybe_add_default_library_modifier(def_module, &mut modifiers);
                         }
                     }
-                    self.push_if_in_range(
-                        alias.name.range,
-                        SemanticTokenTypes::Namespace,
-                        modifiers.clone(),
-                    );
+                    self.push_module_name(&alias.name, 0, &modifiers, module_exists);
                     // If there's an alias, also highlight that as NAMESPACE
-                    if let Some(asname) = &alias.asname {
+                    if let Some(asname) = &alias.asname
+                        && module_exists(0, &alias.name.id)
+                    {
                         self.push_if_in_range(
                             asname.range,
                             SemanticTokenTypes::Namespace,
@@ -869,9 +908,14 @@ impl SemanticTokenBuilder {
                     }
                 }
             }
-            Stmt::ImportFrom(StmtImportFrom { module, names, .. }) => {
+            Stmt::ImportFrom(StmtImportFrom {
+                module,
+                names,
+                level,
+                ..
+            }) => {
                 if let Some(module) = module {
-                    self.push_if_in_range(module.range, SemanticTokenTypes::Namespace, vec![]);
+                    self.push_module_name(module, *level, &[], module_exists);
                 }
                 for alias in names {
                     // Look up the symbol kind using the bound name's key
@@ -893,7 +937,7 @@ impl SemanticTokenBuilder {
                     }
                 }
             }
-            _ => x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind)),
+            _ => x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists)),
         }
     }
 
@@ -905,9 +949,10 @@ impl SemanticTokenBuilder {
         )
             -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
         get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
+        module_exists: &dyn Fn(u32, &Name) -> bool,
     ) {
         for s in &ast.body {
-            self.process_stmt(s, false, get_symbol_kind);
+            self.process_stmt(s, false, get_symbol_kind, module_exists);
         }
         ast.visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
     }

@@ -2053,7 +2053,10 @@ mymod.submod.Foo
         ],
         r#"
 # main.py
-line: 1, column: 7, length: 12, text: mymod.submod
+line: 1, column: 7, length: 5, text: mymod
+token-type: namespace
+
+line: 1, column: 13, length: 6, text: submod
 token-type: namespace
 
 line: 2, column: 0, length: 5, text: mymod
@@ -2095,7 +2098,7 @@ mymod.submod.Foo
         &[("main", code), ("mymod.submod", mymod_submod_init)],
         r#"
 # main.py
-line: 1, column: 7, length: 12, text: mymod.submod
+line: 1, column: 13, length: 6, text: submod
 token-type: namespace
 
 line: 2, column: 6, length: 6, text: submod
@@ -2440,6 +2443,7 @@ fn attribute_range_skips_classification_but_visits_receiver() {
                 Some((SemanticTokenTypes::Property, Vec::new()))
             },
             &|_| Some((ModuleName::from_str("main"), SymbolKind::Variable)),
+            &|_, _| true,
         );
         assert_eq!(*classified.borrow(), expected_attributes);
         let tokens: Vec<_> = builder
@@ -3118,7 +3122,6 @@ token-type: variable, token-modifiers: [readonly]
 }
 
 // Names that do not resolve get no token.
-// BUG: the module name `not_module` does not resolve, so it must not get a token either.
 #[test]
 fn unresolved_names_test() {
     let code = r#"
@@ -3130,6 +3133,7 @@ def f(x: Any, y) -> None:
     x.attr
     y.attr
     C().missing
+import missing.mod as m
 "#;
     let tokens: Vec<_> = decoded_semantic_tokens(code, false, None)
         .into_iter()
@@ -3140,7 +3144,6 @@ def f(x: Any, y) -> None:
         [
             "1 typing: namespace",
             "1 Any: class",
-            "2 not_module: namespace",
             "3 typing: namespace",
             "4 C: class",
             "5 f: function",
@@ -3154,7 +3157,7 @@ def f(x: Any, y) -> None:
     );
 }
 
-// BUG: each component of a dotted module name must get its own token.
+// Each component of a dotted module name gets its own token.
 #[test]
 fn dotted_module_name_test() {
     let code = r#"
@@ -3165,14 +3168,61 @@ from os.path import join
         &[("main", code)],
         r#"
 # main.py
-line: 1, column: 7, length: 7, text: os.path
+line: 1, column: 7, length: 2, text: os
 token-type: namespace
 
-line: 2, column: 5, length: 7, text: os.path
+line: 1, column: 10, length: 4, text: path
+token-type: namespace
+
+line: 2, column: 5, length: 2, text: os
+token-type: namespace
+
+line: 2, column: 8, length: 4, text: path
 token-type: namespace
 
 line: 2, column: 20, length: 4, text: join
 token-type: function
+"#,
+    );
+}
+
+// Each component of a relative or aliased module name gets its own token. A dotted name with
+// whitespace around a dot gets one token.
+#[test]
+fn module_name_resolution_test() {
+    let code = r#"
+from .sub import x
+import os.path as p
+import os . path
+"#;
+    assert_full_semantic_tokens(
+        &[("pkg", ""), ("pkg.sub", "x = 1\n"), ("pkg.main", code)],
+        r#"
+# pkg.py
+
+# pkg.sub.py
+line: 0, column: 0, length: 1, text: x
+token-type: variable
+
+
+# pkg.main.py
+line: 1, column: 6, length: 3, text: sub
+token-type: namespace
+
+line: 1, column: 17, length: 1, text: x
+token-type: variable
+
+line: 2, column: 7, length: 2, text: os
+token-type: namespace
+
+line: 2, column: 10, length: 4, text: path
+token-type: namespace
+
+line: 2, column: 18, length: 1, text: p
+token-type: namespace
+
+line: 3, column: 7, length: 9, text: os . path
+token-type: namespace
 "#,
     );
 }
