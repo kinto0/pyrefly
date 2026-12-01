@@ -53,6 +53,8 @@ const CLS_PARAMETER_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("clsParameter"));
 const MAGIC_FUNCTION_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("magicFunction"));
+const KEYWORD_ARGUMENT_MODIFIER: SemanticTokenModifiers =
+    SemanticTokenModifiers::Custom(Cow::Borrowed("keywordArgument"));
 const BYTE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("byteString"));
 const ESCAPE_SEQUENCE_MODIFIER: SemanticTokenModifiers =
@@ -185,6 +187,7 @@ impl SemanticTokensLegends {
             TEMPLATE_STRING_MODIFIER.clone(),
             CLS_PARAMETER_MODIFIER.clone(),
             MAGIC_FUNCTION_MODIFIER.clone(),
+            KEYWORD_ARGUMENT_MODIFIER.clone(),
         ]
     }
 
@@ -702,7 +705,11 @@ impl<'a> SemanticTokenBuilder<'a> {
     fn process_arguments(&mut self, args: &Arguments) {
         for keyword in &args.keywords {
             if let Some(arg) = &keyword.arg {
-                self.push_if_in_range(arg.range, SemanticTokenTypes::Parameter, Vec::new());
+                self.push_if_in_range(
+                    arg.range,
+                    SemanticTokenTypes::Parameter,
+                    vec![KEYWORD_ARGUMENT_MODIFIER.clone()],
+                );
             }
         }
     }

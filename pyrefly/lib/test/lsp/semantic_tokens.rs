@@ -1741,7 +1741,7 @@ line: 4, column: 0, length: 3, text: foo
 token-type: function
 
 line: 4, column: 4, length: 1, text: a
-token-type: parameter
+token-type: parameter, token-modifiers: [keywordArgument]
 
 line: 5, column: 0, length: 3, text: Foo
 token-type: class
@@ -1750,7 +1750,8 @@ line: 5, column: 6, length: 3, text: foo
 token-type: method
 
 line: 5, column: 10, length: 1, text: a
-token-type: parameter"#,
+token-type: parameter, token-modifiers: [keywordArgument]
+"#,
     );
 }
 
@@ -3823,7 +3824,7 @@ token-type: method, token-modifiers: [magicFunction]
     );
 }
 
-// BUG: a keyword at a call site must have the `keywordArgument` modifier.
+// A keyword at a call site has the `keywordArgument` modifier.
 #[test]
 fn keyword_argument_test() {
     let code = r#"
@@ -3847,7 +3848,7 @@ line: 2, column: 0, length: 1, text: f
 token-type: function
 
 line: 2, column: 2, length: 1, text: x
-token-type: parameter
+token-type: parameter, token-modifiers: [keywordArgument]
 "#,
     );
 }
@@ -3881,7 +3882,7 @@ line: 3, column: 1, length: 9, text: dataclass
 token-type: function
 
 line: 3, column: 11, length: 6, text: frozen
-token-type: parameter
+token-type: parameter, token-modifiers: [keywordArgument]
 
 line: 4, column: 6, length: 1, text: A
 token-type: class
