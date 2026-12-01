@@ -5732,8 +5732,6 @@ class Child(Base):
     );
 }
 
-// BUG: hover labels these attributes from their type alone, but semantic tokens classify them as
-// `enumMember`, `enum`, `variable`, and `variable [readonly]`.
 #[test]
 fn hover_kind_of_enum_and_module_attributes() {
     let lib = r#"
@@ -5767,19 +5765,19 @@ lib.CONST
 # main.py
 4 | Color.RED
           ^
-(attribute) RED: Literal[lib.Color.RED]
+(enum member) RED: Literal[lib.Color.RED]
 
 6 | lib.Color
          ^
-(class) Color: type[lib.Color]
+(enum) Color: type[lib.Color]
 
 8 | lib.value
          ^
-(attribute) value: int
+(variable) value: int
 
 10 | lib.CONST
           ^
-(attribute) CONST: Literal[2]
+(constant) CONST: Literal[2]
 
 
 # lib.py

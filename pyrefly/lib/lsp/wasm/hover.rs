@@ -1938,8 +1938,25 @@ pub fn get_hover_with_verbosity(
         .as_ref()
         .and_then(|id| resolve_property_accessors(transaction, handle, id, &type_));
 
+    // The label of an attribute uses the classification that semantic tokens use. The
+    // definition kind still decides how the type is shown.
+    let label_kind = match &hover_identifier {
+        Some(IdentifierWithContext {
+            identifier,
+            context:
+                IdentifierContext::Attribute {
+                    range, base_range, ..
+                },
+        }) => transaction
+            .ad_hoc_solve(handle, "hover_attribute_symbol", |solver| {
+                transaction.attribute_symbol(&solver, handle, *range, *base_range, &identifier.id)
+            })
+            .flatten()
+            .map_or(kind, |symbol| Some(symbol.kind)),
+        _ => kind,
+    };
     let mut hover = HoverValue {
-        kind,
+        kind: label_kind,
         name,
         type_,
         range,

@@ -90,6 +90,7 @@ use crate::binding::binding::KeyAnnotation;
 use crate::binding::binding::KeyExport;
 use crate::binding::bindings::Bindings;
 use crate::binding::metadata::BindingsMetadata;
+use crate::binding::scope::is_constant_name;
 use crate::config::error_kind::ErrorKind;
 use crate::error::error::ErrorQuickFix;
 use crate::error::suppress::detect_line_ending;
@@ -116,6 +117,7 @@ use crate::state::require::Require;
 use crate::state::state::CancellableTransaction;
 use crate::state::state::Transaction;
 use crate::state::state::TransactionHandle;
+use crate::types::literal::Lit;
 use crate::types::module::ModuleType;
 use crate::types::type_var::Restriction;
 use crate::types::types::AnyStyle;
@@ -458,15 +460,21 @@ impl DefinitionMetadata {
 
 /// The symbol kind of a class. Whether a class is an enum is known only after solving its
 /// metadata.
-pub(crate) fn class_symbol_kind(
-    solver: &AnswersSolver<TransactionHandle<'_>>,
-    cls: &Class,
-) -> SymbolKind {
+fn class_symbol_kind(solver: &AnswersSolver<TransactionHandle<'_>>, cls: &Class) -> SymbolKind {
     if solver.get_metadata_for_class(cls).is_enum() {
         SymbolKind::Enum
     } else {
         SymbolKind::Class
     }
+}
+
+/// The classification of an attribute access, shared by hover and semantic tokens.
+pub(crate) struct AttributeSymbol {
+    pub kind: SymbolKind,
+    /// The module that defines the attribute, when the receiver is a module.
+    pub defining_module: Option<ModuleName>,
+    /// Whether the attribute is a field that is declared `Final` or has a constant name.
+    pub is_readonly: bool,
 }
 
 pub(crate) fn attribute_symbol_kind_from_type(ty: &Type) -> SymbolKind {
@@ -2308,6 +2316,112 @@ impl<'a> Transaction<'a> {
             self.key_to_export_with_solver(&solver, handle, key, preference)
         })
         .flatten()
+    }
+
+    /// Classify the attribute access `base.name`, where `range` covers the whole access and
+    /// `base_range` covers `base`, from its value type and effective definition. Return
+    /// `None` for an attribute that does not resolve: one whose receiver is unknown, or whose
+    /// lookup failed. An attribute with no type trace is not known to be unresolved, so it is
+    /// an attribute.
+    pub(crate) fn attribute_symbol(
+        &self,
+        solver: &AnswersSolver<TransactionHandle<'_>>,
+        handle: &Handle,
+        range: TextRange,
+        base_range: TextRange,
+        name: &Name,
+    ) -> Option<AttributeSymbol> {
+        let answers = solver.current();
+        let Some(ty) = answers.get_type_trace(range) else {
+            return Some(AttributeSymbol {
+                kind: SymbolKind::Attribute,
+                defining_module: None,
+                is_readonly: false,
+            });
+        };
+        let base = answers.get_type_trace(base_range);
+        if matches!(ty, Type::Any(AnyStyle::Error)) || matches!(base, Some(Type::Any(_))) {
+            return None;
+        }
+        let kind = match &ty {
+            Type::ClassDef(cls) => class_symbol_kind(solver, cls),
+            _ => attribute_symbol_kind_from_type(&ty),
+        };
+        // A module attribute is a module-level name, so it is classified like that name. The
+        // value type already tells functions, classes, and modules apart. The export tells
+        // the other names apart, for example a constant from a variable.
+        if let Some(Type::Module(module)) = &base
+            && let Some((def_handle, _, export)) = self.resolve_named_import(
+                handle,
+                ModuleName::from_parts(module.parts()),
+                name.clone(),
+                FindPreference::default(),
+            )
+        {
+            return Some(AttributeSymbol {
+                kind: match export.symbol_kind {
+                    Some(symbol_kind) if kind == SymbolKind::Attribute => symbol_kind,
+                    _ => kind,
+                },
+                defining_module: Some(def_handle.module()),
+                is_readonly: false,
+            });
+        }
+        // Enum-valued fields can have the same type as enum members, a field is `Final` only
+        // through its declaration, and a `def` declares a method even when a decorator turns it
+        // into a callable object. Check the winning declaration on each receiver branch, not
+        // shadowed bases.
+        let is_enum_literal = ty
+            .as_unions()
+            .iter()
+            .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))));
+        let (is_enum_member, is_final, is_method) = if (is_enum_literal
+            || kind == SymbolKind::Attribute)
+            && let Some(base) = base
+            && let Some(classes) = solver.attribute_lookup_classes(&base)
+            && !classes.is_empty()
+            && let Some(members) = classes
+                .iter()
+                .map(|cls| solver.get_class_member_with_defining_class(cls, name))
+                .collect::<Option<Vec<_>>>()
+        {
+            (
+                is_enum_literal
+                    && members.iter().all(|member| {
+                        solver
+                            .get_enum_member(&member.defining_class, name)
+                            .is_some()
+                    }),
+                members
+                    .iter()
+                    .all(|member| member.value.has_final_qualifier()),
+                members.iter().all(|member| {
+                    solver
+                        .get_class_fields(&member.defining_class)
+                        .is_some_and(|fields| fields.is_field_def(name))
+                        && member.value.ty().property_metadata().is_none()
+                }),
+            )
+        } else {
+            (false, false, false)
+        };
+        if is_enum_member {
+            return Some(AttributeSymbol {
+                kind: SymbolKind::EnumMember,
+                defining_module: None,
+                is_readonly: false,
+            });
+        }
+        let kind = if kind == SymbolKind::Attribute && is_method {
+            SymbolKind::Method
+        } else {
+            kind
+        };
+        Some(AttributeSymbol {
+            kind,
+            defining_module: None,
+            is_readonly: kind == SymbolKind::Attribute && (is_final || is_constant_name(name)),
+        })
     }
 
     /// Like `key_to_export`, with a solver for `handle` that the caller creates. A caller that
