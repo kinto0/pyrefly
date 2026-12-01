@@ -15,7 +15,11 @@ import DocsVersionSelector from '../components/DocsVersionSelector';
 jest.mock('@docusaurus/useDocusaurusContext', () => () => ({
     siteConfig: {
         customFields: {
-            docsVersions: { released: ['1.5.0', '1.4.0', '1.0.0'], pageSince: {} },
+            docsVersions: {
+                released: ['1.5.0', '1.4.0', '1.0.0'],
+                nextMinor: '1.6.0',
+                pageSince: {},
+            },
         },
     },
 }));
@@ -106,6 +110,48 @@ describe('Since', () => {
             .toEqual([false, false, false]);
         expect(window.localStorage.getItem('pyrefly-docs-version')).toBe('dev');
         expect(window.location.search).toBe('?version=dev');
+    });
+
+    test('grays out deprecated content from its deprecation on', () => {
+        render(
+            <>
+                <DocsVersionSelector />
+                <Since deprecated="1.4.0">old setting</Since>
+                <Since version="1.4.0" deprecated="1.5.0">short-lived setting</Since>
+                <Since deprecated="1.0.0">always deprecated</Since>
+                <Since version="1.4.0" deprecated="1.4.0">deprecated on arrival</Since>
+            </>
+        );
+        const gray = () =>
+            ['old setting', 'short-lived setting', 'always deprecated', 'deprecated on arrival'].map(
+                isGray
+            );
+        expect(screen.queryAllByText('Deprecated in 1.4.0')).toHaveLength(2);
+        expect(screen.queryByText('Deprecated')).not.toBeNull();
+        expect(gray()).toEqual([true, true, true, true]);
+        select('1.4.0');
+        expect(gray()).toEqual([true, false, true, true]);
+        expect(screen.getByText('deprecated on arrival').getAttribute('title')).toBe(
+            'Deprecated in 1.4.0'
+        );
+        select('1.0.0');
+        expect(gray()).toEqual([false, true, true, true]);
+        // The deprecation badge is a heads-up even before the deprecation.
+        expect(screen.queryByText('Deprecated in 1.5.0')).not.toBeNull();
+    });
+
+    test('grays out a scheduled deprecation only once it is due', () => {
+        render(
+            <>
+                <DocsVersionSelector />
+                <Since deprecated="1.6.0">next release</Since>
+                <Since deprecated="1.9.0">later release</Since>
+            </>
+        );
+        expect(screen.queryByText('Will be deprecated in 1.9.0')).not.toBeNull();
+        expect([isGray('next release'), isGray('later release')]).toEqual([false, false]);
+        select('dev');
+        expect([isGray('next release'), isGray('later release')]).toEqual([true, false]);
     });
 
     test('uses the URL version without saving it', () => {

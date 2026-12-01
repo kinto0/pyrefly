@@ -46,10 +46,13 @@ const KINDS_IN_1_0_0 = new Set([
     'untyped-import', 'unused-coroutine', 'unused-ignore', 'variance-mismatch',
 ]);
 
-/** Maps each `## kind` heading in `error-kinds.mdx` to whether a `<Since>` block encloses it. */
+/**
+ * Maps each `## kind` heading in `error-kinds.mdx` to whether a `<Since>`
+ * block with a `version` encloses it.
+ */
 function headingsInSince(content: string): Map<string, boolean> {
     const result = new Map<string, boolean>();
-    let depth = 0;
+    const hasVersion: boolean[] = [];
     let inFence = false;
     for (const line of content.split(/\r?\n/)) {
         if (/^\s*```/.test(line)) {
@@ -60,10 +63,15 @@ function headingsInSince(content: string): Map<string, boolean> {
         }
         const heading = /^## (\S+)\s*$/.exec(line);
         if (heading != null) {
-            result.set(heading[1], depth > 0);
+            result.set(heading[1], hasVersion.includes(true));
         }
-        depth += (line.match(/<Since\b/g) ?? []).length;
-        depth -= (line.match(/<\/Since>/g) ?? []).length;
+        for (const [tag] of line.matchAll(/<Since\b[^>]*>|<\/Since>/g)) {
+            if (tag === '</Since>') {
+                hasVersion.pop();
+            } else {
+                hasVersion.push(/\bversion="/.test(tag));
+            }
+        }
     }
     return result;
 }

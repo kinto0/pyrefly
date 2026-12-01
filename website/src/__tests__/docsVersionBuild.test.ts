@@ -70,10 +70,15 @@ describe('loadVersionPolicy', () => {
 });
 
 describe('remarkSincePlugin', () => {
-    const since = (type: string, version: unknown) => ({
+    const since = (type: string, version: unknown, deprecated?: unknown) => ({
         type,
         name: 'Since',
-        attributes: [{ type: 'mdxJsxAttribute', name: 'version', value: version }],
+        attributes: [
+            { type: 'mdxJsxAttribute', name: 'version', value: version },
+            ...(deprecated === undefined
+                ? []
+                : [{ type: 'mdxJsxAttribute', name: 'deprecated', value: deprecated }]),
+        ],
         position: { start: { line: 3 } },
         children: [],
     });
@@ -91,10 +96,32 @@ describe('remarkSincePlugin', () => {
 
     test('rejects invalid versions with their location', () => {
         expect(() => run(since('mdxJsxFlowElement', '1.4.2'))).toThrow(
-            'x.mdx:3: invalid <Since> version'
+            'x.mdx:3: invalid <Since> tag'
         );
         expect(() =>
             run(since('mdxJsxFlowElement', { type: 'mdxJsxAttributeValueExpression' }))
-        ).toThrow('literal version');
+        ).toThrow('version must be a literal');
+    });
+
+    test('checks deprecated versions', () => {
+        expect(() => run(since('mdxJsxFlowElement', undefined, '1.5.0'))).not.toThrow();
+        expect(() => run(since('mdxJsxFlowElement', '1.4.0', '1.6.0'))).not.toThrow();
+        expect(() => run(since('mdxJsxFlowElement', undefined))).toThrow(
+            'needs a version or deprecated attribute'
+        );
+        expect(() => run(since('mdxJsxFlowElement', '1.5.0', '1.4.0'))).toThrow(
+            'is older than "1.5.0"'
+        );
+        // Content can be deprecated in the release that adds it.
+        expect(() => run(since('mdxJsxFlowElement', '1.5.0', '1.5.0'))).not.toThrow();
+        expect(() => run(since('mdxJsxFlowElement', undefined, '1.4.2'))).toThrow(
+            'unreleased patch'
+        );
+        // A deprecation can be scheduled for any future release.
+        expect(() => run(since('mdxJsxFlowElement', undefined, '1.9.0'))).not.toThrow();
+        expect(() => run(since('mdxJsxFlowElement', '1.4.0', '2.0.0'))).not.toThrow();
+        expect(() => run(since('mdxJsxFlowElement', undefined, '1.9.0-dev.1'))).toThrow(
+            'not a dev version'
+        );
     });
 });

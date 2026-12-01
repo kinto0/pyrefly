@@ -654,7 +654,7 @@ export default async function createConfig(): Promise<Config> {
         ...config,
         customFields: {
             ...config.customFields,
-            docsVersions: { released: versionPolicy.released, pageSince },
+            docsVersions: { ...versionPolicy, pageSince },
         },
     };
 }

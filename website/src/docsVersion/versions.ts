@@ -99,6 +99,37 @@ export function checkSinceVersion(
     return `"${version}" is not released and is not the next release (${nextMinor}) or a patch on ${latest[0]}.${latest[1]}`;
 }
 
+/**
+ * Returns an error message if a `<Since>` tag's `version` and `deprecated`
+ * attributes are invalid, or null if they are valid. A tag needs at least one
+ * of them, and content can't be deprecated before it is added. Unlike
+ * `version`, `deprecated` may name any future release, so that a deprecation
+ * can be announced ahead of time.
+ */
+export function checkSinceTag(
+    version: string | undefined,
+    deprecated: string | undefined,
+    policy: VersionPolicy
+): string | null {
+    if (version == null && deprecated == null) {
+        return 'needs a version or deprecated attribute';
+    }
+    const scheduled =
+        deprecated != null &&
+        parseRelease(deprecated) != null &&
+        compareVersions(deprecated, policy.released[0]) > 0;
+    for (const v of [version, scheduled ? undefined : deprecated]) {
+        const error = v == null ? null : checkSinceVersion(v, policy);
+        if (error != null) {
+            return error;
+        }
+    }
+    if (version != null && deprecated != null && compareVersions(deprecated, version) < 0) {
+        return `deprecated version "${deprecated}" is older than "${version}"`;
+    }
+    return null;
+}
+
 /** Whether content tagged `since` is part of the `selected` version. */
 export function isAvailableIn(since: string, selected: string): boolean {
     return selected === DEV || compareVersions(since, selected) <= 0;

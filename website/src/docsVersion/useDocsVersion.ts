@@ -8,12 +8,14 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useHistory, useLocation } from '@docusaurus/router';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
-import { BASELINE_VERSION, DEV, isAvailableIn } from './versions';
+import { BASELINE_VERSION, DEV, compareVersions, isAvailableIn } from './versions';
 
 /** Build-time data exposed through `customFields.docsVersions`. */
 export interface DocsVersionData {
     /** Released versions, newest first. */
     released: string[];
+    /** The release that `dev` will become. */
+    nextMinor: string;
     /** `since:` front matter keyed by doc id. */
     pageSince: Record<string, string>;
 }
@@ -158,20 +160,39 @@ export function useDocsVersionUrl(selected: string, enabled: boolean): void {
 }
 
 /**
- * The selected version, whether content tagged `since` is part of it, and the
- * badge to show for the content, if any.
+ * The badges to show for content tagged with `version` and `deprecated`, and
+ * why it is grayed out for the selected version, if it is. Content is grayed
+ * out before it is added and once it is deprecated.
  */
-export function useSinceStatus(since: string): {
-    available: boolean;
-    badge: string | null;
-    selected: string;
-} {
-    const { released } = useDocsVersionData();
+export function useSinceStatus(
+    version: string | undefined,
+    deprecated: string | undefined
+): { badges: string[]; grayedOut: string | null } {
+    const { released, nextMinor } = useDocsVersionData();
     const [selected] = useDocsVersion();
-    const badge = !released.includes(since)
-        ? `Coming in ${since}`
-        : since !== BASELINE_VERSION
-          ? `Added in ${since}`
-          : null;
-    return { available: isAvailableIn(since, selected), badge, selected };
+    const badges: string[] = [];
+    if (version != null && !released.includes(version)) {
+        badges.push(`Coming in ${version}`);
+    } else if (version != null && version !== BASELINE_VERSION) {
+        badges.push(`Added in ${version}`);
+    }
+    const deprecatedBadge =
+        deprecated === BASELINE_VERSION
+            ? 'Deprecated'
+            : deprecated != null && released.includes(deprecated)
+              ? `Deprecated in ${deprecated}`
+              : `Will be deprecated in ${deprecated}`;
+    if (deprecated != null) {
+        badges.push(deprecatedBadge);
+    }
+    // `dev` is the upcoming release, so a deprecation scheduled for a later
+    // release doesn't apply to it yet.
+    const deprecatedIn = selected === DEV ? nextMinor : selected;
+    const grayedOut =
+        version != null && !isAvailableIn(version, selected)
+            ? `Not available in ${selected}`
+            : deprecated != null && compareVersions(deprecated, deprecatedIn) <= 0
+              ? deprecatedBadge
+              : null;
+    return { badges, grayedOut };
 }

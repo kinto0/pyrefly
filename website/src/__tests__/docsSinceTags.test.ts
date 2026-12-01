@@ -11,7 +11,7 @@ import {
     loadPageSinceVersions,
     loadVersionPolicy,
 } from '../docsVersion/loadVersionPolicy';
-import { checkSinceVersion } from '../docsVersion/versions';
+import { checkSinceTag } from '../docsVersion/versions';
 
 /**
  * Checks the docs' real version tags against the real release state, so that
@@ -37,11 +37,9 @@ test('<Since> versions are valid', () => {
         const content = fs.readFileSync(path.join(docsDir, file), 'utf8');
         for (const [tag] of content.matchAll(/<Since\b[^>]*>/g)) {
             count++;
-            const version = /\bversion="([^"]*)"/.exec(tag)?.[1];
-            const error =
-                version == null
-                    ? 'needs a literal version="X.Y.Z" attribute'
-                    : checkSinceVersion(version, policy);
+            const attribute = (name: string) =>
+                new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
+            const error = checkSinceTag(attribute('version'), attribute('deprecated'), policy);
             if (error != null) {
                 errors.push(`${file}: ${tag}: ${error}`);
             }

@@ -5,10 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { checkSinceVersion, type VersionPolicy } from './versions';
+import { checkSinceTag, type VersionPolicy } from './versions';
 
 /**
- * Remark plugin that fails the build on invalid `<Since version="...">` tags,
+ * Remark plugin that fails the build on invalid `<Since>` tags,
  * and marks tags used inside a paragraph as `inline` so that `Since` renders
  * them as a `<span>`.
  */
@@ -17,16 +17,17 @@ export default function remarkSincePlugin(policy: VersionPolicy) {
         const walk = (node: any): void => {
             const isFlow = node.type === 'mdxJsxFlowElement';
             if ((isFlow || node.type === 'mdxJsxTextElement') && node.name === 'Since') {
-                const version = node.attributes.find(
-                    (attr: any) => attr.name === 'version'
-                )?.value;
                 const where = `${file.path ?? 'unknown file'}:${node.position?.start.line}`;
-                if (typeof version !== 'string') {
-                    throw new Error(`${where}: <Since> needs a literal version="X.Y.Z" attribute`);
-                }
-                const error = checkSinceVersion(version, policy);
+                const attribute = (name: string): string | undefined => {
+                    const value = node.attributes.find((attr: any) => attr.name === name)?.value;
+                    if (value !== undefined && typeof value !== 'string') {
+                        throw new Error(`${where}: <Since> ${name} must be a literal "X.Y.Z" string`);
+                    }
+                    return value;
+                };
+                const error = checkSinceTag(attribute('version'), attribute('deprecated'), policy);
                 if (error != null) {
-                    throw new Error(`${where}: invalid <Since> version: ${error}`);
+                    throw new Error(`${where}: invalid <Since> tag: ${error}`);
                 }
                 if (!isFlow) {
                     node.attributes.push({ type: 'mdxJsxAttribute', name: 'inline', value: null });

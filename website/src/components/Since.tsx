@@ -11,31 +11,40 @@ import { useSinceStatus } from '../docsVersion/useDocsVersion';
 import styles from './Since.module.css';
 
 interface Props {
-    version: string;
+    /** The release that added the content. Untagged content is from 1.0.0. */
+    version?: string;
+    /** The release that deprecated the content. */
+    deprecated?: string;
     /** Set by `remarkSincePlugin` for tags inside a paragraph. */
     inline?: boolean;
     children?: React.ReactNode;
 }
 
 /**
- * Marks docs content as introduced in `version`, and grays it out when the
- * docs version selector is set to an older release.
+ * Marks docs content as added in `version` and deprecated in `deprecated`,
+ * and grays it out when the selected version is older than `version` or not
+ * older than `deprecated`.
  */
 export default function Since({
     version,
+    deprecated,
     inline,
     children,
 }: Props): React.ReactElement {
-    const { available, badge, selected } = useSinceStatus(version);
+    const { badges, grayedOut } = useSinceStatus(version, deprecated);
     const Tag = inline ? 'span' : 'div';
     return (
         <Tag
             className={clsx(
                 inline ? styles.inline : styles.block,
-                !available && styles.unavailable
+                grayedOut != null && styles.unavailable
             )}
-            title={available ? undefined : `Not available in ${selected}`}>
-            {badge != null && <span className={styles.badge}>{badge}</span>}
+            title={grayedOut ?? undefined}>
+            {badges.map((badge) => (
+                <span key={badge} className={styles.badge}>
+                    {badge}
+                </span>
+            ))}
             {children}
         </Tag>
     );
