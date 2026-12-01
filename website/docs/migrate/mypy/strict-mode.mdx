@@ -55,7 +55,7 @@ The [`strict` preset](../../configuration.mdx#preset-strict) sets
 implicit-`Any` sub-kind),
 [`method-assign`](../../error-kinds.mdx#method-assign),
 [`missing-override-decorator`](../../error-kinds.mdx#missing-override-decorator),
-[`potential-bad-keyword-argument`](../../error-kinds.mdx#potential-bad-keyword-argument),
+<Since version="1.1.0">[`potential-bad-keyword-argument`](../../error-kinds.mdx#potential-bad-keyword-argument)</Since>,
 [`unused-ignore`](../../error-kinds.mdx#unused-ignore), and
 [`direct-abstract-base-instantiation`](../../error-kinds.mdx#direct-abstract-base-instantiation).
 
@@ -69,7 +69,7 @@ implicit-`Any` sub-kind),
 | Missing generic arguments                 | `implicit-any = "error"`                        | Broader than `implicit-any-type-argument` alone                                  |
 | Assigning to methods                      | `method-assign = "error"`                       | Direct mapping, and enabled by Pyrefly's strict preset                           |
 | Checking unannotated function bodies      | Not expanded by the converter                   | Set `check-unannotated-defs = true` yourself                                     |
-| Explicit `Any`                            | `explicit-any`                                  | Only when `disallow_any_explicit` is set; mypy `strict` alone does not enable it |
+| <Since version="1.1.0">Explicit `Any`</Since> | `explicit-any`                                  | Only when `disallow_any_explicit` is set; mypy `strict` alone does not enable it |
 | Unused ignores                            | `unused-type-ignore` / `unused-ignore`          | Not part of the mypy converter map; add by hand                                  |
 | Explicit override requirement             | `missing-override-decorator`                    | Manual, unless you adopt the Pyrefly strict preset                               |
 

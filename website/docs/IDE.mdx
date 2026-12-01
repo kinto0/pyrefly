@@ -122,7 +122,7 @@ Controls how Pyrefly configures files not covered by a `pyrefly.toml` or `[tool.
 - `legacy`: looser preset for codebases migrating from mypy. Unlike `auto`, this is just the bare preset with no migration of any nearby mypy/pyright config.
 - `default`: Pyrefly's default behavior.
 - `strict`: additional error kinds on top of default for stricter checking.
-- `all`: enables every error kind at error severity.
+- <Since version="1.1.0">`all`: enables every error kind at error severity.</Since>
 
 The non-`auto` values force a specific preset and skip configuration detection and migration.
 
@@ -149,11 +149,15 @@ Legacy mapping onto the new model:
 - `default` resets both new settings to their unset values (`typeCheckingMode = "auto"`, `disableTypeErrors = false`). Use it to clear a previous `force-on` / `force-off` setting.
 - `error-missing-imports` was removed in v0.64.0 and now behaves identically to `default`.
 
+<Since version="1.1.0">
+
 #### `python.analysis.diagnosticMode`
 
 **Type:** enum (`openFilesOnly`, `workspace`) &nbsp; **Default:** `"openFilesOnly"`
 
 Controls diagnostic scope. `openFilesOnly` checks open files. `workspace` publishes diagnostics for configured projects once a project file opens. Projects require `pyrefly.toml` or `[tool.pyrefly]` in `pyproject.toml`. Files outside configured projects are excluded from workspace analysis. Existing `python.pyrefly.diagnosticMode` settings remain supported and take precedence. Before 1.1.0, `python.pyrefly.diagnosticMode` was the only name for this setting.
+
+</Since>
 
 #### `python.pyrefly.disableLanguageServices`
 

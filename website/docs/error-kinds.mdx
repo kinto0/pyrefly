@@ -720,6 +720,8 @@ methods, overload declarations, and `if TYPE_CHECKING` blocks.
 def f() -> int: ...  # error: empty body
 ```
 
+<Since version="1.1.0">
+
 ## explicit-any
 
 Default severity: `ignore`
@@ -736,6 +738,8 @@ def f(x: Any) -> Any:  # explicit-any on both annotations
 def f(x: object) -> object:
     return x
 ```
+
+</Since>
 
 ## explicit-any-use
 
@@ -1059,6 +1063,8 @@ else:
     Sequence = list  # inactive-code: This code is inactive for the current type-checking configuration
 ```
 
+<Since version="1.1.0">
+
 ## incompatible-comparison
 
 Default severity: `ignore`
@@ -1072,6 +1078,8 @@ x: int = 1
 y: str = ""
 if x == y: ...  # Comparison `==` between incompatible types `int` and `str` [incompatible-comparison]
 ```
+
+</Since>
 
 ## incompatible-overload-argument
 
@@ -1411,6 +1419,8 @@ class TD(TypedDict):
     x: Optional[Self]  # error: `Self` is not allowed in a `TypedDict`
 ```
 
+<Since version="1.1.0">
+
 ## invalid-sentinel
 
 An error caused by incorrect definition of a Sentinel. A few examples:
@@ -1425,6 +1435,8 @@ A = Sentinel(my_str)
 # Invalid arguments passed to sentinel constructor
 MISSING = Sentinel("MISSING", non_existent="")
 ```
+
+</Since>
 
 ## invalid-super-call
 
@@ -2063,6 +2075,8 @@ To fix it, add an overload for calls that omit the argument, or give the type va
 
 This is a sub-kind of [invalid-type-var](#invalid-type-var): suppressing `invalid-type-var` also suppresses this error.
 
+<Since version="1.1.0">
+
 ## potential-bad-keyword-argument
 
 Default severity: `ignore`
@@ -2082,6 +2096,8 @@ opts: Options = {}
 # Potential conflict: if 'name' is in opts at runtime, this will crash
 f(name="test", **opts)  # E: Multiple values for argument `name`
 ```
+
+</Since>
 
 ## property-type-mismatch
 
@@ -2134,6 +2150,8 @@ class Template(Protocol):
         self.temp: list[int] = []  # protocol-implicitly-defined-attribute
 ```
 
+<Since version="1.1.0">
+
 ## pytorch-efficiency-lint-cuda-call
 
 Default severity: `ignore`
@@ -2150,6 +2168,10 @@ def f(x: torch.Tensor) -> None:
     # Fix: y = x.to(device)
 ```
 
+</Since>
+
+<Since version="1.1.0">
+
 ## pytorch-efficiency-lint-item-call
 
 Default severity: `ignore`
@@ -2164,6 +2186,10 @@ import torch
 def f(x: torch.Tensor) -> None:
     v = x.item()  # pytorch-efficiency-lint-item-call
 ```
+
+</Since>
+
+<Since version="1.1.0">
 
 ## pytorch-efficiency-lint-print-tensor
 
@@ -2181,6 +2207,10 @@ def f(x: torch.Tensor) -> None:
     # Fix: print(x.shape) or print(x.dtype)
 ```
 
+</Since>
+
+<Since version="1.1.0">
+
 ## pytorch-efficiency-lint-redundant-to-call
 
 Default severity: `ignore`
@@ -2196,6 +2226,8 @@ device = torch.device("cuda")
 x = torch.zeros(3, 4).to(device)  # pytorch-efficiency-lint-redundant-to-call
 # Fix: x = torch.zeros(3, 4, device=device)
 ```
+
+</Since>
 
 ## pytorch-efficiency-lints
 
@@ -2313,6 +2345,8 @@ reveal_type(np.timedelta64(1, "D"))
 # with --reveal-type-qualified-names:  numpy.timedelta64[datetime.timedelta]
 ```
 
+<Since version="1.1.0">
+
 ## string-as-iterable
 
 Default severity: `ignore`
@@ -2329,6 +2363,8 @@ def takes_items(xs: Iterable[str]) -> None:
 
 takes_items("hello")  # Passing `str` treats it as an iterable of characters
 ```
+
+</Since>
 
 ## unannotated-attribute
 
@@ -2729,6 +2765,8 @@ except Exception:  # This `except` clause is unreachable, because an earlier cla
     pass
 ```
 
+<Since version="1.1.0">
+
 ## unreachable-match-case
 
 Default severity: `warn`
@@ -2742,6 +2780,8 @@ def example(x: list[int]) -> None:
         case 1:  # Case pattern can never match subject of type `list[int]` [unreachable-match-case]
             pass
 ```
+
+</Since>
 
 ## unresolvable-dunder-all
 
@@ -2980,11 +3020,15 @@ def handler(request: str, context: str) -> str:  # unused-parameter: Parameter `
     return request
 ```
 
+<Since version="1.1.0">
+
 ## unused-type-ignore
 
 Default severity: `ignore`
 
 This error is raised when a `# type: ignore` comment is not used to suppress any error, and can be safely removed. This rule is distinct from `unused-ignore` so that projects using multiple type checkers can leave `# type: ignore` comments for other tools (e.g. mypy) without pyrefly flagging them. Enable this rule if your project uses pyrefly exclusively.
+
+</Since>
 
 ## unused-variable
 

@@ -56,10 +56,10 @@ plugin or manual configuration. It:
 
 - Recognizes fixtures declared with `@pytest.fixture`, `@pytest.fixture(...)`,
   and imported fixture aliases such as `from pytest import fixture`.
-- Resolves fixture parameters in tests and fixtures to their fixture
-  definitions.
-- Finds references from a fixture definition to the test and fixture parameters
-  that request it.
+- <Since version="1.1.0">Resolves fixture parameters in tests and fixtures to their fixture
+  definitions.</Since>
+- <Since version="1.1.0">Finds references from a fixture definition to the test and fixture parameters
+  that request it.</Since>
 - Shows optional inlay hints for pytest fixture parameter types.
 - Provides quick fixes that add inferred return annotations to fixtures.
 - Provides quick fixes that add inferred parameter annotations to tests that use
@@ -67,6 +67,8 @@ plugin or manual configuration. It:
 - Adds runnable CodeLens actions for pytest tests in supported editors.
 
 ---
+
+<Since version="1.1.0">
 
 ## Fixture Navigation
 
@@ -102,6 +104,8 @@ def test_lookup(user_id):
 ```
 
 ---
+
+</Since>
 
 ## Fixture Type Hints and Quick Fixes
 

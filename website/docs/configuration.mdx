@@ -366,6 +366,8 @@ The three heuristics that are currently supported are:
 
 See more on [how Pyrefly does import resolution](import-resolution.mdx).
 
+<Since version="1.1.0">
+
 ### `enable-fallback-search-path`
 
 When enabled, Pyrefly resolves an otherwise-unresolved import by searching each
@@ -388,6 +390,8 @@ directories but that directory isn't listed in [`search-path`](#search-path).
     - The search is bounded by the config root, so it cannot escape the project.
     - To see the search path Pyrefly resolves for a given file, run
       `pyrefly dump-config <file>`.
+
+</Since>
 
 <span id="site-package-path" />
 
@@ -831,8 +835,8 @@ set on the CLI.
       [`sub-config`](#sub-configs) sections.
     - A CLI `--output-format` flag takes precedence over the config value and sets
       the default for every `--output` without a format prefix.
-    - `"junit-xml"` emits a JUnit XML `<testsuites>` report suitable for CI
-      dashboards (Jenkins, GitLab MR widgets, CircleCI, Azure DevOps, etc.).
+    - <Since version="1.1.0">`"junit-xml"` emits a JUnit XML `<testsuites>` report suitable for CI
+      dashboards (Jenkins, GitLab MR widgets, CircleCI, Azure DevOps, etc.).</Since>
     - `"code-climate"` emits a JSON array of CodeClimate issues, for
       example for GitLab Code Quality reports.
     - `"sarif"` emits a SARIF 2.1.0 report suitable for static-analysis
@@ -891,7 +895,7 @@ Any explicit settings you specify override the preset.
 
 - Type: string (`"off"`, `"basic"`, `"legacy"`, `"default"`, `"strict"`, `"all"`)
 - Default: none (equivalent to `"default"`)
-- Flag equivalent: `-p`/`--preset`
+- <Since version="1.1.0">Flag equivalent: `-p`/`--preset`</Since>
 - Notes:
     - `preset` can also be set in [`sub-config`](#sub-configs) sections and in
       [build system configs](#per-target-configuration). A file uses the first preset
@@ -946,6 +950,8 @@ Enables additional error codes on top of the default for stricter checking.
 - Sets [`strict-callable-subtyping`](#strict-callable-subtyping) `= true`
 - Enables or raises to errors: [`bad-descriptor-inheritance`](./error-kinds.mdx#bad-descriptor-inheritance), [`bad-override-descriptor`](./error-kinds.mdx#bad-override-descriptor), [`direct-abstract-base-instantiation`](./error-kinds.mdx#direct-abstract-base-instantiation), [`implicit-any`](./error-kinds.mdx#implicit-any) (covers every implicit-`Any` sub-kind), [`instance-var-assign`](./error-kinds.mdx#instance-var-assign), [`method-assign`](./error-kinds.mdx#method-assign), [`missing-override-decorator`](./error-kinds.mdx#missing-override-decorator), [`open-unpacking`](./error-kinds.mdx#open-unpacking), [`possibly-uninitialized-attribute`](./error-kinds.mdx#possibly-uninitialized-attribute), [`potential-bad-keyword-argument`](./error-kinds.mdx#potential-bad-keyword-argument), [`property-type-mismatch`](./error-kinds.mdx#property-type-mismatch), [`unused-ignore`](./error-kinds.mdx#unused-ignore)
 
+<Since version="1.1.0">
+
 #### Preset: `all`
 
 :::info
@@ -957,6 +963,8 @@ Enables every error kind at `error` severity. Directives like `reveal-type` rema
 
 - Sets [`strict-callable-subtyping`](#strict-callable-subtyping) `= true`
 - Enables every error kind at `error` severity
+
+</Since>
 
 ### `errors`
 
@@ -1605,6 +1613,8 @@ and values that can be overridden here.
 - Flag equivalent: none
 - Equivalent configs: `executionEnvironments` in Pyright, per-module config options in mypy
 
+<Since version="1.1.0">
+
 ### `pytorch-efficiency-lints` (deprecated)
 
 :::warning
@@ -1636,6 +1646,8 @@ The following lints are enabled by this flag:
 | [`pytorch-efficiency-lint-item-call`](./error-kinds.mdx#pytorch-efficiency-lint-item-call) | `Tensor.item()` — GPU→CPU sync stall |
 | [`pytorch-efficiency-lint-print-tensor`](./error-kinds.mdx#pytorch-efficiency-lint-print-tensor) | `print(tensor)` — GPU→CPU sync via `__repr__` |
 | [`pytorch-efficiency-lint-redundant-to-call`](./error-kinds.mdx#pytorch-efficiency-lint-redundant-to-call) | `torch.zeros(...).to(device)` — redundant copy |
+
+</Since>
 
 ### `spec-compliant-overloads`
 
