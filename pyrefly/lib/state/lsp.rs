@@ -2312,10 +2312,8 @@ impl<'a> Transaction<'a> {
             && let Some(type_) = answers.get_type_at(bindings.key_to_idx(key))
         {
             let symbol_kind = match (symbol_kind, &type_) {
-                (SymbolKind::Variable, Type::Callable(_) | Type::Function(_)) => {
-                    SymbolKind::Function
-                }
                 (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Method,
+                (SymbolKind::Variable, ty) if ty.is_toplevel_callable() => SymbolKind::Function,
                 (SymbolKind::Variable | SymbolKind::Class, Type::ClassDef(cls)) => {
                     self.class_symbol_kind(handle, cls)
                 }

@@ -2938,7 +2938,7 @@ token-type: interface
     );
 }
 
-// BUG: an alias of an overloaded function must be a function, like an alias of a plain function.
+// An alias of an overloaded or generic function is a function, like an alias of a plain function.
 #[test]
 fn overloaded_function_alias_test() {
     let code = r#"
@@ -2951,6 +2951,8 @@ def f(x: int | str) -> int | str: return x
 def g() -> None: ...
 f_alias = f
 g_alias = g
+def h[T](x: T) -> T: return x
+h_alias = h
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
@@ -3017,7 +3019,7 @@ line: 7, column: 4, length: 1, text: g
 token-type: function
 
 line: 8, column: 0, length: 7, text: f_alias
-token-type: variable
+token-type: function
 
 line: 8, column: 10, length: 1, text: f
 token-type: function
@@ -3026,6 +3028,30 @@ line: 9, column: 0, length: 7, text: g_alias
 token-type: function
 
 line: 9, column: 10, length: 1, text: g
+token-type: function
+
+line: 10, column: 4, length: 1, text: h
+token-type: function
+
+line: 10, column: 6, length: 1, text: T
+token-type: typeParameter
+
+line: 10, column: 9, length: 1, text: x
+token-type: parameter
+
+line: 10, column: 12, length: 1, text: T
+token-type: typeParameter
+
+line: 10, column: 18, length: 1, text: T
+token-type: typeParameter
+
+line: 10, column: 28, length: 1, text: x
+token-type: parameter
+
+line: 11, column: 0, length: 7, text: h_alias
+token-type: function
+
+line: 11, column: 10, length: 1, text: h
 token-type: function
 "#,
     );
