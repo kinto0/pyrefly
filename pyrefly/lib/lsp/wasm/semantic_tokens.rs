@@ -20,6 +20,7 @@ use ruff_text_size::TextRange;
 
 use crate::binding::binding::Key;
 use crate::binding::scope::is_constant_name;
+use crate::state::ide::find_definition_key_from;
 use crate::state::lsp::FindPreference;
 use crate::state::lsp::ImportBehavior;
 use crate::state::lsp::attribute_symbol_kind_from_type;
@@ -155,10 +156,18 @@ impl Transaction<'_> {
                     fall_back_to_unresolved_import: false,
                     ..Default::default()
                 };
-                self.key_to_export(handle, key, find_preference)
-                    .and_then(|(def_handle, export)| {
-                        export.symbol_kind.map(|sk| (def_handle.module(), sk))
-                    })
+                if let Some((def_handle, export)) = self.key_to_export(handle, key, find_preference)
+                {
+                    return export.symbol_kind.map(|sk| (def_handle.module(), sk));
+                }
+                // An implicit module global, such as `__name__`, has no definition. It is a
+                // constant, like the export of an implicit global.
+                let answers = self.get_answers(handle)?;
+                matches!(
+                    find_definition_key_from(answers.bindings(), key),
+                    Some(Key::ImplicitGlobal(_))
+                )
+                .then(|| (handle.module(), SymbolKind::Constant))
             },
             &|level, name| {
                 module_info

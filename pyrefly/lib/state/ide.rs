@@ -96,8 +96,10 @@ pub(crate) fn find_definition_key_from<'a>(
     while !gas.stop() {
         let current_key = bindings.idx_to_key(current_idx);
         match current_key {
-            Key::Definition(..) | Key::Import(..) => {
-                // These keys signal that we've reached a definition within the current module
+            Key::Definition(..) | Key::Import(..) | Key::ImplicitGlobal(..) => {
+                // These keys signal that we've reached a definition within the current module.
+                // An implicit global, such as `__name__`, is synthesized, so it has no source
+                // range to go to.
                 return Some(current_key);
             }
             _ => {}
@@ -269,6 +271,8 @@ pub(crate) fn create_intermediate_definition_from(
             Binding::UnpackedValue(value) if let Some(receiver) = &value.receiver => {
                 current_binding = bindings.get(receiver.idx);
             }
+            // An implicit global has no source range, so it has no intermediate definition.
+            Binding::Global(_) => return None,
             _ => {
                 let annotation = match current_binding {
                     Binding::NameAssign(x) => x.annotation.map(|(_, idx)| idx),

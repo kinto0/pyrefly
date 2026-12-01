@@ -3433,18 +3433,38 @@ td: TypedDict[{"as_var": int}]
     assert_eq!(tokens, ["td: variable", "TypedDict: class", "int: class"]);
 }
 
-// BUG: implicit module globals such as `__debug__` and `__name__` must get tokens.
+// Implicit module globals such as `__debug__` and `__name__` are constants. A string with the
+// same text is not a name, so it gets no token.
 #[test]
 fn implicit_module_global_test() {
     let code = r#"
 __debug__
 __name__
 __file__
+if __name__ == "__main__":
+    print(__name__, "__name__")
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
         r#"
 # main.py
+line: 1, column: 0, length: 9, text: __debug__
+token-type: variable, token-modifiers: [readonly]
+
+line: 2, column: 0, length: 8, text: __name__
+token-type: variable, token-modifiers: [readonly]
+
+line: 3, column: 0, length: 8, text: __file__
+token-type: variable, token-modifiers: [readonly]
+
+line: 4, column: 3, length: 8, text: __name__
+token-type: variable, token-modifiers: [readonly]
+
+line: 5, column: 4, length: 5, text: print
+token-type: function, token-modifiers: [defaultLibrary]
+
+line: 5, column: 10, length: 8, text: __name__
+token-type: variable, token-modifiers: [readonly]
 "#,
     );
 }
