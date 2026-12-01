@@ -19,7 +19,8 @@ They are usually enforced at runtime by libraries such as `typeguard` and
 
 Pyrefly has experimental static support for a subset of jaxtyping annotations as
 an alternative to its native shape syntax. A definition opts into static shape
-checking by declaring the dimensions it uses with `@static_jaxtyping`.
+checking by declaring the dimensions it uses with `@static_jaxtyping`. Before 1.4.0, Pyrefly
+checked supported jaxtyping annotations automatically, without `@static_jaxtyping`.
 
 ## Declaring dimensions
 

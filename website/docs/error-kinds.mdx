@@ -1047,6 +1047,9 @@ Default severity: `hint`
 A block of code that is inactive in the current type-checking configuration. Pyrefly does not check
 inactive code, and the IDE greys it out.
 
+Before 1.5.0, this was an IDE-only diagnostic named `unreachable-code`, which could not be
+configured.
+
 ```python
 from typing import TYPE_CHECKING
 
@@ -2063,6 +2066,7 @@ This is a sub-kind of [invalid-type-var](#invalid-type-var): suppressing `invali
 ## potential-bad-keyword-argument
 
 Default severity: `ignore`
+(`error` before 1.4.0)
 
 A potential conflict between an explicit keyword argument and a NotRequired TypedDict field. The field may be absent at runtime, so the conflict is not guaranteed. This is a separate error code from `bad-keyword-argument` to allow users to opt-in to this stricter check.
 
@@ -2679,6 +2683,7 @@ This is a sub-kind of [invalid-type-var](#invalid-type-var): suppressing `invali
 ## unreachable
 
 Default severity: `hint`
+(`warn` before 1.5.0)
 
 This diagnostic is reported when code can never execute because it comes after a statement that
 always exits the current flow, such as `return`, `raise`, `break`, or `continue`.
