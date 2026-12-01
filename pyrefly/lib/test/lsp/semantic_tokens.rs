@@ -112,11 +112,14 @@ fn assert_full_semantic_tokens_with_syntax_and_env(
             ));
             let modifiers = semantic_token_legends.get_modifiers(token.token_modifiers_bitset);
             if !modifiers.is_empty() {
-                report.push_str(", token-modifiers: [");
-                for modifier in modifiers {
-                    report.push_str(modifier.as_str());
-                }
-                report.push(']');
+                report.push_str(&format!(
+                    ", token-modifiers: [{}]",
+                    modifiers
+                        .iter()
+                        .map(|modifier| modifier.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
             }
             report.push_str("\n\n");
         }
@@ -364,7 +367,7 @@ line: 2, column: 0, length: 2, text: br
 token-type: string, token-modifiers: [stringPrefix]
 
 line: 2, column: 2, length: 11, text: "raw bytes"
-token-type: string, token-modifiers: [byteStringrawString]
+token-type: string, token-modifiers: [byteString, rawString]
 
 line: 3, column: 0, length: 1, text: u
 token-type: string, token-modifiers: [stringPrefix]
@@ -397,10 +400,10 @@ line: 5, column: 0, length: 2, text: rf
 token-type: string, token-modifiers: [stringPrefix]
 
 line: 5, column: 2, length: 1, text: "
-token-type: string, token-modifiers: [formatStringrawString]
+token-type: string, token-modifiers: [formatString, rawString]
 
 line: 5, column: 3, length: 10, text: raw value:
-token-type: string, token-modifiers: [formatStringrawString]
+token-type: string, token-modifiers: [formatString, rawString]
 
 line: 5, column: 13, length: 1, text: {
 token-type: operator
@@ -412,7 +415,7 @@ line: 5, column: 15, length: 1, text: }
 token-type: operator
 
 line: 5, column: 16, length: 1, text: "
-token-type: string, token-modifiers: [formatStringrawString]
+token-type: string, token-modifiers: [formatString, rawString]
 
 line: 6, column: 0, length: 7, text: "plain"
 token-type: string
@@ -483,10 +486,10 @@ line: 1, column: 0, length: 2, text: tr
 token-type: string, token-modifiers: [stringPrefix]
 
 line: 1, column: 2, length: 1, text: "
-token-type: string, token-modifiers: [rawStringtemplateString]
+token-type: string, token-modifiers: [rawString, templateString]
 
 line: 1, column: 3, length: 4, text: raw:
-token-type: string, token-modifiers: [rawStringtemplateString]
+token-type: string, token-modifiers: [rawString, templateString]
 
 line: 1, column: 7, length: 1, text: {
 token-type: operator
@@ -498,7 +501,7 @@ line: 1, column: 9, length: 1, text: }
 token-type: operator
 
 line: 1, column: 10, length: 1, text: "
-token-type: string, token-modifiers: [rawStringtemplateString]
+token-type: string, token-modifiers: [rawString, templateString]
 "#,
     );
 }
@@ -540,13 +543,13 @@ line: 1, column: 1, length: 1, text: "
 token-type: string, token-modifiers: [byteString]
 
 line: 1, column: 2, length: 4, text: \x41
-token-type: string, token-modifiers: [byteStringescapeSequence]
+token-type: string, token-modifiers: [byteString, escapeSequence]
 
 line: 1, column: 6, length: 6, text: \u1234
 token-type: string, token-modifiers: [byteString]
 
 line: 1, column: 12, length: 2, text: \n
-token-type: string, token-modifiers: [byteStringescapeSequence]
+token-type: string, token-modifiers: [byteString, escapeSequence]
 
 line: 1, column: 14, length: 1, text: "
 token-type: string, token-modifiers: [byteString]
@@ -600,13 +603,13 @@ line: 5, column: 5, length: 1, text: 1
 token-type: number
 
 line: 5, column: 6, length: 2, text: !r
-token-type: string, token-modifiers: [formatSpecifierformatString]
+token-type: string, token-modifiers: [formatSpecifier, formatString]
 
 line: 5, column: 8, length: 1, text: :
-token-type: string, token-modifiers: [formatSpecifierformatString]
+token-type: string, token-modifiers: [formatSpecifier, formatString]
 
 line: 6, column: 0, length: 1, text: >
-token-type: string, token-modifiers: [formatSpecifierformatString]
+token-type: string, token-modifiers: [formatSpecifier, formatString]
 
 line: 6, column: 1, length: 1, text: {
 token-type: operator
@@ -618,7 +621,7 @@ line: 6, column: 3, length: 1, text: }
 token-type: operator
 
 line: 6, column: 4, length: 3, text: .2f
-token-type: string, token-modifiers: [formatSpecifierformatString]
+token-type: string, token-modifiers: [formatSpecifier, formatString]
 
 line: 7, column: 0, length: 1, text: }
 token-type: operator
@@ -639,13 +642,13 @@ line: 8, column: 3, length: 1, text: 1
 token-type: number
 
 line: 8, column: 4, length: 2, text: !s
-token-type: string, token-modifiers: [formatSpecifiertemplateString]
+token-type: string, token-modifiers: [formatSpecifier, templateString]
 
 line: 8, column: 6, length: 1, text: :
-token-type: string, token-modifiers: [formatSpecifiertemplateString]
+token-type: string, token-modifiers: [formatSpecifier, templateString]
 
 line: 8, column: 7, length: 1, text: >
-token-type: string, token-modifiers: [formatSpecifiertemplateString]
+token-type: string, token-modifiers: [formatSpecifier, templateString]
 
 line: 8, column: 8, length: 1, text: {
 token-type: operator
