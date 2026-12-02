@@ -1715,3 +1715,160 @@ def check(value: Mixed[int], left: Left[int], wide: Left[object]) -> None:
     z: Left[int] = wide  # E: not assignable
 "#,
 );
+
+// A field joined from several class-body assignments is reported at its first assignment,
+// even when only a later one contradicts the declaration, and two offending assignments share
+// one report.
+testcase!(
+    bug = "A joined field is reported at its first assignment, not each offending one",
+    test_declared_variance_joined_field_sites,
+    r#"
+from typing import Generic, TypeVar, cast
+
+Co = TypeVar("Co", covariant=True)
+def flag() -> bool: ...
+
+class Joined(Generic[Co]):
+    if flag():
+        value = 0  # E: is used in invariant position
+    else:
+        value = cast(list[Co], [])
+
+class TwoBad(Generic[Co]):
+    if flag():
+        value = cast(set[Co], set())  # E: is used in invariant position
+    else:
+        value = cast(list[Co], [])
+
+class SameTwice(Generic[Co]):
+    if flag():
+        value = cast(list[Co], [])  # E: is used in invariant position
+    else:
+        value = cast(list[Co], [])
+"#,
+);
+
+// Suppressing one offending assignment of a joined field should leave the others reported.
+testcase!(
+    bug = "An ignore on one offending assignment of a joined field is not per site",
+    test_declared_variance_joined_field_ignores,
+    r#"
+from typing import Generic, TypeVar, cast
+
+Co = TypeVar("Co", covariant=True)
+def flag() -> bool: ...
+
+class JoinedIgnored(Generic[Co]):
+    if flag():
+        value = 0  # E: is used in invariant position
+    else:
+        value = cast(list[Co], [])  # pyrefly: ignore[invalid-variance-data-field]
+
+class IgnoreFirst(Generic[Co]):
+    if flag():
+        value = cast(set[Co], set())  # pyrefly: ignore[invalid-variance-data-field]
+    else:
+        value = cast(list[Co], [])
+
+class IgnoreSecond(Generic[Co]):
+    if flag():
+        value = cast(set[Co], set())  # E: is used in invariant position
+    else:
+        value = cast(list[Co], [])  # pyrefly: ignore[invalid-variance-data-field]
+"#,
+);
+
+// A join whose inputs include another join cannot be attributed to single assignments.
+testcase!(
+    bug = "An unattributed join is reported at its first assignment, not the join",
+    test_declared_variance_unattributed_join,
+    r#"
+from typing import Generic, TypeVar, cast
+
+Co = TypeVar("Co", covariant=True)
+def flag() -> bool: ...
+
+class Nested(Generic[Co]):
+    if flag():
+        if flag():
+            value = cast(list[Co], [])  # E: is used in invariant position
+        else:
+            value = 0
+    else:
+        value = cast(set[Co], set())
+
+class NestedIgnored(Generic[Co]):
+    if flag():  # pyrefly: ignore[invalid-variance-data-field]
+        if flag():
+            value = cast(list[Co], [])  # E: is used in invariant position
+        else:
+            value = 0
+    else:
+        value = cast(set[Co], set())
+"#,
+);
+
+// Reassignments and private fields join their assignments the same way.
+testcase!(
+    bug = "A joined field is reported at its first assignment, not each offending one",
+    test_declared_variance_joined_reassignment_and_private_field,
+    r#"
+from typing import Callable, Generic, TypeVar, cast
+
+Co = TypeVar("Co", covariant=True)
+def flag() -> bool: ...
+
+class Reassigned(Generic[Co]):
+    value = 0  # E: is used in invariant position
+    if flag():
+        value = cast(list[Co], [])
+
+class Private(Generic[Co]):
+    if flag():
+        _value = 0  # E: is used in contravariant position
+    else:
+        _value = cast(tuple[Callable[[Co], None]], ())
+"#,
+);
+
+// Joined assignments do not constrain a field whose type does not come from them, and an
+// annotated field is reported at its annotation.
+testcase!(
+    test_declared_variance_joined_field_controls,
+    r#"
+from typing import Generic, NoReturn, TypeVar, cast
+
+Co = TypeVar("Co", covariant=True)
+def flag() -> bool: ...
+def fail() -> NoReturn: ...
+
+class Annotated(Generic[Co]):
+    value: list[Co]  # E: is used in invariant position
+    if flag():
+        value = cast(list[Co], [])
+    else:
+        value = cast(list[Co], [])
+
+class Base:
+    value: object
+
+class Inherited(Base, Generic[Co]):
+    if flag():
+        value = cast(list[Co], [])
+    else:
+        value = cast(set[Co], set())
+
+class Absorbed(Generic[Co]):
+    if flag():
+        value = cast(object, 0)
+    else:
+        value = cast(list[Co], [])
+
+class Terminated(Generic[Co]):
+    if flag():
+        value = 0
+    else:
+        value = cast(list[Co], [])
+        fail()
+"#,
+);
