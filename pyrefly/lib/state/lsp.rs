@@ -5799,17 +5799,13 @@ impl<'a> Transaction<'a> {
                 return true;
             }
         }
-        if canonical_module.as_str() == "typing"
+        canonical_module.as_str() == "typing"
             && original_module.as_str() == "collections.abc"
             && is_deprecated_stdlib_alias(
                 original.sys_info().version(),
                 canonical_module.as_str(),
                 name.as_str(),
             )
-        {
-            return true;
-        }
-        false
     }
 
     pub fn search_exports_exact(

@@ -788,14 +788,11 @@ impl Ignore {
         let Some(suppressions) = self.ignores.get(&suppression_line) else {
             return false;
         };
-        if suppressions.iter().any(|supp| {
+        suppressions.iter().any(|supp| {
             enabled_ignores.contains(&supp.tool)
                 && supp.effect(kind, type_ignore_unknown_tag_behavior)
                     == SuppressionEffect::Suppress
-        }) {
-            return true;
-        }
-        false
+        })
     }
 
     // gets either just pyrefly ignores or pyrefly and type: ignore comments
