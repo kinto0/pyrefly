@@ -983,6 +983,9 @@ pub enum Key {
     MutableCapture(ShortIdentifier),
     /// I am a name with possible attribute/subscript narrowing coming from an assignment at this location.
     FacetAssign(ShortIdentifier),
+    /// I am a name after the `finally` body of the `try` statement at this location, which
+    /// assigned some of its attributes or items.
+    FinallyFacets(Box<(Name, TextRange)>),
     /// The type at a specific return point.
     ReturnExplicit(TextRange),
     /// The implicit return type of a function, either Type::None or Type::Never.
@@ -1074,6 +1077,7 @@ impl Ranged for Key {
             Self::Definition(x) => x.range(),
             Self::MutableCapture(x) => x.range(),
             Self::FacetAssign(x) => x.range(),
+            Self::FinallyFacets(x) => x.1,
             Self::ReturnExplicit(r) => *r,
             Self::ReturnImplicit(x) => x.range(),
             Self::ReturnType(x) => x.range(),
@@ -1115,6 +1119,9 @@ impl DisplayWith<ModuleInfo> for Key {
             Self::Definition(x) => write!(f, "Key::Definition({})", short(x)),
             Self::MutableCapture(x) => write!(f, "Key::MutableCapture({})", short(x)),
             Self::FacetAssign(x) => write!(f, "Key::FacetAssign({})", short(x)),
+            Self::FinallyFacets(x) => {
+                write!(f, "Key::FinallyFacets({} {})", x.0, ctx.display(&x.1))
+            }
             Self::BoundName(x) => write!(f, "Key::BoundName({})", short(x)),
             Self::Anon(r) => write!(f, "Key::Anon({})", ctx.display(r)),
             Self::InvalidTarget(r) => write!(f, "Key::InvalidTarget({})", ctx.display(r)),
@@ -2932,6 +2939,9 @@ pub enum Binding {
     UsageLink(LinkedKey),
     /// `del` statement
     Delete(Box<Expr>),
+    /// A name with the narrows of these attributes forgotten, or of all its attributes and items
+    /// if `None`.
+    ClearFacets(Box<(Idx<Key>, Option<Box<[Name]>>)>),
     /// A name in the class body that wasn't found in the static scope
     /// It could either be an unbound name or a reference to an inherited attribute
     /// We'll find out which when we solve the class. The boolean records whether a postponed or
@@ -3264,6 +3274,7 @@ impl DisplayWith<Bindings> for Binding {
                 write!(f, ")")
             }
             Self::Delete(x) => write!(f, "Delete({})", m.display(x)),
+            Self::ClearFacets(x) => write!(f, "ClearFacets({}, {:?})", ctx.display(x.0), x.1),
             Self::ClassBodyUnknownName(x) => {
                 let ClassBodyUnknownName {
                     class_key,
@@ -3405,6 +3416,7 @@ impl Binding {
             | Binding::UsageLink(_)
             | Binding::AssignToSubscript(_)
             | Binding::Delete(_)
+            | Binding::ClearFacets(_)
             | Binding::ClassBodyUnknownName(_)
             | Binding::Exhaustive(_)
             | Binding::ExceptionClass(_, _)

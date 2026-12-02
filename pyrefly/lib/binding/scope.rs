@@ -1467,6 +1467,9 @@ struct Loop {
     exits: Vec<(LoopExit, Flow)>,
     /// For PEP 765: The depth of finally-blocks that this loop was created in
     finally_depth: usize,
+    /// How many of the scope's `finally_exits` this loop is inside. A `break` or `continue`
+    /// stays inside them and leaves the others.
+    finally_exits_depth: usize,
     /// Phi keys that this loop's back edge can reach: its own loop-head phis, and the phis of
     /// nested loops whose entering value is one of them.
     carried_phis: SmallSet<Idx<Key>>,
@@ -1476,11 +1479,17 @@ struct Loop {
 }
 
 impl Loop {
-    pub fn new(base: Flow, finally_depth: usize, carried_phis: SmallSet<Idx<Key>>) -> Self {
+    pub fn new(
+        base: Flow,
+        finally_depth: usize,
+        finally_exits_depth: usize,
+        carried_phis: SmallSet<Idx<Key>>,
+    ) -> Self {
         Self {
             base,
             exits: Default::default(),
             finally_depth,
+            finally_exits_depth,
             carried_phis,
             carried_reads: SmallSet::new(),
         }
@@ -1502,6 +1511,51 @@ pub struct Fork {
     branch_started: bool,
     /// A text range for the fork - used as part of the key construction when we merge the fork.
     range: TextRange,
+}
+
+/// A flow that leaves a `try` statement with a `finally` body early.
+#[derive(Clone, Debug)]
+struct FinallyExit {
+    /// How many of the scope's `finally_exits` the flow stays inside.
+    stays_inside: usize,
+    /// Whether the flow leaves through a `raise`, which an `except` clause can catch.
+    is_raise: bool,
+    flow: Flow,
+}
+
+/// A `try` statement with a `finally` body whose body, `else` clause or `except` clauses we're
+/// in.
+#[derive(Clone, Debug)]
+struct FinallyExits {
+    /// How many `try` bodies with `except` clauses we were in when we entered the statement. A
+    /// `raise` inside more of them than that is caught before it reaches the `finally` body.
+    catching_depth: usize,
+    /// How many `with` bodies we were in when we entered the statement. A `raise` inside more
+    /// of them than that may be suppressed by a context manager, so it does not count.
+    with_depth: usize,
+    exits: Vec<FinallyExit>,
+}
+
+/// The flows at the start of a `finally` body whose `try` statement has flows that left it
+/// early. See [`Scopes::finish_finally`].
+pub struct FinallyStart {
+    /// The flow that reached the end of the `try` statement.
+    normal: Flow,
+    /// The flow that the `finally` body starts from, which merges `normal` with the flows that
+    /// left the statement early.
+    start: Flow,
+    /// The flows that left the statement early.
+    exits: Vec<FinallyExit>,
+}
+
+/// What a `finally` body assigns, which decides what the code after its `try` statement takes
+/// from the end of that body.
+pub struct FinallyWrites {
+    /// The names it assigns.
+    pub names: SmallSet<Name>,
+    /// The names whose attributes or items it assigns, with those attributes, or `None` if it
+    /// assigns an item of the name.
+    pub facets: SmallMap<Name, Option<SmallSet<Name>>>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -1619,6 +1673,10 @@ pub struct Scope {
     /// Stack of active `try` bodies, recording the names bound by each one's `except`
     /// clauses. Resets in a new scope.
     try_fallbacks: Vec<SmallSet<Name>>,
+    /// Stack of the `try` statements with `finally` bodies whose body, `else` clause or
+    /// `except` clauses we're in. Each one records the flows that leave it early, which its
+    /// `finally` body also runs on. Resets in a new scope.
+    finally_exits: Vec<FinallyExits>,
     /// Names that are read but not locally defined in this scope — implicit captures
     /// from enclosing scopes. Populated during `init_current_static` from the
     /// `Definitions` phase. Used to seed flow entries for captured variables.
@@ -1654,12 +1712,41 @@ impl Scope {
             relations_start: TextSize::new(0),
             with_may_raise: Vec::new(),
             try_fallbacks: Vec::new(),
+            finally_exits: Vec::new(),
             implicit_captures: SmallSet::new(),
             shadowed_implicit_builtins: SmallMap::new(),
             final_names: SmallSet::new(),
             final_string_values: SmallMap::new(),
             deleted_names: SmallSet::new(),
         }
+    }
+
+    /// Record that `flow` leaves the `try` statements in `finally_exits` other than the
+    /// outermost `stays_inside` ones, so that the `finally` body of the innermost one runs on
+    /// it. That body records the flow again for the next statement when it finishes. A `raise`
+    /// inside a `try` body with `except` clauses or a `with` body, within the innermost
+    /// statement, is not recorded: control goes to the `except` clauses, or the context manager
+    /// may suppress it.
+    fn record_finally_exit(&mut self, stays_inside: usize, is_raise: bool, flow: &Flow) {
+        let depth = self.finally_exits.len();
+        let catching_depth = self.try_fallbacks.len();
+        let with_depth = self.with_may_raise.len();
+        let Some(innermost) = self.finally_exits.last_mut() else {
+            return;
+        };
+        if stays_inside >= depth
+            || flow.has_terminated
+            || flow.is_definitely_unreachable
+            || is_raise
+                && (catching_depth > innermost.catching_depth || with_depth > innermost.with_depth)
+        {
+            return;
+        }
+        innermost.exits.push(FinallyExit {
+            stays_inside,
+            is_raise,
+            flow: flow.clone(),
+        });
     }
 
     pub fn annotation(range: TextRange, class_scope: bool) -> Self {
@@ -2112,6 +2199,27 @@ impl Scopes {
     /// Exit a `try` statement.
     pub fn exit_try(&mut self) {
         self.current_mut().try_depth -= 1;
+    }
+
+    /// Enter the body of a `try` statement with a `finally` body.
+    pub fn enter_try_with_finally(&mut self) {
+        let scope = self.current_mut();
+        let catching_depth = scope.try_fallbacks.len();
+        let with_depth = scope.with_may_raise.len();
+        scope.finally_exits.push(FinallyExits {
+            catching_depth,
+            with_depth,
+            exits: Vec::new(),
+        });
+    }
+
+    /// Record that the current flow leaves every `try` statement it is in, through a `return`
+    /// or, if `is_raise`, an exception.
+    pub fn record_try_exit(&mut self, is_raise: bool) {
+        let scope = self.current_mut();
+        let flow = mem::take(&mut scope.flow);
+        scope.record_finally_exit(0, is_raise, &flow);
+        scope.flow = flow;
     }
 
     /// Check if we're in a `try` statement at the current scope level.
@@ -3599,16 +3707,18 @@ impl Scopes {
     /// Return a bool indicating whether we were in a loop (if we weren't, we do nothing).
     pub fn add_loop_exit(&mut self, exit: LoopExit) -> bool {
         let scope = self.current_mut();
-        let flow = scope.flow.clone();
-        if let Some(innermost) = scope.loops.last_mut() {
-            innermost.exits.push((exit, flow));
-            scope.flow.has_terminated = true;
-            scope.flow.terminated_by_raise = false;
-            scope.flow.is_definitely_unreachable = true;
-            true
-        } else {
-            false
-        }
+        let Some(innermost) = scope.loops.last_mut() else {
+            return false;
+        };
+        let finally_exits_depth = innermost.finally_exits_depth;
+        innermost.exits.push((exit, scope.flow.clone()));
+        let flow = mem::take(&mut scope.flow);
+        scope.record_finally_exit(finally_exits_depth, false, &flow);
+        scope.flow = flow;
+        scope.flow.has_terminated = true;
+        scope.flow.terminated_by_raise = false;
+        scope.flow.is_definitely_unreachable = true;
+        true
     }
 
     fn finish_loop(&mut self) -> Loop {
@@ -5520,16 +5630,19 @@ impl<'a> BindingsBuilder<'a> {
     /// variables that are unconditionally reassigned in `for` loop headers
     pub fn setup_loop(&mut self, range: TextRange, loop_header_targets: &SmallSet<Name>) {
         let finally_depth = self.scopes.finally_depth();
+        let finally_exits_depth = self.scopes.current().finally_exits.len();
         let mut base = mem::take(&mut self.scopes.current_mut().flow);
         base.guarded_initializations.clear();
         // To account for possible assignments to existing names in a loop, we
         // speculatively insert phi keys upfront.
         let (flow, phis) = self.insert_phi_keys(base.clone(), range, loop_header_targets);
         self.scopes.current_mut().flow = flow;
-        self.scopes
-            .current_mut()
-            .loops
-            .push(Loop::new(base, finally_depth, phis));
+        self.scopes.current_mut().loops.push(Loop::new(
+            base,
+            finally_depth,
+            finally_exits_depth,
+            phis,
+        ));
     }
 
     pub fn teardown_loop(
@@ -5702,6 +5815,140 @@ impl<'a> BindingsBuilder<'a> {
     /// means the caller forgot to call `finish_branch` and is always a bug).
     pub fn finish_exhaustive_fork(&mut self) {
         self.finish_fork_impl(None, false, None)
+    }
+
+    /// Finish the exhaustive fork of a `try` statement with a `finally` body, then merge the
+    /// flows that left the statement early into the result, because the `finally` body runs on
+    /// them too. Return `None` if no flow left early.
+    pub fn finish_try_fork_with_finally(&mut self) -> Option<FinallyStart> {
+        let exits = self
+            .scopes
+            .current_mut()
+            .finally_exits
+            .pop()
+            .expect("`finish_try_fork_with_finally` must match `enter_try_with_finally`")
+            .exits;
+        if exits.is_empty() {
+            self.finish_exhaustive_fork();
+            return None;
+        }
+        let fork = self
+            .scopes
+            .current()
+            .forks
+            .last()
+            .expect("the fork of the `try` statement is still open");
+        let base = fork.base.clone();
+        // The merge of the fork itself keys its phis by the whole range.
+        let range = TextRange::empty(fork.range.start());
+        self.finish_exhaustive_fork();
+        let normal = self.scopes.current().flow.clone();
+        // The exits are needed again only to record them for an enclosing statement.
+        let (exit_flows, exits) = if self.scopes.current().finally_exits.is_empty() {
+            (
+                exits.into_iter().map(|exit| exit.flow).collect(),
+                Vec::new(),
+            )
+        } else {
+            (exits.iter().map(|exit| exit.flow.clone()).collect(), exits)
+        };
+        self.merge_flow(base, exit_flows, range, MergeStyle::Inclusive);
+        Some(FinallyStart {
+            normal,
+            start: self.scopes.current().flow.clone(),
+            exits,
+        })
+    }
+
+    /// Finish a `finally` body that also ran on flows that left its `try` statement early.
+    /// Those flows continue to the next enclosing `finally` body, if any, and not to the code
+    /// after the statement, whose range is `range`. That code continues from the flow that
+    /// reached the end of the statement, with the values that the `finally` body changed for
+    /// the names it assigns. For a name whose attributes or items it assigns, that code keeps
+    /// the name's narrow but forgets the narrows of those attributes or items.
+    pub fn finish_finally(
+        &mut self,
+        FinallyStart {
+            normal,
+            start,
+            exits,
+        }: FinallyStart,
+        writes: &FinallyWrites,
+        range: TextRange,
+    ) {
+        let end = mem::take(&mut self.scopes.current_mut().flow);
+        let changed: Vec<(Name, FlowInfo)> = end
+            .info
+            .iter()
+            .filter(|(name, end_info)| {
+                let start_info = start.info.get(*name);
+                let start_value = start_info.and_then(|info| info.value.as_ref());
+                let start_narrow = start_info.and_then(|info| info.narrow.as_ref());
+                let end_value = end_info.value.as_ref();
+                (writes.names.contains(*name) || writes.facets.contains_key(*name))
+                    && (start_value.map(|v| (v.idx, &v.style))
+                        != end_value.map(|v| (v.idx, &v.style))
+                        || start_narrow.map(|n| n.idx) != end_info.narrow.as_ref().map(|n| n.idx))
+            })
+            .map(|(name, end_info)| (name.clone(), end_info.clone()))
+            .collect();
+        if !end.has_terminated && !end.is_definitely_unreachable {
+            let scope = self.scopes.current_mut();
+            for FinallyExit {
+                stays_inside,
+                is_raise,
+                mut flow,
+            } in exits
+            {
+                for (name, end_info) in &changed {
+                    flow.info.insert(name.clone(), end_info.clone());
+                }
+                scope.record_finally_exit(stays_inside, is_raise, &flow);
+            }
+        }
+        let mut info = normal.info;
+        let mut cleared = Vec::new();
+        for (name, end_info) in changed {
+            if writes.names.contains(&name) {
+                info.insert(name, end_info);
+            } else if let Some(normal_info) = info.get(&name) {
+                let attributes = writes.facets.get(&name).expect(
+                    "a changed name that the `finally` body does not assign has facet writes",
+                );
+                let idx = self.insert_binding(
+                    Key::FinallyFacets(Box::new((name.clone(), range))),
+                    Binding::ClearFacets(Box::new((
+                        normal_info.idx(),
+                        attributes
+                            .as_ref()
+                            .map(|attributes| attributes.iter().cloned().collect()),
+                    ))),
+                );
+                cleared.push((name, idx));
+            }
+        }
+        let mut instance_attribute_initialization = normal.instance_attribute_initialization;
+        for (name, status) in end.instance_attribute_initialization {
+            if start.instance_attribute_initialization.get(&name) != Some(&status) {
+                instance_attribute_initialization.insert(name, status);
+            }
+        }
+        self.scopes.current_mut().flow = Flow {
+            info,
+            instance_attribute_initialization,
+            has_terminated: end.has_terminated || normal.has_terminated,
+            terminated_by_raise: if end.has_terminated {
+                end.terminated_by_raise
+            } else {
+                normal.terminated_by_raise
+            },
+            is_definitely_unreachable: end.is_definitely_unreachable
+                || normal.is_definitely_unreachable,
+            ..end
+        };
+        for (name, idx) in cleared {
+            self.scopes.narrow_in_current_flow(Hashed::new(&name), idx);
+        }
     }
 
     /// Finish a non-exhaustive fork in which the base flow is part of the merge. It negates

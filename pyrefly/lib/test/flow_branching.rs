@@ -1725,7 +1725,6 @@ assert_type(x, Literal[3])
 
 // https://github.com/pyrefly-org/pyrefly/issues/5608
 testcase!(
-    bug = "The `finally` body does not see flows that leave the `try` statement early",
     test_finally_runs_on_early_exits,
     r#"
 import random
@@ -1741,7 +1740,7 @@ def reporter() -> None:
         if ok:
             print("ok")
         else:
-            print("not ok")  # E: This code is unreachable
+            print("not ok")
 
 def returns(flag: bool) -> None:
     x = 1
@@ -1750,7 +1749,7 @@ def returns(flag: bool) -> None:
             return
         x = 2
     finally:
-        assert_type(x, Literal[2])
+        assert_type(x, Literal[1, 2])
 
 def raises(flag: bool) -> None:
     x = 1
@@ -1759,7 +1758,7 @@ def raises(flag: bool) -> None:
             raise ValueError()
         x = 2
     finally:
-        assert_type(x, Literal[2])
+        assert_type(x, Literal[1, 2])
 
 def breaks(flag: bool) -> None:
     while True:
@@ -1769,7 +1768,7 @@ def breaks(flag: bool) -> None:
                 break
             x = 2
         finally:
-            assert_type(x, Literal[2])
+            assert_type(x, Literal[1, 2])
 
 def continues(flag: bool) -> None:
     for _ in range(3):
@@ -1779,7 +1778,7 @@ def continues(flag: bool) -> None:
                 continue
             x = 2
         finally:
-            assert_type(x, Literal[2])
+            assert_type(x, Literal[1, 2])
 
 def handler_returns() -> None:
     x = 1
@@ -1789,7 +1788,7 @@ def handler_returns() -> None:
         x = 3
         return
     finally:
-        assert_type(x, Literal[2])
+        assert_type(x, Literal[2, 3])
 
 def nested(flag: bool) -> None:
     x = 1
@@ -1799,9 +1798,9 @@ def nested(flag: bool) -> None:
                 return
             x = 2
         finally:
-            assert_type(x, Literal[2])
+            assert_type(x, Literal[1, 2])
     finally:
-        assert_type(x, Literal[2])
+        assert_type(x, Literal[1, 2])
 "#,
 );
 
@@ -1904,6 +1903,212 @@ def every_path_exits(flag: bool) -> None:
     finally:
         print(flag)
     print(flag)  # E: This code is unreachable
+"#,
+);
+
+// The code after the statement continues from the flow that reached the end of the `try` body,
+// so it keeps the names that the `finally` body assigns but not the ones it only narrows.
+testcase!(
+    bug = "Narrowing in a `finally` body is lost after a flow left the `try` early",
+    test_finally_narrowing_after_early_exit,
+    r#"
+from typing import assert_type
+
+def f(y: int | None, flag: bool) -> None:
+    try:
+        if flag:
+            return
+    finally:
+        assert y is not None
+    assert_type(y, int | None)
+"#,
+);
+
+testcase!(
+    test_finally_flows_that_do_not_leave_try,
+    r#"
+from contextlib import suppress
+
+def caught_by_own_handler() -> None:
+    try:
+        raise ValueError()
+    except ValueError:
+        x = 1
+    finally:
+        print(x)
+
+def caught_by_inner_handler() -> None:
+    try:
+        try:
+            raise ValueError()
+        except ValueError:
+            x = 1
+    finally:
+        print(x)
+
+def inner_normal_path(flag: bool) -> None:
+    try:
+        try:
+            if flag:
+                x = 1
+                return
+        finally:
+            pass
+        x = 2
+    finally:
+        print(x)
+
+def name_not_assigned_in_finally(flag: bool) -> int:
+    try:
+        sent = 1
+    except OSError:
+        return 2
+    finally:
+        if flag:
+            print(flag)
+    return sent
+
+def suppressed_by_context_manager() -> None:
+    try:
+        with suppress(ValueError):
+            raise ValueError()
+        x = 1
+    finally:
+        print(x)
+"#,
+);
+
+testcase!(
+    test_finally_runs_on_more_early_exits,
+    r#"
+from typing import assert_type, Literal
+
+def handler_reraises() -> None:
+    try:
+        resp = int("1")
+    except ValueError:
+        raise
+    finally:
+        print(resp)  # E: `resp` may be uninitialized
+
+def raises_in_else(flag: bool) -> None:
+    x = 1
+    try:
+        pass
+    except ValueError:
+        pass
+    else:
+        if flag:
+            raise ValueError()
+        x = 2
+    finally:
+        assert_type(x, Literal[1, 2])
+
+def break_inside_statement(flag: bool) -> None:
+    x = 1
+    try:
+        for _ in range(3):
+            if flag:
+                break
+        x = 2
+    finally:
+        assert_type(x, Literal[2])
+
+def break_through_two_finally_bodies(flag: bool) -> None:
+    while True:
+        x = 1
+        try:
+            try:
+                if flag:
+                    break
+                x = 2
+            finally:
+                assert_type(x, Literal[1, 2])
+        finally:
+            assert_type(x, Literal[1, 2])
+
+def returns_in_inner_finally(flag: bool) -> None:
+    x = 1
+    try:
+        try:
+            x = 2
+        finally:
+            if flag:
+                return
+        x = 3
+    finally:
+        assert_type(x, Literal[2, 3])
+"#,
+);
+
+testcase!(
+    test_finally_attribute_assignment_after_early_exit,
+    r#"
+class C:
+    x: int | None = None
+    y: int = 0
+
+def f(c: C, flag: bool) -> None:
+    c.x = 1
+    try:
+        if flag:
+            return
+    finally:
+        c.x = None
+    c.x + 1  # E: `+` is not supported between `None` and `Literal[1]`
+
+class D:
+    x: int = 0
+
+class E:
+    x: int = 0
+    def only_e(self) -> None: ...
+
+def keeps_narrow_of_name(e: E | D) -> None:
+    try:
+        if isinstance(e, D):
+            return
+    finally:
+        e.x = 1
+    e.only_e()
+
+def keeps_narrow_of_name_conditional(e: E | None) -> int:
+    try:
+        if e is None:
+            return 0
+    finally:
+        if e is not None:
+            e.x = 1
+    return e.x
+
+def keeps_other_attribute_narrows(c: C, flag: bool) -> int:
+    try:
+        if c.x is None:
+            return 0
+        if flag:
+            return 1
+    finally:
+        c.y = 1
+    return c.x
+"#,
+);
+
+// The `finally` body is bound once, on the merge of every flow that reaches it, so a name it
+// assigns only on some paths keeps the values of the flows that left early.
+testcase!(
+    bug = "A conditional assignment in `finally` keeps the types of early exits from the `try`",
+    test_finally_conditional_assignment_after_early_exit,
+    r#"
+from typing import assert_type
+
+def f(x: int | None, flag: bool) -> None:
+    try:
+        if x is None:
+            return
+    finally:
+        if flag:
+            x = 0
+    assert_type(x, int | None)
 "#,
 );
 

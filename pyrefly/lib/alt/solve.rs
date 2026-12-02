@@ -6753,6 +6753,25 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
     }
 
+    /// Handle `Binding::ClearFacets` in binding_to_type_info.
+    /// The `#[inline(never)]` annotation is intentional to reduce stack frame size.
+    #[inline(never)]
+    fn binding_to_type_info_clear_facets(
+        &self,
+        idx: Idx<Key>,
+        attributes: Option<&[Name]>,
+    ) -> TypeInfo {
+        let mut type_info = self.get_idx(idx).clone();
+        let Some(attributes) = attributes else {
+            return TypeInfo::of_ty(type_info.into_ty());
+        };
+        for attribute in attributes {
+            type_info
+                .update_for_assignment(&Vec1::new(FacetKind::Attribute(attribute.clone())), None);
+        }
+        type_info
+    }
+
     /// Handle `Binding::Delete` in binding_to_type_info.
     /// The `#[inline(never)]` annotation is intentional to reduce stack frame size.
     #[inline(never)]
@@ -6960,6 +6979,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 self.binding_to_type_info_assign_to_subscript(&x.0, &x.1, errors)
             }
             Binding::Delete(x) => self.binding_to_type_info_delete(x, errors),
+            Binding::ClearFacets(x) => self.binding_to_type_info_clear_facets(x.0, x.1.as_deref()),
             Binding::OuterClassTypeParameter(source, range) => {
                 self.binding_to_type_info_outer_class_type_parameter(*source, *range, errors)
             }
@@ -7450,6 +7470,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             | Binding::AssignToAttribute(..)
             | Binding::AssignToSubscript(..)
             | Binding::Delete(..)
+            | Binding::ClearFacets(..)
             | Binding::OuterClassTypeParameter(..)
             | Binding::PossibleLegacyTParam(..) => {
                 // These forms require propagating attribute narrowing information, so they

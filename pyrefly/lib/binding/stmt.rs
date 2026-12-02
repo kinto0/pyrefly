@@ -37,6 +37,7 @@ use ruff_python_ast::visitor::walk_expr;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
+use starlark_map::small_map::SmallMap;
 use starlark_map::small_set::SmallSet;
 
 use crate::binding::binding::AnnAssignHasValue;
@@ -81,6 +82,7 @@ use crate::binding::narrow::NarrowOp;
 use crate::binding::narrow::NarrowOps;
 use crate::binding::narrow::identifier_and_chain_prefix_for_expr;
 use crate::binding::polars::polars_column_mutation;
+use crate::binding::scope::FinallyWrites;
 use crate::binding::scope::FlowStyle;
 use crate::binding::scope::LoopExit;
 use crate::binding::scope::Scope;
@@ -92,6 +94,7 @@ use crate::export::definitions::MutableCaptureKind;
 use crate::export::special::SpecialExport;
 use crate::state::loader::FindingOrError;
 use crate::types::alias::resolve_typeshed_alias;
+use crate::types::facet::UnresolvedFacetKind;
 use crate::types::quantified::QuantifiedAnchor;
 use crate::types::quantified::QuantifiedKind;
 use crate::types::special_form::SpecialForm;
@@ -251,6 +254,36 @@ impl<'a> Visitor<'a> for WithFacetRoots {
                 self.names.insert(root.id);
             } else {
                 self.unknown = true;
+            }
+        }
+        walk_expr(self, expr);
+    }
+}
+
+/// The attributes and items assigned through each name, as in [`FinallyWrites::facets`].
+#[derive(Default)]
+struct FacetWrites(SmallMap<Name, Option<SmallSet<Name>>>);
+
+impl<'a> Visitor<'a> for FacetWrites {
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        let is_write = match expr {
+            Expr::Attribute(attr) => matches!(attr.ctx, ExprContext::Store | ExprContext::Del),
+            Expr::Subscript(subscript) => {
+                matches!(subscript.ctx, ExprContext::Store | ExprContext::Del)
+            }
+            _ => false,
+        };
+        // A write with no root name narrows nothing, so it has nothing to forget.
+        if is_write && let Some((root, chain)) = identifier_and_chain_prefix_for_expr(expr) {
+            let attributes = self
+                .0
+                .entry(root.id)
+                .or_insert_with(|| Some(SmallSet::new()));
+            match (attributes.as_mut(), chain.first()) {
+                (Some(names), Some(UnresolvedFacetKind::Attribute(name))) => {
+                    names.insert(name.clone());
+                }
+                _ => *attributes = None,
             }
         }
         walk_expr(self, expr);
@@ -865,6 +898,7 @@ impl<'a> BindingsBuilder<'a> {
                 "Invalid `return` outside of a function".to_owned(),
             );
         }
+        self.scopes.record_try_exit(false);
         self.scopes.mark_flow_termination(TerminationKind::Jump);
     }
 
@@ -2036,6 +2070,7 @@ impl<'a> BindingsBuilder<'a> {
                 } else {
                     // If there's no exception raised, don't bother checking the cause.
                 }
+                self.scopes.record_try_exit(true);
                 self.scopes.mark_flow_termination(TerminationKind::Raise);
             }
             Stmt::Try(x) => {
@@ -2045,6 +2080,10 @@ impl<'a> BindingsBuilder<'a> {
                 // A `finally` body that assigns attributes directly initializes them on the paths
                 // of the `return`s inside the statement too.
                 let before_try = self.scopes.finally_return_statuses(&x.finalbody);
+                let has_finally = !x.finalbody.is_empty();
+                if has_finally {
+                    self.scopes.enter_try_with_finally();
+                }
                 self.start_fork_and_branch(x.range);
 
                 // We branch before the body, conservatively assuming that any statement can fail
@@ -2169,7 +2208,29 @@ impl<'a> BindingsBuilder<'a> {
                     self.finish_branch();
                 }
 
-                self.finish_exhaustive_fork();
+                let finally_start = if has_finally {
+                    self.finish_try_fork_with_finally()
+                } else {
+                    self.finish_exhaustive_fork();
+                    None
+                };
+                // What the `finally` body assigns matters only when a flow left the statement early.
+                let finally_writes = finally_start.as_ref().map(|_| {
+                    let mut facets = FacetWrites::default();
+                    facets.visit_body(&x.finalbody);
+                    FinallyWrites {
+                        names: Definitions::new(
+                            &x.finalbody,
+                            self.module_info.name(),
+                            self.module_info.path().is_init(),
+                            self.sys_info.dupe(),
+                        )
+                        .definitions
+                        .into_keys()
+                        .collect(),
+                        facets: facets.0,
+                    }
+                });
                 self.scopes.enter_finally();
                 // A finally suite executes before control leaves a terminating try/except,
                 // so bind it as reachable and put the termination back afterwards. Leave a
@@ -2182,12 +2243,15 @@ impl<'a> BindingsBuilder<'a> {
                 };
                 // The `finally` body also runs when the last statement before it raises, so a
                 // leading `return` must not take that statement's termination key.
-                if !x.finalbody.is_empty() {
+                if has_finally {
                     self.scopes.set_last_stmt_expr(None);
                 }
                 let returns =
                     before_try.map(|before_try| (before_try, self.scopes.take_method_returns()));
                 self.stmts(x.finalbody, parent);
+                if let Some((finally_start, finally_writes)) = finally_start.zip(finally_writes) {
+                    self.finish_finally(finally_start, &finally_writes, x.range);
+                }
                 if let Some((before_try, returns)) = returns {
                     self.scopes.finish_try_returns(before_try, returns);
                 }
