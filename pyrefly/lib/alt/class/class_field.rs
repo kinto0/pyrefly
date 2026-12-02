@@ -834,17 +834,27 @@ impl ClassField {
 
     /// Instantiate a field read from an unspecialized class definition.
     ///
-    /// `self_type` supplies the member receiver. Bind `cls_tparams` on exposed callable signatures
-    /// so they can be inferred when the callable is used. A non-callable reference to class
-    /// parameters sets `ambiguous`, allowing the caller to reject generic data read on the class.
+    /// `self_type` supplies the member receiver and `class_args` selects class parameters to
+    /// specialize. Bind `cls_tparams` on exposed callable signatures that still reference them,
+    /// allowing those parameters to be inferred at the later call.
+    /// A non-callable reference to class parameters sets `ambiguous`, allowing the caller to reject
+    /// generic data read on the class.
     fn instantiate_for_class_tparams(
         &self,
         cls_tparams: Option<Arc<TParams>>,
         self_type: Type,
+        class_args: &SmallMap<&Quantified, Type>,
         ambiguous: &mut bool,
     ) -> Self {
         self.instantiate_helper(&mut |ty| {
+            // Re-express the field for this access: bind member Self to the receiver and replace
+            // the class parameters selected by the caller. Unspecified parameters remain symbolic
+            // for callable binding below. Self is replaced first so Self introduced by a declared
+            // default is not rebound to this receiver.
             ty.subst_self_type_mut(&self_type);
+            if !class_args.is_empty() {
+                ty.subst_mut_fn(&mut |param| class_args.get(param).cloned());
+            }
             let add_class_tparams = |ty: &mut Type| {
                 ty.transform_toplevel_callable_signatures(|callable, tparams| {
                     let Some(cls_tparams) = &cls_tparams else {
@@ -4307,7 +4317,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             Some(targs) => field.instantiate_for_class_targs(targs, self_type, &mut ambiguous),
             None => {
                 let tparams = self.get_class_tparams(cls.class_object()).map(Dupe::dupe);
-                field.instantiate_for_class_tparams(tparams, self_type, &mut ambiguous)
+                field.instantiate_for_class_tparams(
+                    tparams,
+                    self_type,
+                    &SmallMap::new(),
+                    &mut ambiguous,
+                )
             }
         };
         match field.0 {
