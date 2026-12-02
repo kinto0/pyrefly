@@ -8,6 +8,98 @@
 use crate::test::util::TestEnv;
 use crate::testcase;
 
+testcase!(
+    test_negative_mutual_variance_is_invariant_from_either_root,
+    r#"
+class A[T]:
+    def put(self, value: "B[T]") -> None: ...
+
+class B[T]:
+    def put(self, value: A[T]) -> None: ...
+
+def left_first(a: A[object], b: B[object]) -> None:
+    x: A[int] = a  # E: not assignable
+    y: B[int] = b  # E: not assignable
+
+def right_first(a: A[object], b: B[object]) -> None:
+    y: B[int] = b  # E: not assignable
+    x: A[int] = a  # E: not assignable
+"#,
+);
+
+testcase!(
+    bug = "Declared covariance must not erase a recursive variance constraint",
+    test_recursive_variance_union_cannot_assume_declaration,
+    r#"
+from typing import Generic, TypeVar
+
+Co = TypeVar('Co', covariant=True)
+
+class Recursive(Generic[Co]):
+    def put(self, value: "Recursive[Co] | Recursive[object]") -> None: ...
+
+class RecursiveField(Generic[Co]):
+    value: Co
+    def put(self, value: "RecursiveField[Co] | RecursiveField[object]") -> None: ...
+"#,
+);
+
+testcase!(
+    bug = "Declared variance ignores mixed callable and data members",
+    test_declared_variance_mixed_member_ownership,
+    r#"
+from typing import Generic, TypeVar, cast
+
+T_co = TypeVar('T_co', covariant=True)
+def flag() -> bool: ...
+
+class FieldOnly(Generic[T_co]):
+    if flag():
+        def member(self) -> T_co: ...
+    else:
+        member = cast(list[T_co], [])
+
+class MethodAndField(Generic[T_co]):
+    if flag():
+        def member(self, value: T_co) -> None: ...
+    else:
+        member = cast(list[T_co], [])
+"#,
+);
+
+testcase!(
+    bug = "Declared variance misses conflicts between recursive type arguments",
+    test_declared_variance_preserves_recursive_public_contract,
+    r#"
+from typing import Generic, TypeVar
+
+T_contra = TypeVar('T_contra', contravariant=True)
+A = TypeVar('A')
+B_co = TypeVar('B_co', covariant=True)
+
+class ContraSelf(Generic[T_contra]):
+    def again(self) -> 'ContraSelf[T_contra]': ...
+
+class FixedAndCov(Generic[A, B_co]):
+    def swap(self) -> 'FixedAndCov[B_co, A]': ...
+
+class PositivePeer[T]:
+    def again(self) -> 'ContraPeer[T]': ...
+
+class ContraPeer(Generic[T_contra]):
+    def again(self) -> PositivePeer[T_contra]: ...
+
+def contra_view(value: ContraSelf[object]) -> None:
+    view: ContraSelf[int] = value
+    returned: ContraSelf[int] = view.again()
+
+def swap_view(value: FixedAndCov[str, int]) -> None:
+    view: FixedAndCov[str, object] = value
+    # A declared invariant, so this requires an invariant first argument.
+    returned: FixedAndCov[object, str] = view.swap()
+"#,
+);
+
 fn proxy_method_env() -> TestEnv {
     TestEnv::one_with_path(
         "shape_extensions",
@@ -1185,6 +1277,101 @@ class C(Generic[T_co]):
     def f(self, x: T_co) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
     "#,
 );
+
+// Check the requirements of each declared class parameter, not just direct method annotations.
+testcase!(
+    bug = "Nested annotations and data fields do not constrain declared variance",
+    test_declared_variance_member_requirements,
+    r#"
+from dataclasses import dataclass
+from typing import Final, Generic, TypeVar
+
+Co = TypeVar("Co", covariant=True)
+Contra = TypeVar("Contra", contravariant=True)
+Inv = TypeVar("Inv")
+
+class Conservative(Generic[Inv]):
+    def get(self) -> Inv: ...
+
+class Unused(Generic[Co]): ...
+
+class FieldOnly(Generic[Co]):
+    value: Co
+    def get(self) -> Co: ...
+
+class FieldAndMethod(Generic[Co]):
+    value: Co
+    def put(self, value: tuple[Co, ...]) -> None: ...
+
+class RecursiveFieldOnly(Generic[Co]):
+    value: Co
+    def put(self, value: "RecursiveFieldOnly[Co]") -> None: ...
+
+class RecursiveGrounded(Generic[Co]):
+    def get(self) -> Co: ...
+    def put(self, value: "RecursiveGrounded[Co]") -> None: ...
+
+class ReadOnly(Generic[Co]):
+    _private: Co
+    def __init__(self, value: Co) -> None:
+        self.final: Final[Co] = value
+
+@dataclass(frozen=True)
+class Frozen(Generic[Co]):
+    value: Co
+
+class PrivateFieldOnly(Generic[Contra]):
+    _value: Contra
+"#,
+);
+
+testcase!(
+    bug = "Unused protocol parameters should not suggest covariance",
+    test_declared_variance_protocol_contract,
+    r#"
+from typing import Protocol, TypeVar
+
+Co = TypeVar("Co", covariant=True)
+Contra = TypeVar("Contra", contravariant=True)
+Inv = TypeVar("Inv")
+
+class UnusedInvariant(Protocol[Inv]): ...  # E: could be covariant
+class UnusedCovariant(Protocol[Co]): ...
+class UnusedContravariant(Protocol[Contra]): ...
+
+class Producer(Protocol[Inv]):  # E: could be covariant
+    def get(self) -> Inv: ...
+
+class Consumer(Protocol[Inv]):  # E: could be contravariant
+    def put(self, value: Inv) -> None: ...
+
+class ReadWrite(Protocol[Co]):
+    def get(self) -> Co: ...
+    def put(self, value: Co) -> None: ...  # E: `Co` is covariant but is used in contravariant position
+
+class ProtocolField(Protocol[Co]):
+    value: Co
+
+class Invariant(Protocol[Inv]):
+    value: Inv
+"#,
+);
+
+testcase!(
+    bug = "An inferred base parameter is not checked at its converged variance",
+    test_declared_variance_inferred_base_requirements,
+    r#"
+from typing import Generic, TypeVar
+
+Co = TypeVar("Co", covariant=True)
+
+class Sink[T]:
+    def put(self, value: T) -> None: ...
+
+class Bad(Generic[Co], Sink[Co]): ...
+"#,
+);
+
 testcase!(
     bug = "A stored callable's type parameter must not constrain its enclosing class",
     test_nested_callable_variance_parameter_identity,
@@ -1198,6 +1385,35 @@ class Wrapper[T]:
 def check(narrow: Wrapper[int], wide: Wrapper[object]) -> None:
     a: Wrapper[object] = narrow  # E: not assignable
     b: Wrapper[int] = wide  # E: not assignable
+"#,
+);
+
+testcase!(
+    bug = "Absorbed union arms should not contribute variance",
+    test_absorbed_union_variance_requirements,
+    r#"
+from typing import Sequence
+
+class Parent: ...
+class Child(Parent): ...
+class Grandchild(Child): ...
+
+class Box[T: Child]:
+    def get(self) -> T: ...
+    def put(self, value: T | Parent) -> None: ...
+
+class Nested[T]:
+    def get(self) -> T: ...
+    def put(self, value: Sequence[T] | Sequence[object]) -> None: ...
+
+class ViaObject[T]:
+    def get(self) -> T: ...
+    def put(self, value: list[T] | object) -> None: ...
+
+def check(box: Box[Grandchild], nested: Nested[int], wrapped: ViaObject[int]) -> None:
+    bounded: Box[Child] = box  # E: not assignable
+    a: Nested[object] = nested  # E: not assignable
+    b: ViaObject[object] = wrapped  # E: not assignable
 "#,
 );
 
@@ -1244,6 +1460,37 @@ def check(f: Forward[int, int], r: Reverse[int, int],
 );
 
 // The declared root should not be assumed covariant on a recursive edge to itself.
+testcase!(
+    bug = "Phantom arguments are compared invariantly and constrain their wrappers",
+    test_phantom_and_recursive_variance,
+    r#"
+from typing import Generic, Protocol, TypeVar
+
+Co = TypeVar("Co", covariant=True)
+Inv = TypeVar("Inv")
+
+class Phantom[T]: ...
+
+class Wrap[T]:
+    def get(self) -> Phantom[T]: ...
+
+class Recursive[T]:
+    def put(self, value: "Recursive[T]") -> None: ...
+
+class Declared(Generic[Co]):
+    def put(self, value: Recursive[Co]) -> None: ...
+
+class UnusedThroughPhantom(Protocol[Inv]):  # E: could be covariant
+    def get(self) -> Phantom[Inv]: ...
+
+def compare(p: Phantom[int], q: Phantom[str], w: Wrap[int], r: Recursive[int]) -> None:
+    a: Phantom[str] = p  # E: not assignable
+    b: Phantom[int] = q  # E: not assignable
+    c: Wrap[str] = w  # E: not assignable
+    d: Recursive[str] = r  # E: not assignable
+"#,
+);
+
 testcase!(
     bug = "Returned methods' bound receivers and local binders should not constrain variance",
     test_variance_returned_method_receiver,
