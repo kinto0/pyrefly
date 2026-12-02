@@ -6528,40 +6528,38 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         join_style: &JoinStyle<Idx<Key>>,
         branches: &[BranchInfo],
     ) -> TypeInfo {
-        if branches.len() == 1 {
-            self.get_idx(branches[0].value_key).clone()
-        } else {
-            let type_infos: Vec<_> = branches
-                .iter()
-                .filter_map(|branch| {
-                    // Filter branches based on type-based termination (Never/NoReturn)
-                    let t = self.get_idx(branch.value_key);
-                    if let Some(term_key) = branch.termination_key
-                        && self.get_idx(term_key).ty().is_never()
-                    {
-                        None
-                    } else {
-                        Some(t)
-                    }
-                })
-                .filter_map(|t| {
-                    // Filter out all `@overload`-decorated types except the one that
-                    // accumulates all signatures into a Type::Overload.
-                    if matches!(t.ty(), Type::Overload(_)) || !t.ty().is_overload() {
-                        Some(t.clone())
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-
-            TypeInfo::join(
-                type_infos,
-                &|ts| self.unions(ts),
-                &|got, want| self.is_subset_eq(got, want),
-                join_style.map(|idx| self.get_idx(*idx)),
-            )
+        // A single branch is its own answer, without solving the base of the join.
+        if let [branch] = branches {
+            return self.get_idx(branch.value_key).clone();
         }
+        TypeInfo::join(
+            self.phi_branch_answers(branches)
+                .map(|(_, answer)| answer.clone())
+                .collect(),
+            &|ts| self.unions(ts),
+            &|got, want| self.is_subset_eq(got, want),
+            join_style.map(|idx| self.get_idx(*idx)),
+        )
+    }
+
+    /// The answers of the branches that a `Phi` joins, each with its branch. A single branch is
+    /// always joined. Otherwise a branch is left out when its termination key solves to `Never`
+    /// (such as a `NoReturn` call), or when it is an `@overload` signature other than the one
+    /// that accumulates all of them.
+    pub(crate) fn phi_branch_answers<'b>(
+        &'b self,
+        branches: &'b [BranchInfo],
+    ) -> impl Iterator<Item = (&'b BranchInfo, &'answer TypeInfo)> + 'b {
+        let filtered = branches.len() > 1;
+        branches.iter().filter_map(move |branch| {
+            let answer = self.get_idx(branch.value_key);
+            let joined = !filtered
+                || (branch
+                    .termination_key
+                    .is_none_or(|key| !self.get_idx(key).ty().is_never())
+                    && (matches!(answer.ty(), Type::Overload(_)) || !answer.ty().is_overload()));
+            joined.then_some((branch, answer))
+        })
     }
 
     /// Handle `Binding::LoopPhi` in binding_to_type_info - join loop branches.

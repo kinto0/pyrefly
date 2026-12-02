@@ -1716,11 +1716,9 @@ def check(value: Mixed[int], left: Left[int], wide: Left[object]) -> None:
 "#,
 );
 
-// A field joined from several class-body assignments is reported at its first assignment,
-// even when only a later one contradicts the declaration, and two offending assignments share
-// one report.
+// A field joined from several class-body assignments is reported at each assignment whose own
+// value supplies a contradicting arm of the field's type.
 testcase!(
-    bug = "A joined field is reported at its first assignment, not each offending one",
     test_declared_variance_joined_field_sites,
     r#"
 from typing import Generic, TypeVar, cast
@@ -1730,27 +1728,26 @@ def flag() -> bool: ...
 
 class Joined(Generic[Co]):
     if flag():
-        value = 0  # E: is used in invariant position
+        value = 0
     else:
-        value = cast(list[Co], [])
+        value = cast(list[Co], [])  # E: is used in invariant position
 
 class TwoBad(Generic[Co]):
     if flag():
         value = cast(set[Co], set())  # E: is used in invariant position
     else:
-        value = cast(list[Co], [])
+        value = cast(list[Co], [])  # E: is used in invariant position
 
 class SameTwice(Generic[Co]):
     if flag():
         value = cast(list[Co], [])  # E: is used in invariant position
     else:
-        value = cast(list[Co], [])
+        value = cast(list[Co], [])  # E: is used in invariant position
 "#,
 );
 
-// Suppressing one offending assignment of a joined field should leave the others reported.
+// Suppressing one offending assignment of a joined field leaves the others reported.
 testcase!(
-    bug = "An ignore on one offending assignment of a joined field is not per site",
     test_declared_variance_joined_field_ignores,
     r#"
 from typing import Generic, TypeVar, cast
@@ -1760,7 +1757,7 @@ def flag() -> bool: ...
 
 class JoinedIgnored(Generic[Co]):
     if flag():
-        value = 0  # E: is used in invariant position
+        value = 0
     else:
         value = cast(list[Co], [])  # pyrefly: ignore[invalid-variance-data-field]
 
@@ -1768,7 +1765,7 @@ class IgnoreFirst(Generic[Co]):
     if flag():
         value = cast(set[Co], set())  # pyrefly: ignore[invalid-variance-data-field]
     else:
-        value = cast(list[Co], [])
+        value = cast(list[Co], [])  # E: is used in invariant position
 
 class IgnoreSecond(Generic[Co]):
     if flag():
@@ -1778,9 +1775,9 @@ class IgnoreSecond(Generic[Co]):
 "#,
 );
 
-// A join whose inputs include another join cannot be attributed to single assignments.
+// A join whose inputs include another join cannot be attributed to single assignments, so it is
+// reported, and suppressed, once at its start.
 testcase!(
-    bug = "An unattributed join is reported at its first assignment, not the join",
     test_declared_variance_unattributed_join,
     r#"
 from typing import Generic, TypeVar, cast
@@ -1789,9 +1786,9 @@ Co = TypeVar("Co", covariant=True)
 def flag() -> bool: ...
 
 class Nested(Generic[Co]):
-    if flag():
+    if flag():  # E: is used in invariant position
         if flag():
-            value = cast(list[Co], [])  # E: is used in invariant position
+            value = cast(list[Co], [])
         else:
             value = 0
     else:
@@ -1800,7 +1797,7 @@ class Nested(Generic[Co]):
 class NestedIgnored(Generic[Co]):
     if flag():  # pyrefly: ignore[invalid-variance-data-field]
         if flag():
-            value = cast(list[Co], [])  # E: is used in invariant position
+            value = cast(list[Co], [])
         else:
             value = 0
     else:
@@ -1810,7 +1807,6 @@ class NestedIgnored(Generic[Co]):
 
 // Reassignments and private fields join their assignments the same way.
 testcase!(
-    bug = "A joined field is reported at its first assignment, not each offending one",
     test_declared_variance_joined_reassignment_and_private_field,
     r#"
 from typing import Callable, Generic, TypeVar, cast
@@ -1819,15 +1815,15 @@ Co = TypeVar("Co", covariant=True)
 def flag() -> bool: ...
 
 class Reassigned(Generic[Co]):
-    value = 0  # E: is used in invariant position
+    value = 0
     if flag():
-        value = cast(list[Co], [])
+        value = cast(list[Co], [])  # E: is used in invariant position
 
 class Private(Generic[Co]):
     if flag():
-        _value = 0  # E: is used in contravariant position
+        _value = 0
     else:
-        _value = cast(tuple[Callable[[Co], None]], ())
+        _value = cast(tuple[Callable[[Co], None]], ())  # E: is used in contravariant position
 "#,
 );
 

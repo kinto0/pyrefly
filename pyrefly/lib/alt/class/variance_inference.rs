@@ -22,7 +22,10 @@ use starlark_map::small_set::SmallSet;
 
 use crate::alt::answers::LookupAnswer;
 use crate::alt::answers_solver::AnswersSolver;
+use crate::alt::class::class_field::ClassBodyJoin;
+use crate::alt::class::class_field::ClassField;
 use crate::alt::class::class_field::ClassFieldVariance;
+use crate::binding::binding::KeyClassField;
 use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
 use crate::types::callable::Params;
@@ -348,6 +351,17 @@ fn initial_inference_map(tparams: Option<&TParams>) -> InferenceMap {
 enum VariancePhase {
     Structural,
     Nominal,
+}
+
+/// The direction in which a data field uses its type: covariant when it cannot be written
+/// through the class's public interface, and invariant otherwise.
+fn data_field_path(name: &Name, field: &ClassField, read_only: bool) -> VariancePath {
+    let private = name.starts_with('_') && !name.ends_with("__");
+    VariancePath::grounded(if private || read_only || field.is_final() {
+        DirectionalVariance::Covariant
+    } else {
+        DirectionalVariance::Invariant
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -719,13 +733,6 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState, VarianceSource<'_>),
     ) {
-        fn is_private_field(name: &Name) -> bool {
-            let starts_with_underscore = name.starts_with('_');
-            let ends_with_double_underscore = name.ends_with("__");
-
-            starts_with_underscore && !ends_with_double_underscore
-        }
-
         for (base_type, position) in self
             .get_base_types_for_class(class)
             .iter_all_with_positions()
@@ -762,13 +769,8 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                 ClassFieldVariance::Field { ty, read_only }
                     if without_data_fields != Some(class) =>
                 {
-                    let variance = if is_private_field(name) || read_only || field.is_final() {
-                        DirectionalVariance::Covariant
-                    } else {
-                        DirectionalVariance::Invariant
-                    };
                     self.on_type(
-                        VariancePath::grounded(variance),
+                        data_field_path(name, field, read_only),
                         ty,
                         on_edge,
                         &mut |q, state| {
@@ -967,15 +969,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         self.on_class(
             without_data_fields,
             class,
-            &mut |dependency, param| {
-                Self::edge_variance(
-                    coefficients,
-                    dependency,
-                    self.get_class_tparams(dependency).map(|p| &**p),
-                    param,
-                    VariancePhase::Nominal,
-                )
-            },
+            &mut self.nominal_edge(coefficients),
             &mut |param, state, source| {
                 if let Some(requirement) = required.get_mut(param) {
                     requirement.record(state.effective(), source);
@@ -983,6 +977,22 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             },
         );
         required
+    }
+
+    /// A class's argument directions once the coefficients are complete.
+    fn nominal_edge<'s>(
+        &'s self,
+        coefficients: &'s VarianceEnv,
+    ) -> impl FnMut(&Class, &Quantified) -> InferenceState + 's {
+        move |dependency, param| {
+            Self::edge_variance(
+                coefficients,
+                dependency,
+                self.get_class_tparams(dependency).map(|p| &**p),
+                param,
+                VariancePhase::Nominal,
+            )
+        }
     }
 
     /// Compare declared variance to the same structural requirements used by inference.
@@ -1092,26 +1102,38 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 let mut reported: SmallSet<TextRange> = SmallSet::new();
                 for witness in &witnesses.bad_uses {
                     let (range, subject) = self.variance_witness(class, &witness.source);
-                    // A synthetic member has no range of its own. Fall back to the class
-                    // rather than pointing at an unrelated span.
-                    let range = range.unwrap_or_else(|| class.range(self));
-                    if !reported.insert(range) {
-                        continue;
+                    let sites = match &witness.source {
+                        // Root data fields are omitted from the reduced readout, so their
+                        // source witnesses always belong to the full coefficients.
+                        VarianceSource::DataField(field) => self.data_field_sites(
+                            class,
+                            field,
+                            param,
+                            declared,
+                            &env,
+                            witness.variance,
+                        ),
+                        VarianceSource::Base(_) | VarianceSource::Method(..) => None,
+                    };
+                    // Synthetic members have no source range; ordinary sites need no allocation.
+                    let fallback = [(range.unwrap_or_else(|| class.range(self)), witness.variance)];
+                    for &(range, variance) in sites.as_deref().unwrap_or(&fallback) {
+                        if !reported.insert(range) {
+                            continue;
+                        }
+                        errors
+                            .error_builder(
+                                range,
+                                kind,
+                                format!(
+                                    "Type variable {name} in class `{class_name}` is declared {declared}, but is used in {variance} position",
+                                ),
+                            )
+                            .with_detail(format!(
+                                "{subject} uses this type variable in {variance} position",
+                            ))
+                            .emit();
                     }
-                    errors
-                        .error_builder(
-                            range,
-                            kind,
-                            format!(
-                                "Type variable {name} in class `{class_name}` is declared {declared}, but is used in {} position",
-                                witness.variance
-                            ),
-                        )
-                        .with_detail(format!(
-                            "{subject} uses this type variable in {} position",
-                            witness.variance
-                        ))
-                        .emit();
                 }
                 continue;
             }
@@ -1132,6 +1154,65 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
             error.emit();
         }
+    }
+
+    /// Where a data field that joins class-body definitions contradicts `declared`: each owned
+    /// definition supplying a contradicting arm of the field's type, or the join's start when
+    /// the join cannot be attributed. `None` when the field is not such a join.
+    fn data_field_sites(
+        &self,
+        class: &Class,
+        name: &Name,
+        param: &Quantified,
+        declared: Variance,
+        coefficients: &VarianceEnv,
+        variance: Variance,
+    ) -> Option<Vec<(TextRange, Variance)>> {
+        let field = self.get_from_class(class, &KeyClassField(class.index(), name.clone()))?;
+        let ClassFieldVariance::Field { ty, read_only } = field.variance_inference() else {
+            return None;
+        };
+        let definitions = match self.class_body_join(class, name, field)? {
+            ClassBodyJoin::Unattributed(start) => return Some(vec![(start, variance)]),
+            ClassBodyJoin::Attributed(definitions) => definitions,
+        };
+        // The readout walks exactly these arms along this path, so the contradicting ones
+        // reproduce its bad use.
+        let path = data_field_path(name, field, read_only);
+        let bad: Vec<_> = self
+            .variance_union_members(ty.as_unions())
+            .filter_map(|arm| {
+                let mut used = Variance::Bivariant;
+                self.on_type(
+                    path,
+                    arm,
+                    &mut self.nominal_edge(coefficients),
+                    &mut |q, state| {
+                        if q == param {
+                            used = used.union(state.effective());
+                        }
+                    },
+                );
+                (declared.union(used) != declared).then_some((arm, used))
+            })
+            .collect();
+        let sites: Vec<_> = definitions
+            .into_iter()
+            .filter_map(|(range, supplied)| {
+                let used = bad
+                    .iter()
+                    .filter(|(arm, _)| supplied.contains(arm))
+                    .fold(Variance::Bivariant, |used, (_, arm_used)| {
+                        used.union(*arm_used)
+                    });
+                (used != Variance::Bivariant).then_some((range, used))
+            })
+            .collect();
+        assert!(
+            !sites.is_empty(),
+            "the definitions supply every arm, including the contradicting one"
+        );
+        Some(sites)
     }
 
     fn variance_witness(

@@ -49,6 +49,7 @@ use ruff_python_ast::helpers::is_dunder;
 use ruff_python_ast::name::Name;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
+use starlark_map::Hashed;
 use starlark_map::small_map::SmallMap;
 use starlark_map::small_set::SmallSet;
 
@@ -393,6 +394,15 @@ pub enum ClassFieldVariance<'a> {
     Method(&'a Type),
     Property(&'a Type),
     Field { ty: &'a Type, read_only: bool },
+}
+
+/// How the class-body definitions of an unannotated field determine its type.
+pub(crate) enum ClassBodyJoin<'a> {
+    /// Each live definition that the field owns, with the arms of the field's type that its value
+    /// supplies. Together they supply every arm.
+    Attributed(Vec<(TextRange, Vec<&'a Type>)>),
+    /// A join whose inputs do not provably account for the field's type, at the join's start.
+    Unattributed(TextRange),
 }
 
 #[derive(Debug, Clone, TypeEq, PartialEq, Eq, Visit, VisitMut)]
@@ -3659,6 +3669,73 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             .and_then(|ann| ann.ty.clone())
             .unwrap_or(inferred_ty);
         (ty, final_annotation, is_inherited)
+    }
+
+    /// The class-body join that produced `field`, a field of a class in this module, when its
+    /// unannotated value is such a join.
+    pub(crate) fn class_body_join<'f>(
+        &self,
+        class: &Class,
+        name: &Name,
+        field: &'f ClassField,
+    ) -> Option<ClassBodyJoin<'f>> {
+        assert!(
+            class.module_path() == self.module().path(),
+            "class-body joins are read from the bindings of the class's own module"
+        );
+        let key = KeyClassField(class.index(), name.clone());
+        let idx = self.bindings().key_to_idx_hashed_opt(Hashed::new(&key))?;
+        let ClassFieldDefinition::DefinedWithoutAssign {
+            definition,
+            annotation: None,
+        } = &self.bindings().get(idx).definition
+        else {
+            return None;
+        };
+        // The stored annotation is the final one, so this also excludes an inherited annotation.
+        let (ty, None, _) = field.for_variance_inference() else {
+            return None;
+        };
+        let start = TextRange::empty(self.bindings().idx_to_key(*definition).range().start());
+        let branches = match self.bindings().get(*definition) {
+            Binding::Phi(_, branches) => branches,
+            Binding::LoopPhi(..) => return Some(ClassBodyJoin::Unattributed(start)),
+            _ => return None,
+        };
+        let arms = ty.as_unions();
+        // A value arm supplies a field arm when it is that arm, either as written or after the
+        // implicit-literal promotion the field applies to its value.
+        let field_arm = |arm: &Type| {
+            arms.iter().find(|field_arm| *field_arm == arm).or_else(|| {
+                let promoted = arm.clone().promote(self.stdlib);
+                arms.iter().find(|field_arm| **field_arm == promoted)
+            })
+        };
+        let definitions: Option<Vec<_>> = self
+            .phi_branch_answers(branches)
+            .map(|(branch, answer)| {
+                (self.bindings().class_field_for_definition(branch.value_key) == Some(&key))
+                    .then_some(())?;
+                let supplied: Option<Vec<_>> =
+                    answer.ty().as_unions().iter().map(field_arm).collect();
+                Some((
+                    self.bindings().idx_to_key(branch.value_key).range(),
+                    supplied?,
+                ))
+            })
+            .collect();
+        Some(match definitions {
+            Some(definitions)
+                if arms.iter().all(|arm| {
+                    definitions
+                        .iter()
+                        .any(|(_, supplied)| supplied.contains(&arm))
+                }) =>
+            {
+                ClassBodyJoin::Attributed(definitions)
+            }
+            _ => ClassBodyJoin::Unattributed(start),
+        })
     }
 
     /// Given an inherited annotation and possible qualifiers from a direct annotation,
