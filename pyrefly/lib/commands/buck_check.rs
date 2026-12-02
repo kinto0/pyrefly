@@ -166,6 +166,14 @@ fn compute_errors(
         let mut error_config = ErrorDisplayConfig::default();
         error_config.set_error_severity(ErrorKind::Deprecated, Severity::Ignore);
         error_config.set_error_severity(ErrorKind::UnusedIgnore, Severity::Info);
+        for kind in [
+            ErrorKind::IncompatibleComparison,
+            ErrorKind::InvalidCast,
+            ErrorKind::StringAsIterable,
+            ErrorKind::Unreachable,
+        ] {
+            error_config.set_error_severity(kind, Severity::Error);
+        }
         config.root.errors = Some(error_config);
     }
     if options.report_pysa.is_some() {
@@ -548,6 +556,34 @@ baz = 1 / 0  # pyrefly: ignore[division-by-zero]
         let (status, errors) = run_buck_check(tempdir.path(), source, &["--include-suppressed"]);
         assert_eq!(status, CommandExitStatus::Success);
         assert_eq!(summarize(&errors), vec![("bad-assignment", 1, Some(true))]);
+    }
+
+    #[test]
+    fn enabled_error_kinds_are_errors() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let source = r#"from typing import Iterable, cast
+
+def consume(xs: Iterable[str]) -> None: ...
+
+def f(x: int) -> None:
+    if x == "a":
+        pass
+    cast(str, x)
+    consume("abc")
+    return
+    print(x)
+"#;
+        // Only errors at the default `--min-severity` of `error` are written.
+        let (_, errors) = run_buck_check(tempdir.path(), source, &[]);
+        assert_eq!(
+            summarize(&errors),
+            vec![
+                ("incompatible-comparison", 6, None),
+                ("invalid-cast", 8, None),
+                ("string-as-iterable", 9, None),
+                ("unreachable", 11, None),
+            ]
+        );
     }
 
     #[test]
