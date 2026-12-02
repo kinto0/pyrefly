@@ -489,6 +489,13 @@ impl TArgs {
         self.as_slice().is_empty()
     }
 
+    /// Whether the instance carries constraints beyond its nominal type arguments.
+    pub(crate) fn has_instance_specialization(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|inner| inner.specialization.is_some())
+    }
+
     /// The Django specialization stored after the arguments.
     pub(crate) fn django(&self) -> Option<DjangoSpecialization<'_>> {
         fn class_type(ty: &Type) -> &ClassType {

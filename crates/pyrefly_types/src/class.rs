@@ -657,6 +657,11 @@ impl ClassType {
         self.1.tparams()
     }
 
+    /// Whether the instance has a specialization beyond its nominal type arguments.
+    pub fn has_instance_specialization(&self) -> bool {
+        self.1.has_instance_specialization()
+    }
+
     pub fn targs(&self) -> &TArgs {
         &self.1
     }

@@ -11,7 +11,6 @@ use crate::testcase;
 
 // Writable TypedDict keys use structural consistency even with a declared covariant axis.
 testcase!(
-    bug = "TypedDict union arms are not nominally absorbed",
     test_union_absorption_typed_dict,
     r#"
 from typing import Generic, TypeVar, TypedDict
@@ -28,7 +27,7 @@ class Holder[T]:
     def get(self) -> Data[T] | Data[object]: ...
 
 def view(holder: Holder[Animal]) -> Holder[Cat]:
-    return holder
+    return holder  # E: not assignable
 
 def check_dict(value: Data[Animal]) -> Data[Cat] | Data[object]:
     return value  # E: not assignable
@@ -36,7 +35,6 @@ def check_dict(value: Data[Animal]) -> Data[Cat] | Data[object]:
 );
 
 django_testcase!(
-    bug = "Projected row union arms are not nominally absorbed",
     test_union_absorption_projected_row,
     r#"
 from typing import Any, Generic, TypeVar, assert_type, cast
@@ -60,7 +58,7 @@ class Holder[T]:
 
 def view(holder: Holder[object]) -> Holder[int]:
     holder.get().marker  # E: has no attribute `marker`
-    return holder
+    return holder  # E: not assignable
 "#,
 );
 

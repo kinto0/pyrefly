@@ -29,6 +29,7 @@ use crate::types::callable::Params;
 use crate::types::class::Class;
 use crate::types::env::TypeEnv;
 use crate::types::function::FuncDefId;
+use crate::types::known_class::KnownClass;
 use crate::types::quantified::Quantified;
 use crate::types::quantified::QuantifiedKind;
 use crate::types::tuple::Tuple;
@@ -366,11 +367,18 @@ impl SignatureContext {
     }
 }
 
+fn is_plain_object(ty: &Type) -> bool {
+    matches!(ty, Type::ClassType(cls)
+        if cls.is(KnownClass::Object)
+            && cls.targs().is_empty()
+            && !cls.has_instance_specialization())
+}
+
 impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
     /// Visit just the union members that can contribute to its type. Absorption uses only
     /// facts independent of the variance fixpoint and never uses gradual assignability.
     fn variance_union_members<'a>(&'a self, members: &'a [Type]) -> impl Iterator<Item = &'a Type> {
-        let object = members.iter().position(Type::is_object);
+        let object = members.iter().position(is_plain_object);
         members
             .iter()
             .enumerate()
@@ -396,7 +404,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
     }
 
     fn variance_absorbs(&self, absorber: &Type, member: &Type) -> bool {
-        if absorber.is_object() || member.is_never() {
+        if is_plain_object(absorber) || member.is_never() {
             return true;
         }
         match (absorber, member) {
@@ -418,8 +426,13 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                 }
             }
             (Type::ClassType(absorber), Type::ClassType(member)) => {
+                // Structural fields and effective bases are not proved by nominal arguments or MRO.
+                if absorber.has_instance_specialization() || member.has_instance_specialization() {
+                    return false;
+                }
                 let target = absorber.class_object();
-                if self.get_metadata_for_class(target).is_protocol() {
+                let target_metadata = self.get_metadata_for_class(target);
+                if target_metadata.is_protocol() || target_metadata.is_typed_dict() {
                     return false;
                 }
                 if target == member.class_object() {
@@ -428,6 +441,22 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                     };
                     absorber.targs().len() == member.targs().len()
                         && tparams.len() == absorber.targs().len()
+                        // Stored applications can come from earlier incremental answers. Match
+                        // the current declarations, including variance, which equality omits.
+                        && tparams
+                            .iter()
+                            .zip(absorber.tparams().iter())
+                            .zip(member.tparams().iter())
+                            .all(|((param, want), got)| {
+                                param == want
+                                    && param == got
+                                    && param.variance() == want.variance()
+                                    && param.variance() == got.variance()
+                                    && param.kind() == want.kind()
+                                    && param.kind() == got.kind()
+                                    && param.name() == want.name()
+                                    && param.name() == got.name()
+                            })
                         && tparams
                             .iter()
                             .zip(absorber.targs().as_slice())
@@ -444,7 +473,13 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                                         && self.variance_absorbs(want, got))
                             })
                 } else {
-                    !target.has_tparams(self) && self.has_superclass(member.class_object(), target)
+                    if target.has_tparams(self) {
+                        return false;
+                    }
+                    let member_metadata = self.get_metadata_for_class(member.class_object());
+                    !member_metadata.is_protocol()
+                        && !member_metadata.is_typed_dict()
+                        && self.has_superclass(member.class_object(), target)
                 }
             }
             _ => false,
@@ -1178,25 +1213,25 @@ mod tests {
                     .clone();
                 let member = Type::Quantified(Box::new(q));
                 let specialized = specialized_object.to_type();
-                // Bug: a constrained object is not the top type.
-                assert!(solver.variance_absorbs(&specialized, &member));
+                // A constrained object is not the top type.
+                assert!(!solver.variance_absorbs(&specialized, &member));
                 assert_eq!(
                     solver
                         .variance_union_members(&[member.clone(), specialized])
                         .count(),
-                    1
+                    2
                 );
                 assert!(solver.variance_absorbs(&object.clone().to_type(), &member));
                 assert!(solver.variance_absorbs(&Type::None, &Type::never()));
 
                 let parent = ClassType::new(parent, TArgs::default());
                 let child = solver.as_class_type_unchecked(&child);
-                // Bug: nominal MRO ignores specialization constraints on either operand.
-                assert!(solver.variance_absorbs(
+                // Nominal MRO does not prove specialization constraints on either operand.
+                assert!(!solver.variance_absorbs(
                     &parent.clone().with_instance_fields(fields).to_type(),
                     &child.clone().to_type(),
                 ));
-                assert!(solver.variance_absorbs(
+                assert!(!solver.variance_absorbs(
                     &parent.to_type(),
                     &child.with_django_base(object).to_type(),
                 ));
@@ -1253,12 +1288,12 @@ class Data(Generic[Co, U]): ...
                     TParams::new(vec![alien, u]),
                 ] {
                     let snapshot = Arc::new(snapshot);
-                    // Bug: coefficients are used without aligning stored parameter snapshots.
-                    assert!(solver.variance_absorbs(
+                    // Coefficients require aligned, current parameter declarations.
+                    assert!(!solver.variance_absorbs(
                         &want,
                         &apply(snapshot.dupe(), Type::Quantified(Box::new(co.clone())))
                     ));
-                    assert!(solver.variance_absorbs(&apply(snapshot, object.clone()), &got));
+                    assert!(!solver.variance_absorbs(&apply(snapshot, object.clone()), &got));
                 }
             })
             .expect("the test module has been solved");
