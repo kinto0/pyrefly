@@ -832,6 +832,11 @@ impl ClassField {
         })
     }
 
+    /// Instantiate a field read from an unspecialized class definition.
+    ///
+    /// `self_type` supplies the member receiver. Bind `cls_tparams` on exposed callable signatures
+    /// so they can be inferred when the callable is used. A non-callable reference to class
+    /// parameters sets `ambiguous`, allowing the caller to reject generic data read on the class.
     fn instantiate_for_class_tparams(
         &self,
         cls_tparams: Option<Arc<TParams>>,
