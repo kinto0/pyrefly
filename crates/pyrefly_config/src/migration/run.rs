@@ -1051,9 +1051,10 @@ files = ["mypy.py"]
         fs_anyhow::write(&original_config_path, b"[mypy]\nfake_option = True\n")?;
         config_migration(&original_config_path, MigrationSource::Auto, false, false)?;
         let output = fs_anyhow::read_to_string(&pyrefly_config_path)?;
+        // Mypy migration keeps legacy behavior and reports protocol advice as an error.
         assert_eq!(
             output.trim(),
-            "preset = \"legacy\"\nlegacy-generator-send-type = true"
+            "preset = \"legacy\"\nlegacy-generator-send-type = true\n\n[errors]\nvariance-mismatch = \"error\""
         );
         Ok(())
     }
@@ -1071,7 +1072,7 @@ files = ["mypy.py"]
         let output = fs_anyhow::read_to_string(&pyrefly_config_path)?;
         assert_eq!(
             output.trim(),
-            "preset = \"legacy\"\nreplace-untyped-imports-with-any = [\"!*\"]\nlegacy-generator-send-type = true"
+            "preset = \"legacy\"\nreplace-untyped-imports-with-any = [\"!*\"]\nlegacy-generator-send-type = true\n\n[errors]\nvariance-mismatch = \"error\""
         );
         Ok(())
     }

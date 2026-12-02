@@ -238,6 +238,7 @@ fn code_to_kind(errors: HashMap<String, Severity>) -> HashMap<ErrorKind, Severit
             "mutable-override" => add(severity, ErrorKind::BadOverrideMutableAttribute),
             "return" | "return-value" => add(severity, ErrorKind::BadReturn),
             "type-var" => add(severity, ErrorKind::BadSpecialization),
+            "misc" => add(severity, ErrorKind::VarianceMismatch),
             "import" | "import-not-found" => add(severity, ErrorKind::MissingImport),
             "import-untyped" => {
                 add(severity, ErrorKind::UntypedImport);

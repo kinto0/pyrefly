@@ -54,15 +54,15 @@ impl ConfigOptionMigrater for ErrorCodes {
         };
         let disable_error_code = util::string_to_array(&mypy_cfg.get("mypy", "disable_error_code"));
         let enable_error_code = util::string_to_array(&mypy_cfg.get("mypy", "enable_error_code"));
-        let error_config =
-            util::make_error_config(Some(mypy_flags), disable_error_code, enable_error_code);
+        let mut error_config =
+            util::make_error_config(Some(mypy_flags), disable_error_code, enable_error_code)
+                .unwrap_or_default();
+        error_config.set_default_severity(ErrorKind::VarianceMismatch, Severity::Error);
         // Use the `legacy` preset as the base. The preset handles defaults
         // like disabling mutable-override and param-name-override. Any explicit
         // error code overrides from the mypy config are added on top.
         pyrefly_cfg.root.preset = Some(Preset::Legacy);
-        if let Some(error_config) = error_config {
-            pyrefly_cfg.root.errors = Some(error_config);
-        }
+        pyrefly_cfg.root.errors = Some(error_config);
         Ok(())
     }
 
@@ -304,14 +304,13 @@ mod tests {
     fn test_mypy_variance_advice_formats_and_modules() -> anyhow::Result<()> {
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("mypy.ini");
-        // Bug: misc overrides are discarded and protocol advice remains a warning.
         for (disabled, enabled, expected_root) in [
-            ("", "", Severity::Warn),
-            ("misc", "", Severity::Warn),
-            ("", "misc", Severity::Warn),
-            ("misc", "misc", Severity::Warn),
-            ("misc", "type-var", Severity::Warn),
-            ("type-var", "misc", Severity::Warn),
+            ("", "", Severity::Error),
+            ("misc", "", Severity::Ignore),
+            ("", "misc", Severity::Error),
+            ("misc", "misc", Severity::Error),
+            ("misc", "type-var", Severity::Ignore),
+            ("type-var", "misc", Severity::Error),
         ] {
             for strict in [false, true] {
                 let ini = format!(
@@ -352,7 +351,7 @@ enable_error_code = "misc"
                 );
                 fs_anyhow::write(&path, ini)?;
                 for config in [parse_mypy_config(&path)?, parse_pyproject_config(&source)?] {
-                    assert_eq!(config.sub_configs.len(), 1);
+                    assert_eq!(config.sub_configs.len(), 4);
                     let inherited = config
                         .sub_configs
                         .iter()
@@ -382,9 +381,9 @@ enable_error_code = "misc"
                     for (path, expected) in [
                         ("outside.py", expected_root),
                         ("inherit/module.py", expected_root),
-                        ("disabled/module.py", Severity::Warn),
-                        ("enabled/module.py", Severity::Warn),
-                        ("both/module.py", Severity::Warn),
+                        ("disabled/module.py", Severity::Ignore),
+                        ("enabled/module.py", Severity::Error),
+                        ("both/module.py", Severity::Error),
                     ] {
                         let errors = config.errors(&ModulePath::filesystem(PathBuf::from(path)));
                         assert_eq!(errors.severity(ErrorKind::VarianceMismatch), expected);
@@ -495,9 +494,18 @@ enable_error_code = "misc"
             .migrate_from_mypy(&mypy_cfg, &mut pyrefly_cfg)
             .expect("migration should succeed");
 
-        // Empty mypy config sets the `legacy` preset; no explicit error overrides
+        // Migration adds protocol advice beneath explicit source overrides.
         assert_eq!(pyrefly_cfg.root.preset, Some(Preset::Legacy));
-        assert!(pyrefly_cfg.root.errors.is_none());
+        let errors = pyrefly_cfg
+            .root
+            .errors
+            .as_ref()
+            .expect("root migration defaults");
+        assert_eq!(errors.iter().count(), 1);
+        assert_eq!(
+            errors.severity(ErrorKind::VarianceMismatch),
+            Severity::Error
+        );
 
         // After configure(), the preset disables mutable-override and unbound-name
         pyrefly_cfg.configure();
