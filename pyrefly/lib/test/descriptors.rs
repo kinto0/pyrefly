@@ -1923,6 +1923,79 @@ class B[T: A]:
     "#,
 );
 
+// Regression test for https://github.com/pyrefly-org/pyrefly/issues/5776.
+testcase!(
+    bug = "Bare class descriptor access does not bind the receiver's type parameter default",
+    test_descriptor_decorator_generic_receiver_default,
+    r#"
+from collections.abc import Callable
+from typing import Concatenate, assert_type
+
+class Deco[**P, R]:
+    def __init__(self, function: Callable[Concatenate[R, P], object]): ...
+    def __get__(self, instance: R | None, owner: type[R]) -> None: ...
+
+class Foo[T]:
+    @Deco
+    def fn(self) -> None: ...
+
+class Default[T = int](Foo[T]): ...
+class NoDefault[T](Foo[T]): ...
+class AlreadySpecialized(Foo[int]): ...
+
+assert_type(Default.fn, None)  # E: Argument `type[Default]` is not assignable to parameter `owner`
+assert_type(NoDefault.fn, None)
+assert_type(AlreadySpecialized.fn, None)
+assert_type(Default[int].fn, None)
+assert_type(Default[str].fn, None)
+assert_type(Default().fn, None)
+"#,
+);
+
+testcase!(
+    bug = "Descriptor Self retains defaulted class type parameters on bare class access",
+    test_descriptor_self_generic_receiver_default,
+    r#"
+from typing import Self, assert_type, reveal_type
+
+class Desc[R]:
+    def __get__(self, instance: R | None, owner: type[R]) -> R: ...
+
+class Default[T = int]:
+    attr: Desc[Self] = Desc()
+
+class Child[T = str](Default[T]): ...
+
+class Pair[T = int, U = list[T]]:
+    attr: Desc[Self] = Desc()
+
+class Mixed[T, U = int]:
+    attr: Desc[Self] = Desc()
+
+class NoDefault[T]:
+    attr: Desc[Self] = Desc()
+
+reveal_type(Default.attr)  # E: revealed type: Default[T] # E: Argument `type[Default]` is not assignable to parameter `owner`
+reveal_type(Child.attr)  # E: revealed type: Child[T] # E: Argument `type[Child]` is not assignable to parameter `owner`
+reveal_type(Pair.attr)  # E: revealed type: Pair[T, U] # E: Argument `type[Pair]` is not assignable to parameter `owner`
+reveal_type(Mixed.attr)  # E: revealed type: Mixed[T, U] # E: Argument `type[Mixed]` is not assignable to parameter `owner`
+reveal_type(NoDefault.attr)  # E: revealed type: NoDefault[T]
+assert_type(Default[int].attr, Default[int])
+assert_type(Default[str].attr, Default[str])
+assert_type(Default().attr, Default[int])
+assert_type(Child[int].attr, Child[int])
+
+class Wrong[T = int]:
+    attr: Desc[str] = Desc()
+
+Wrong.attr  # E: Argument `type[Wrong]` is not assignable to parameter `owner` with type `type[str]`
+
+def generic[T](cls: type[Default[T]], instance: Default[T]) -> None:
+    assert_type(cls.attr, Default[T])
+    assert_type(instance.attr, Default[T])
+"#,
+);
+
 testcase!(
     test_overloaded_descriptor_get_preserves_specialized_owner,
     r#"

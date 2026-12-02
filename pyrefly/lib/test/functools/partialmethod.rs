@@ -28,6 +28,44 @@ assert_type(C.specialized(C[int](), 1), int)
 );
 
 functools_testcase!(
+    test_partialmethod_defaulted_generic_class,
+    r#"
+from functools import partialmethod
+from typing import assert_type
+
+class C[T = int]:
+    def method(self, value: T) -> T: ...
+    specialized = partialmethod(method)
+
+assert_type(C.method(C[str](), "x"), str)
+assert_type(C.specialized(C[str](), "x"), str)
+assert_type(C[int].specialized(C[int](), 1), int)
+assert_type(C[str]().specialized("x"), str)
+"#,
+);
+
+functools_testcase!(
+    test_partialmethod_overloaded_defaulted_generic_class,
+    r#"
+from functools import partialmethod
+from typing import assert_type, overload
+
+class C[T = int]:
+    @overload
+    def method(self, value: T) -> T: ...
+    @overload
+    def method(self, value: T, repeat: bool) -> list[T]: ...
+    def method(self, value: T, repeat: bool = False) -> T | list[T]: ...
+    specialized = partialmethod(method)
+
+assert_type(C.specialized(C[str](), "x"), str)
+assert_type(C.specialized(C[str](), "x", True), list[str])
+assert_type(C[int].specialized(C[int](), 1), int)
+assert_type(C[str]().specialized("x"), str)
+"#,
+);
+
+functools_testcase!(
     test_partialmethod_self_receiver,
     r#"
 from functools import partialmethod
