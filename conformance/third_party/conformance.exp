@@ -11097,8 +11097,8 @@
     {
       "code": -2,
       "column": 7,
-      "concise_description": "Type variable `T1` in class `Protocol12` is declared as invariant, but could be covariant based on its usage",
-      "description": "Type variable `T1` in class `Protocol12` is declared as invariant, but could be covariant based on its usage",
+      "concise_description": "Type variable `T1` in protocol `Protocol12` is not actually used in a variance-bearing position",
+      "description": "Type variable `T1` in protocol `Protocol12` is not actually used in a variance-bearing position",
       "line": 105,
       "name": "variance-mismatch",
       "severity": "warn",

@@ -756,7 +756,7 @@ class Protocol6(Protocol[T1]):  # E: Type variable `T1` in class `Protocol6` is 
 class Protocol7(Protocol[T1_contra]):
     def m1(self) -> T1_contra: ...  # E: is used in covariant position
 
-class Protocol12(Protocol[T1]):  # E: could be covariant
+class Protocol12(Protocol[T1]):  # E: not actually used
     def __init__(self, x: T1) -> None: ...
 "#,
 );
@@ -1321,7 +1321,7 @@ Co = TypeVar("Co", covariant=True)
 Contra = TypeVar("Contra", contravariant=True)
 Inv = TypeVar("Inv")
 
-class UnusedInvariant(Protocol[Inv]): ...  # E: could be covariant
+class UnusedInvariant(Protocol[Inv]): ...  # E: not actually used
 class UnusedCovariant(Protocol[Co]): ...
 class UnusedContravariant(Protocol[Contra]): ...
 class UnusedInferred[T](Protocol): ...

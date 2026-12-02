@@ -203,7 +203,7 @@ class B(Generic[*Ts, *Ts]):  # E: Duplicated type parameter declaration
 class C(Generic[P, P]):  # E: Duplicated type parameter declaration
     pass
 
-class D(Protocol[T, T]):  # E: Duplicated type parameter declaration  # E: could be covariant
+class D(Protocol[T, T]):  # E: Duplicated type parameter declaration  # E: not actually used
     pass
 class E(Protocol[*Ts, *Ts]):  # E: Duplicated type parameter declaration
     pass

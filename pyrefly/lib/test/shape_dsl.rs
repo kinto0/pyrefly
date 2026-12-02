@@ -7771,7 +7771,7 @@ T2 = TypeVar("T2")
 # A declared dimension has no declaration site, so asking the author to annotate
 # its variance would be unactionable. The protocol's own parameter still reports.
 @static_jaxtyping("n")
-class Proto(Protocol[T2]):  # E: Type variable `T2` in class `Proto` is declared as invariant
+class Proto(Protocol[T2]):  # E: Type variable `T2` in protocol `Proto` is not actually used
     def sized(self) -> Float[Tensor, "n"]: ...
 "#,
 );

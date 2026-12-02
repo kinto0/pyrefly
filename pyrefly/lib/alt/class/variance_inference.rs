@@ -1042,8 +1042,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 format!("`{name}`")
             };
             let class_name = class.name(self);
-            let declared = declared.expect("variance diagnostics check a declared parameter");
             if invalid {
+                let declared = declared.expect("an invalid parameter has an explicit declaration");
                 // Report every contradicting use at its own range so that suppressing one
                 // offending site leaves the others reported.
                 assert!(
@@ -1076,14 +1076,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 }
                 continue;
             }
-            let suggested = if variance == Variance::Bivariant {
-                Variance::Covariant
+            let message = if variance == Variance::Bivariant {
+                format!(
+                    "Type variable {name} in protocol `{class_name}` is not actually used in a variance-bearing position"
+                )
             } else {
-                variance
+                format!(
+                    "Type variable {name} in class `{class_name}` is declared as invariant, but could be {variance} based on its usage"
+                )
             };
-            let message = format!(
-                "Type variable {name} in class `{class_name}` is declared as invariant, but could be {suggested} based on its usage"
-            );
             let mut error = errors.error_builder(class.range(self), kind, message);
             for witness in witnesses.witnesses() {
                 let (range, subject) = self.variance_witness(class, &witness.source);
