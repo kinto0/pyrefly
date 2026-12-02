@@ -962,9 +962,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             return;
         }
         let protocol = self.get_metadata_for_class(class).is_protocol()
-            && tparams
-                .iter()
-                .any(|param| param.kind() == QuantifiedKind::TypeVar);
+            && tparams.iter().any(|param| {
+                param.kind() == QuantifiedKind::TypeVar && declared_variance(param).is_some()
+            });
         let incompatible = |declared: Variance, required| declared.union(required) != declared;
         if !protocol
             && !tparams.iter().any(|q| {
@@ -992,11 +992,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 // verdict and the recorded uses cannot disagree.
                 let declared = requirement.declared;
                 let invalid = declared.is_some_and(|declared| incompatible(declared, variance));
+                // This is a protocol advice convention, not a constraint on the parameter.
+                let suggested = match variance {
+                    Variance::Bivariant => Variance::Covariant,
+                    variance => variance,
+                };
                 let advice = protocol
                     && param.kind() == QuantifiedKind::TypeVar
-                    && (variance == Variance::Bivariant
-                        || declared.is_some_and(|declared| declared != variance));
-                (invalid || advice).then_some((idx, param, declared, variance, invalid))
+                    && declared.is_some_and(|declared| declared != suggested);
+                (invalid || advice).then_some((idx, param, declared, suggested, invalid))
             })
             .collect();
         if invalid.is_empty() {
@@ -1014,7 +1018,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 self.variance_requirements(selection, class, tparams, &env)
             });
 
-        for (idx, param, declared, variance, invalid) in invalid {
+        for (idx, param, declared, suggested, invalid) in invalid {
             let full = required
                 .get(param)
                 .expect("the readout includes every root parameter");
@@ -1042,8 +1046,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 format!("`{name}`")
             };
             let class_name = class.name(self);
+            let declared = declared.expect("variance diagnostics check an explicit declaration");
             if invalid {
-                let declared = declared.expect("an invalid parameter has an explicit declaration");
                 // Report every contradicting use at its own range so that suppressing one
                 // offending site leaves the others reported.
                 assert!(
@@ -1076,15 +1080,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 }
                 continue;
             }
-            let message = if variance == Variance::Bivariant {
-                format!(
-                    "Type variable {name} in protocol `{class_name}` is not actually used in a variance-bearing position"
-                )
-            } else {
-                format!(
-                    "Type variable {name} in class `{class_name}` is declared as invariant, but could be {variance} based on its usage"
-                )
-            };
+            let message = format!(
+                "Type variable {name} in class `{class_name}` is declared as {declared}, but could be {suggested} based on its usage"
+            );
             let mut error = errors.error_builder(class.range(self), kind, message);
             for witness in witnesses.witnesses() {
                 let (range, subject) = self.variance_witness(class, &witness.source);

@@ -756,7 +756,7 @@ class Protocol6(Protocol[T1]):  # E: Type variable `T1` in class `Protocol6` is 
 class Protocol7(Protocol[T1_contra]):
     def m1(self) -> T1_contra: ...  # E: is used in covariant position
 
-class Protocol12(Protocol[T1]):  # E: not actually used
+class Protocol12(Protocol[T1]):  # E: could be covariant
     def __init__(self, x: T1) -> None: ...
 "#,
 );
@@ -1321,10 +1321,10 @@ Co = TypeVar("Co", covariant=True)
 Contra = TypeVar("Contra", contravariant=True)
 Inv = TypeVar("Inv")
 
-class UnusedInvariant(Protocol[Inv]): ...  # E: not actually used
-class UnusedCovariant(Protocol[Co]): ...  # E: not actually used
-class UnusedContravariant(Protocol[Contra]): ...  # E: not actually used
-class UnusedInferred[T](Protocol): ...  # E: not actually used
+class UnusedInvariant(Protocol[Inv]): ...  # E: declared as invariant, but could be covariant
+class UnusedCovariant(Protocol[Co]): ...
+class UnusedContravariant(Protocol[Contra]): ...  # E: declared as contravariant, but could be covariant
+class UnusedInferred[T](Protocol): ...
 
 class Producer(Protocol[Inv]):  # E: could be covariant
     def get(self) -> Inv: ...
@@ -1345,7 +1345,6 @@ class Invariant(Protocol[Inv]):
 );
 
 testcase!(
-    bug = "An inferred unused sibling triggers protocol variance advice",
     test_protocol_unused_inferred_sibling,
     r#"
 from typing import Protocol, TypeVar
@@ -1353,7 +1352,7 @@ from typing import Protocol, TypeVar
 Inv = TypeVar("Inv")
 Auto = TypeVar("Auto", infer_variance=True)
 
-class Mixed(Protocol[Inv, Auto]):  # E: `Inv` in class `Mixed` is declared as invariant, but could be covariant  # E: `Auto` in protocol `Mixed` is not actually used
+class Mixed(Protocol[Inv, Auto]):  # E: `Inv` in class `Mixed` is declared as invariant, but could be covariant
     def get(self) -> Inv: ...
 "#,
 );

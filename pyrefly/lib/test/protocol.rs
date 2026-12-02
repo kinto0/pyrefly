@@ -2810,7 +2810,7 @@ S2_co = TypeVar("S2_co", bound=timedelta | int | float, covariant=True)
 class SupportsProtoTrueDiv(Protocol[T_contra, S2_co]):
     def _proto_truediv(self, other: T_contra, /) -> ElementOpsMixin[S2_co]: ...
 
-class ElementOpsMixin(Protocol, Generic[S2_co]):  # E: Type variable `S2_co` in protocol `ElementOpsMixin` is not actually used
+class ElementOpsMixin(Protocol, Generic[S2_co]):
     @overload
     def _proto_truediv(self: ElementOpsMixin[int], other: int, /) -> ElementOpsMixin[float]: ...
     @overload
@@ -2834,7 +2834,7 @@ S = TypeVar("S", covariant=True)
 R = TypeVar("R", covariant=True)
 
 
-class Lens(Protocol[S, R]):  # E: Type variable `S` in protocol `Lens` is not actually used  # E: Type variable `R` in protocol `Lens` is not actually used
+class Lens(Protocol[S, R]):
     @overload
     def __call__[S2, R2](self: "Lens[S2, R2]", state: S2, /, value: R2) -> S2: ...
     @overload
@@ -2855,14 +2855,14 @@ from typing import Protocol, TypeVar, overload
 S = TypeVar("S", covariant=True)
 
 
-class A(Protocol[S]):  # E: Type variable `S` in protocol `A` is not actually used
+class A(Protocol[S]):
     @overload
     def __call__[S2, R2](self: "B[S2]", state: S2, /, value: R2) -> S2: ...
     @overload
     def __call__[S2, R2](self: "B[S2]", state: S2, /) -> R2: ...
 
 
-class B(Protocol[S]):  # E: Type variable `S` in protocol `B` is not actually used
+class B(Protocol[S]):
     @overload
     def __call__[S2, R2](self: A[S2], state: S2, /, value: R2) -> S2: ...
     @overload
@@ -2884,7 +2884,7 @@ S = TypeVar("S", covariant=True)
 R = TypeVar("R", covariant=True)
 
 
-class Lens(Protocol[S, R]):  # E: Type variable `S` in protocol `Lens` is not actually used  # E: Type variable `R` in protocol `Lens` is not actually used
+class Lens(Protocol[S, R]):
     @overload
     def __call__[S2, R2](self: "Lens[S2, R2]", state: S2, /, value: R2) -> S2: ...
     @overload
@@ -2892,7 +2892,7 @@ class Lens(Protocol[S, R]):  # E: Type variable `S` in protocol `Lens` is not ac
     def extra(self) -> int: ...
 
 
-class HasCallNoExtra(Protocol[S, R]):  # E: Type variable `S` in protocol `HasCallNoExtra` is not actually used  # E: Type variable `R` in protocol `HasCallNoExtra` is not actually used
+class HasCallNoExtra(Protocol[S, R]):
     @overload
     def __call__[S2, R2](self: "HasCallNoExtra[S2, R2]", state: S2, /, value: R2) -> S2: ...
     @overload

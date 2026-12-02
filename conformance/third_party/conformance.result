@@ -77,9 +77,7 @@
   "generics_self_protocols.py": [],
   "generics_self_usage.py": [],
   "generics_syntax_compatibility.py": [],
-  "generics_syntax_declarations.py": [
-    "Line 21: Unexpected errors ['Type variable `S` in protocol `ClassB` is not actually used in a variance-bearing position', 'Type variable `T` in protocol `ClassB` is not actually used in a variance-bearing position']"
-  ],
+  "generics_syntax_declarations.py": [],
   "generics_syntax_infer_variance.py": [],
   "generics_syntax_scoping.py": [],
   "generics_type_erasure.py": [],
@@ -118,13 +116,9 @@
   "protocols_modules.py": [],
   "protocols_recursive.py": [],
   "protocols_runtime_checkable.py": [],
-  "protocols_self.py": [
-    "Line 40: Unexpected errors ['Type variable `T2_co` in protocol `P1Parent` is not actually used in a variance-bearing position']"
-  ],
+  "protocols_self.py": [],
   "protocols_subtyping.py": [],
-  "protocols_variance.py": [
-    "Line 52: Unexpected errors ['Type variable `T1_co` in protocol `Protocol3` is not actually used in a variance-bearing position']"
-  ],
+  "protocols_variance.py": [],
   "qualifiers_annotated.py": [],
   "qualifiers_final_annotation.py": [],
   "qualifiers_final_decorator.py": [],

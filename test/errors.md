@@ -430,7 +430,6 @@ $ "$JQ" -r '.errors[] | "\(.line) \(.severity) \(.name)"' "$TMPDIR/variance.json
 7 error invalid-variance
 10 warn invalid-variance-data-field
 13 warn invalid-variance-data-field
-15 warn variance-mismatch
 21 warn invalid-variance-data-field
 30 warn invalid-variance-data-field
 34 error invalid-variance
@@ -458,7 +457,6 @@ ERROR */variance.py:57:* [invalid-variance-data-field] (glob)
 
 ```scrut
 $ $PYREFLY check --preset default --python-version 3.13 --skip-interpreter-query --ignore invalid-variance --output-format=min-text "$TMPDIR/variance.py"
- WARN */variance.py:15:* [variance-mismatch] (glob)
 ```
 
 ```scrut
