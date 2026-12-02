@@ -32,7 +32,6 @@ use pyrefly_types::types::Overload;
 use pyrefly_types::types::OverloadType;
 use pyrefly_types::types::Type;
 use pyrefly_util::visit::VisitMut;
-use ruff_python_ast::Arguments;
 use ruff_python_ast::Expr;
 use ruff_python_ast::ExprCall;
 use ruff_python_ast::ExprStringLiteral;
@@ -43,6 +42,9 @@ use vec1::vec1;
 
 use crate::alt::answers::LookupAnswer;
 use crate::alt::answers_solver::AnswersSolver;
+use crate::alt::callable::CallArg;
+use crate::alt::callable::CallKeyword;
+use crate::alt::callable::CallValue;
 use crate::alt::class::class_field::ClassAttribute;
 use crate::alt::class::class_field::ClassField;
 use crate::alt::class::enums::VALUE_PROP;
@@ -206,20 +208,20 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     pub(crate) fn infer_django_annotate_call(
         &self,
         callee: &Type,
-        arguments: &Arguments,
+        keywords: &[CallKeyword],
         errors: &ErrorCollector,
     ) -> Option<SmallMap<Name, Type>> {
         if !Self::is_django_annotate(callee.toplevel_func_metadata()?) {
             return None;
         }
 
-        let mut attributes = SmallMap::new();
         // Positional annotations require Django's generated expression aliases.
-        for keyword in &arguments.keywords {
-            if let Some(name) = &keyword.arg {
-                attributes.insert(name.id.clone(), self.expr_infer(&keyword.value, errors));
-            }
-        }
+        let attributes: SmallMap<_, _> = keywords
+            .iter()
+            .filter_map(|keyword| {
+                Some((keyword.arg?.id.clone(), keyword.value.infer(self, errors)))
+            })
+            .collect();
         if attributes.is_empty() {
             None
         } else {
@@ -292,7 +294,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         &self,
         result: Type,
         callee: &Type,
-        arguments: &Arguments,
+        args: &[CallArg],
+        keywords: &[CallKeyword],
         errors: &ErrorCollector,
     ) -> Type {
         let Type::ClassType(expression) = &result else {
@@ -304,71 +307,67 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         if self.unwrap_class_object_silently(callee).is_none() {
             return result;
         }
+        let keyword = |name: &str| {
+            keywords
+                .iter()
+                .find(|kw| kw.arg.is_some_and(|arg| arg.id == name))
+                .map(|kw| kw.value)
+        };
+        // As in `Arguments::find_argument_value`, a position counts only arguments before a star.
+        let argument = |name: &str, position: usize| {
+            keyword(name).or_else(|| {
+                args.iter()
+                    .map_while(|arg| match arg {
+                        CallArg::Arg(value) => Some(*value),
+                        CallArg::Star(..) => None,
+                    })
+                    .nth(position)
+            })
+        };
+        let infer = |value: CallValue| value.infer(self, errors);
         let sources = if matches!(
             rule,
             ExpressionTypeRule::Reference | ExpressionTypeRule::Value
         ) {
             vec![
-                arguments
-                    .find_argument_value(
-                        if rule == ExpressionTypeRule::Reference {
-                            "name"
-                        } else {
-                            "value"
-                        },
-                        0,
-                    )
-                    .map(|expr| self.expr_infer(expr, errors))
-                    .unwrap_or_else(|| self.heap.mk_any_implicit()),
+                argument(
+                    if rule == ExpressionTypeRule::Reference {
+                        "name"
+                    } else {
+                        "value"
+                    },
+                    0,
+                )
+                .map_or_else(|| self.heap.mk_any_implicit(), infer),
             ]
         } else if rule == ExpressionTypeRule::When {
-            vec![
-                arguments
-                    .find_argument_value("then", 1)
-                    .map(|expr| self.expr_infer(expr, errors))
-                    .unwrap_or_else(|| self.heap.mk_none()),
-            ]
-        } else {
-            let mut sources = if expression.is(KnownClass::DjangoCast)
-                || expression.is(KnownClass::DjangoExpressionWrapper)
-            {
-                arguments
-                    .find_argument_value("expression", 0)
-                    .into_iter()
-                    .map(|expr| self.expr_infer(expr, errors))
-                    .collect()
-            } else {
-                arguments
-                    .args
-                    .iter()
-                    .map(|expr| self.expr_infer(expr, errors))
-                    .collect()
-            };
+            vec![argument("then", 1).map_or_else(|| self.heap.mk_none(), infer)]
+        } else if args.iter().any(|arg| matches!(arg, CallArg::Star(..))) {
             // A star argument can supply an unknown number of sources.
-            if arguments
-                .args
-                .iter()
-                .any(|arg| matches!(arg, Expr::Starred(_)))
-            {
-                sources = vec![self.heap.mk_any_implicit()];
-            }
-            sources
+            vec![self.heap.mk_any_implicit()]
+        } else if expression.is(KnownClass::DjangoCast)
+            || expression.is(KnownClass::DjangoExpressionWrapper)
+        {
+            argument("expression", 0).into_iter().map(infer).collect()
+        } else {
+            args.iter()
+                .map(|arg| match arg {
+                    CallArg::Arg(value) | CallArg::Star(value, _) => infer(*value),
+                })
+                .collect()
         };
         let output_field = if expression.is(KnownClass::DjangoValue)
             || expression.is(KnownClass::DjangoExpressionWrapper)
             || expression.is(KnownClass::DjangoCast)
         {
-            arguments.find_argument_value("output_field", 1)
+            argument("output_field", 1)
         } else {
-            arguments.find_keyword("output_field").map(|kw| &kw.value)
+            keyword("output_field")
         };
         let output_type = output_field
-            .map(|expr| self.django_expression_field_type(&self.expr_infer(expr, errors)))
+            .map(|value| self.django_expression_field_type(&infer(value)))
             .unwrap_or_else(|| self.heap.mk_none());
-        let default = arguments
-            .find_keyword("default")
-            .map(|kw| self.expr_infer(&kw.value, errors))
-            .unwrap_or_else(|| self.heap.mk_none());
+        let default = keyword("default").map_or_else(|| self.heap.mk_none(), infer);
         self.heap
             .mk_class_type(
                 expression

@@ -3698,8 +3698,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 callee.expr.arguments.keywords.map(CallKeyword::new),
             )
         };
-        let django_annotate_call =
-            self.infer_django_annotate_call(&callee.ty, &callee.expr.arguments, errors);
+        let django_annotate_call = self.infer_django_annotate_call(&callee.ty, &kws, errors);
         let polars_call =
             self.infer_polars_call_specialization(&callee.ty, &callee.expr.arguments, errors);
 
@@ -4045,8 +4044,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
         };
 
-        let result =
-            self.apply_django_expression_call(result, &callee.ty, &callee.expr.arguments, errors);
+        let result = self.apply_django_expression_call(result, &callee.ty, &args, &kws, errors);
         let result = self.apply_django_annotate_call(result, django_annotate_call);
         self.apply_polars_call_specialization(result, polars_call)
     }
