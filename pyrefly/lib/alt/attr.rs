@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use std::borrow::Cow;
 use std::iter;
 
 use dupe::Dupe;
@@ -37,8 +38,10 @@ use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::call::CallTargetLookup;
 use crate::alt::callable::CallArg;
 use crate::alt::class::class_field::ClassAttribute;
+use crate::alt::class::class_field::ClassField;
 use crate::alt::class::class_field::DescriptorBase;
 use crate::alt::class::class_field::IsMethod;
+use crate::alt::class::class_field::WithDefiningClass;
 use crate::alt::expr::TypeOrExpr;
 use crate::alt::unwrap::HintRef;
 use crate::binding::binding::ExprOrBinding;
@@ -2781,6 +2784,35 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let mut acc = Vec::new();
         self.as_attribute_base1(ty, &mut acc);
         Vec1::try_from_vec(acc).map(AttributeBase).ok()
+    }
+
+    /// Resolve effective members of supported class receivers or a direct `super()` lookup.
+    /// Results retain the defining class without binding descriptors or invoking getters.
+    /// Return `None` if a receiver branch is unsupported or any member is missing.
+    pub(crate) fn lookup_attribute_members(
+        &self,
+        base: &Type,
+        name: &Name,
+    ) -> Option<Vec<WithDefiningClass<Cow<'_, ClassField>>>> {
+        match base {
+            Type::SuperInstance(super_instance) => {
+                let (start_lookup_cls, obj) = super_instance.as_ref();
+                let cls = match obj {
+                    SuperObj::Instance(cls) | SuperObj::Class(cls) => cls.class_object(),
+                };
+                self.get_super_class_member(cls, Some(start_lookup_cls), name)
+                    .map(|member| vec![member])
+            }
+            _ => self
+                .attribute_lookup_classes(base)
+                .filter(|classes| !classes.is_empty())
+                .and_then(|classes| {
+                    classes
+                        .iter()
+                        .map(|cls| self.get_class_member_with_defining_class(cls, name))
+                        .collect()
+                }),
+        }
     }
 
     /// The classes that an attribute lookup on `base` searches, or `None` if the lookup searches
