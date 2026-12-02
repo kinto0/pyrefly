@@ -313,298 +313,307 @@ type InferenceMap = SmallMap<Name, ParameterVariance>;
 // Why is this not Class or ClassObject
 type VarianceEnv = SmallMap<Class, InferenceMap>;
 
-fn handle_tuple_type(
-    tuple: &Tuple,
-    path: VariancePath,
-    on_edge: &mut impl FnMut(&Class) -> InferenceMap,
-    on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
-) {
-    match tuple {
-        Tuple::Concrete(concrete_types) => {
-            for ty in concrete_types {
-                on_type(path, ty, on_edge, on_var);
+impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
+    fn handle_tuple_type(
+        &self,
+        tuple: &Tuple,
+        path: VariancePath,
+        on_edge: &mut impl FnMut(&Class) -> InferenceMap,
+        on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
+    ) {
+        match tuple {
+            Tuple::Concrete(concrete_types) => {
+                for ty in concrete_types {
+                    self.on_type(path, ty, on_edge, on_var);
+                }
             }
-        }
-        Tuple::Unbounded(unbounded_ty) => {
-            on_type(path, unbounded_ty, on_edge, on_var);
-        }
-        Tuple::Unpacked(boxed_parts) => {
-            let (before, middle, after) = boxed_parts.parts();
-            for ty in before {
-                on_type(path, ty, on_edge, on_var);
+            Tuple::Unbounded(unbounded_ty) => {
+                self.on_type(path, unbounded_ty, on_edge, on_var);
             }
-            on_type(path, middle, on_edge, on_var);
-            for ty in after {
-                on_type(path, ty, on_edge, on_var);
+            Tuple::Unpacked(boxed_parts) => {
+                let (before, middle, after) = boxed_parts.parts();
+                for ty in before {
+                    self.on_type(path, ty, on_edge, on_var);
+                }
+                self.on_type(path, middle, on_edge, on_var);
+                for ty in after {
+                    self.on_type(path, ty, on_edge, on_var);
+                }
             }
         }
     }
-}
 
-fn on_int(
-    dim: &Int,
-    path: VariancePath,
-    on_edge: &mut impl FnMut(&Class) -> InferenceMap,
-    on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
-) {
-    match dim {
-        Int::Literal(_) | Int::Int => {}
-        Int::Symbolic(ty) => {
-            on_type(
-                path.with_direction(DirectionalVariance::Invariant),
-                ty,
-                on_edge,
-                on_var,
-            );
-        }
-        Int::Abs(value) => on_int(value, path, on_edge, on_var),
-        Int::Add(left, right)
-        | Int::Sub(left, right)
-        | Int::Mul(left, right)
-        | Int::FloorDiv(left, right)
-        | Int::Pow(left, right) => {
-            on_int(left, path, on_edge, on_var);
-            on_int(right, path, on_edge, on_var);
+    fn on_int(
+        &self,
+        dim: &Int,
+        path: VariancePath,
+        on_edge: &mut impl FnMut(&Class) -> InferenceMap,
+        on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
+    ) {
+        match dim {
+            Int::Literal(_) | Int::Int => {}
+            Int::Symbolic(ty) => {
+                self.on_type(
+                    path.with_direction(DirectionalVariance::Invariant),
+                    ty,
+                    on_edge,
+                    on_var,
+                );
+            }
+            Int::Abs(value) => self.on_int(value, path, on_edge, on_var),
+            Int::Add(left, right)
+            | Int::Sub(left, right)
+            | Int::Mul(left, right)
+            | Int::FloorDiv(left, right)
+            | Int::Pow(left, right) => {
+                self.on_int(left, path, on_edge, on_var);
+                self.on_int(right, path, on_edge, on_var);
+            }
         }
     }
-}
 
-fn on_type(
-    path: VariancePath,
-    typ: &Type,
-    on_edge: &mut impl FnMut(&Class) -> InferenceMap,
-    on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
-) {
-    let mut is_callable = false;
-    for (callable, _) in typ.toplevel_callable_signatures() {
-        on_callable(path, callable, false, on_edge, on_var);
-        is_callable = true;
-    }
-    if is_callable {
-        return;
-    }
-
-    match typ {
-        Type::Type(t) => {
-            on_type(path, t, on_edge, on_var);
+    fn on_type(
+        &self,
+        path: VariancePath,
+        typ: &Type,
+        on_edge: &mut impl FnMut(&Class) -> InferenceMap,
+        on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
+    ) {
+        let mut is_callable = false;
+        for (callable, _) in typ.toplevel_callable_signatures() {
+            self.on_callable(path, callable, false, on_edge, on_var);
+            is_callable = true;
         }
-        Type::ClassType(class) => {
-            let targs = class.targs().as_slice();
+        if is_callable {
+            return;
+        }
 
-            // If targs is empty, nothing to do. Check this before calling on_edge
-            // to avoid expensive environment lookups for non-generic classes.
-            if targs.is_empty() {
-                return;
+        match typ {
+            Type::Type(t) => {
+                self.on_type(path, t, on_edge, on_var);
             }
+            Type::ClassType(class) => {
+                let targs = class.targs().as_slice();
 
-            let params = on_edge(class.class_object());
+                // If targs is empty, nothing to do. Check this before calling on_edge
+                // to avoid expensive environment lookups for non-generic classes.
+                if targs.is_empty() {
+                    return;
+                }
 
-            // Zip params (from on_edge) with targs
-            // Note: if params.len() != targs.len(), zip will stop at the shorter one
-            for (parameter, ty) in params.values().zip(targs) {
-                on_type(path.compose(*parameter), ty, on_edge, on_var);
-            }
-        }
-        Type::Quantified(q) => {
-            on_var(q.name(), path.into_state(), q.variance());
-        }
-        Type::Union(f) => {
-            for ty in &f.members {
-                on_type(path, ty, on_edge, on_var);
-            }
-        }
-        Type::DataFrame(schema) => {
-            on_type(path, &schema.underlying_type(), on_edge, on_var);
-        }
-        Type::Series(schema) => {
-            on_type(path, &schema.underlying_type(), on_edge, on_var);
-        }
-        Type::Tuple(t) => {
-            handle_tuple_type(t, path, on_edge, on_var);
-        }
-        Type::Unpack(inner, _) => {
-            on_type(path, inner, on_edge, on_var);
-        }
-        Type::Int(dim) => {
-            // Symbolic integer expressions contain types, all invariant.
-            on_int(dim, path, on_edge, on_var);
-        }
-        _ => {}
-    }
-}
+                let params = on_edge(class.class_object());
 
-fn on_callable(
-    path: VariancePath,
-    callable: &Callable,
-    skip_receiver: bool,
-    on_edge: &mut impl FnMut(&Class) -> InferenceMap,
-    on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
-) {
-    // Walk return type covariantly.
-    on_type(path, &callable.ret, on_edge, on_var);
-
-    // Walk parameters contravariantly. Receiver-bound methods skip their first parameter
-    // because lookup either binds it from dynamic dispatch or requantifies it for class access.
-    match &callable.params {
-        Params::List(param_list) | Params::Partial(param_list) => {
-            for param in param_list.items().iter().skip(usize::from(skip_receiver)) {
-                on_type(path.invert(), param.as_type(), on_edge, on_var);
+                // Zip params (from on_edge) with targs
+                // Note: if params.len() != targs.len(), zip will stop at the shorter one
+                for (parameter, ty) in params.values().zip(targs) {
+                    self.on_type(path.compose(*parameter), ty, on_edge, on_var);
+                }
             }
-        }
-        Params::Ellipsis | Params::Materialization => {
-            // Unknown params
-        }
-        Params::ParamSpec(prefix, param_spec) => {
-            for p in prefix.iter().skip(usize::from(skip_receiver)) {
-                on_type(path.invert(), p.ty(), on_edge, on_var);
+            Type::Quantified(q) => {
+                on_var(q.name(), path.into_state(), q.variance());
             }
-            on_type(path.invert(), param_spec, on_edge, on_var);
+            Type::Union(f) => {
+                for ty in &f.members {
+                    self.on_type(path, ty, on_edge, on_var);
+                }
+            }
+            Type::DataFrame(schema) => {
+                self.on_type(path, &schema.underlying_type(), on_edge, on_var);
+            }
+            Type::Series(schema) => {
+                self.on_type(path, &schema.underlying_type(), on_edge, on_var);
+            }
+            Type::Tuple(t) => {
+                self.handle_tuple_type(t, path, on_edge, on_var);
+            }
+            Type::Unpack(inner, _) => {
+                self.on_type(path, inner, on_edge, on_var);
+            }
+            Type::Int(dim) => {
+                // Symbolic integer expressions contain types, all invariant.
+                self.on_int(dim, path, on_edge, on_var);
+            }
+            _ => {}
         }
     }
-}
 
-fn on_method(
-    path: VariancePath,
-    typ: &Type,
-    on_edge: &mut impl FnMut(&Class) -> InferenceMap,
-    on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
-) {
-    on_method_impl(path, typ, true, on_edge, on_var);
-}
+    fn on_callable(
+        &self,
+        path: VariancePath,
+        callable: &Callable,
+        skip_receiver: bool,
+        on_edge: &mut impl FnMut(&Class) -> InferenceMap,
+        on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
+    ) {
+        // Walk return type covariantly.
+        self.on_type(path, &callable.ret, on_edge, on_var);
 
-fn on_method_impl(
-    path: VariancePath,
-    typ: &Type,
-    metadata_free_callable_is_method: bool,
-    on_edge: &mut impl FnMut(&Class) -> InferenceMap,
-    on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
-) {
-    let skip_receiver = |metadata: &FuncMetadata| !metadata.flags.is_staticmethod;
-    match typ {
-        Type::Callable(callable) if metadata_free_callable_is_method => {
-            on_callable(path, callable, true, on_edge, on_var)
-        }
-        Type::Callable(_) => on_type(path, typ, on_edge, on_var),
-        Type::Function(func) => on_callable(
-            path,
-            &func.signature,
-            skip_receiver(&func.metadata),
-            on_edge,
-            on_var,
-        ),
-        Type::Forall(forall) => match &forall.body {
-            Forallable::Callable(callable) if metadata_free_callable_is_method => {
-                on_callable(path, callable, true, on_edge, on_var)
+        // Walk parameters contravariantly. Receiver-bound methods skip their first parameter
+        // because lookup either binds it from dynamic dispatch or requantifies it for class access.
+        match &callable.params {
+            Params::List(param_list) | Params::Partial(param_list) => {
+                for param in param_list.items().iter().skip(usize::from(skip_receiver)) {
+                    self.on_type(path.invert(), param.as_type(), on_edge, on_var);
+                }
             }
-            Forallable::Callable(_) => on_type(path, typ, on_edge, on_var),
-            Forallable::Function(func) => on_callable(
+            Params::Ellipsis | Params::Materialization => {
+                // Unknown params
+            }
+            Params::ParamSpec(prefix, param_spec) => {
+                for p in prefix.iter().skip(usize::from(skip_receiver)) {
+                    self.on_type(path.invert(), p.ty(), on_edge, on_var);
+                }
+                self.on_type(path.invert(), param_spec, on_edge, on_var);
+            }
+        }
+    }
+
+    fn on_method(
+        &self,
+        path: VariancePath,
+        typ: &Type,
+        on_edge: &mut impl FnMut(&Class) -> InferenceMap,
+        on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
+    ) {
+        self.on_method_impl(path, typ, true, on_edge, on_var);
+    }
+
+    fn on_method_impl(
+        &self,
+        path: VariancePath,
+        typ: &Type,
+        metadata_free_callable_is_method: bool,
+        on_edge: &mut impl FnMut(&Class) -> InferenceMap,
+        on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
+    ) {
+        let skip_receiver = |metadata: &FuncMetadata| !metadata.flags.is_staticmethod;
+        match typ {
+            Type::Callable(callable) if metadata_free_callable_is_method => {
+                self.on_callable(path, callable, true, on_edge, on_var)
+            }
+            Type::Callable(_) => self.on_type(path, typ, on_edge, on_var),
+            Type::Function(func) => self.on_callable(
                 path,
                 &func.signature,
                 skip_receiver(&func.metadata),
                 on_edge,
                 on_var,
             ),
-            Forallable::TypeAlias(_) => on_type(path, typ, on_edge, on_var),
-        },
-        Type::Overload(overload) => {
-            for signature in overload.signatures.iter() {
-                match signature {
-                    OverloadType::Function(func) => on_callable(
-                        path,
-                        &func.signature,
-                        skip_receiver(&func.metadata),
-                        on_edge,
-                        on_var,
-                    ),
-                    OverloadType::Forall(forall) => on_callable(
-                        path,
-                        &forall.body.signature,
-                        skip_receiver(&forall.body.metadata),
-                        on_edge,
-                        on_var,
-                    ),
+            Type::Forall(forall) => match &forall.body {
+                Forallable::Callable(callable) if metadata_free_callable_is_method => {
+                    self.on_callable(path, callable, true, on_edge, on_var)
+                }
+                Forallable::Callable(_) => self.on_type(path, typ, on_edge, on_var),
+                Forallable::Function(func) => self.on_callable(
+                    path,
+                    &func.signature,
+                    skip_receiver(&func.metadata),
+                    on_edge,
+                    on_var,
+                ),
+                Forallable::TypeAlias(_) => self.on_type(path, typ, on_edge, on_var),
+            },
+            Type::Overload(overload) => {
+                for signature in overload.signatures.iter() {
+                    match signature {
+                        OverloadType::Function(func) => self.on_callable(
+                            path,
+                            &func.signature,
+                            skip_receiver(&func.metadata),
+                            on_edge,
+                            on_var,
+                        ),
+                        OverloadType::Forall(forall) => self.on_callable(
+                            path,
+                            &forall.body.signature,
+                            skip_receiver(&forall.body.metadata),
+                            on_edge,
+                            on_var,
+                        ),
+                    }
                 }
             }
-        }
-        Type::Union(union) => {
-            for ty in &union.members {
-                on_method_impl(path, ty, false, on_edge, on_var);
+            Type::Union(union) => {
+                for ty in &union.members {
+                    self.on_method_impl(path, ty, false, on_edge, on_var);
+                }
             }
+            _ => self.on_type(path, typ, on_edge, on_var),
         }
-        _ => on_type(path, typ, on_edge, on_var),
-    }
-}
-
-fn on_class<'s>(
-    class: &Class,
-    heap: &TypeHeap,
-    on_edge: &mut impl FnMut(&Class) -> InferenceMap,
-    on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
-    get_class_bases: &impl Fn(&Class) -> &'s ClassBases,
-    get_fields: &impl Fn(&Class) -> SmallMap<Name, &'s ClassField>,
-) {
-    fn is_private_field(name: &Name) -> bool {
-        let starts_with_underscore = name.starts_with('_');
-        let ends_with_double_underscore = name.ends_with("__");
-
-        starts_with_underscore && !ends_with_double_underscore
     }
 
-    for base_type in get_class_bases(class).iter() {
-        // A base contributes only the variance of its own parameters, so start
-        // with the composition identity rather than adding a positional direction.
-        on_type(
-            VariancePath::identity(),
-            &heap.mk_class_type(base_type.clone()),
-            on_edge,
-            on_var,
-        );
-    }
+    fn on_class<'s>(
+        &self,
+        class: &Class,
+        heap: &TypeHeap,
+        on_edge: &mut impl FnMut(&Class) -> InferenceMap,
+        on_var: &mut impl FnMut(&Name, InferenceState, PreInferenceVariance),
+        get_class_bases: &impl Fn(&Class) -> &'s ClassBases,
+        get_fields: &impl Fn(&Class) -> SmallMap<Name, &'s ClassField>,
+    ) {
+        fn is_private_field(name: &Name) -> bool {
+            let starts_with_underscore = name.starts_with('_');
+            let ends_with_double_underscore = name.ends_with("__");
 
-    let fields = get_fields(class);
-
-    // todo zeina: check if we need to check for things like __init_subclass__
-    // in pyre 1, we didn't need to.
-    for (name, field) in fields.iter() {
-        if name == &dunder::INIT || name == &dunder::NEW {
-            continue;
+            starts_with_underscore && !ends_with_double_underscore
         }
 
-        match field.variance_inference() {
-            ClassFieldVariance::Method(ty) => {
-                on_method(
-                    VariancePath::grounded(DirectionalVariance::Covariant),
-                    ty,
-                    on_edge,
-                    on_var,
-                );
+        for base_type in get_class_bases(class).iter() {
+            // A base contributes only the variance of its own parameters, so start
+            // with the composition identity rather than adding a positional direction.
+            self.on_type(
+                VariancePath::identity(),
+                &heap.mk_class_type(base_type.clone()),
+                on_edge,
+                on_var,
+            );
+        }
+
+        let fields = get_fields(class);
+
+        // todo zeina: check if we need to check for things like __init_subclass__
+        // in pyre 1, we didn't need to.
+        for (name, field) in fields.iter() {
+            if name == &dunder::INIT || name == &dunder::NEW {
+                continue;
             }
-            ClassFieldVariance::Property(ty) => {
-                on_method(
-                    VariancePath::grounded(DirectionalVariance::Covariant),
-                    ty,
-                    on_edge,
-                    on_var,
-                );
-                // For properties with both a getter and setter, the stored type is the setter
-                // function, but the getter is stored separately. Walk it so its covariant
-                // contribution is counted.
-                if let Some(getter) = ty.is_property_setter_with_getter() {
-                    on_method(
+
+            match field.variance_inference() {
+                ClassFieldVariance::Method(ty) => {
+                    self.on_method(
                         VariancePath::grounded(DirectionalVariance::Covariant),
-                        &getter,
+                        ty,
                         on_edge,
                         on_var,
                     );
                 }
-            }
-            ClassFieldVariance::Field { ty, read_only } => {
-                let variance = if is_private_field(name) || read_only || field.is_final() {
-                    DirectionalVariance::Covariant
-                } else {
-                    DirectionalVariance::Invariant
-                };
-                on_type(VariancePath::grounded(variance), ty, on_edge, on_var);
+                ClassFieldVariance::Property(ty) => {
+                    self.on_method(
+                        VariancePath::grounded(DirectionalVariance::Covariant),
+                        ty,
+                        on_edge,
+                        on_var,
+                    );
+                    // For properties with both a getter and setter, the stored type is the setter
+                    // function, but the getter is stored separately. Walk it so its covariant
+                    // contribution is counted.
+                    if let Some(getter) = ty.is_property_setter_with_getter() {
+                        self.on_method(
+                            VariancePath::grounded(DirectionalVariance::Covariant),
+                            &getter,
+                            on_edge,
+                            on_var,
+                        );
+                    }
+                }
+                ClassFieldVariance::Field { ty, read_only } => {
+                    let variance = if is_private_field(name) || read_only || field.is_final() {
+                        DirectionalVariance::Covariant
+                    } else {
+                        DirectionalVariance::Invariant
+                    };
+                    self.on_type(VariancePath::grounded(variance), ty, on_edge, on_var);
+                }
             }
         }
     }
@@ -671,7 +680,7 @@ fn initialize_environment_impl<Ans: LookupAnswer>(
     // get the variance results of a given class c
     let mut on_edge = |c: &Class| initialize_environment_impl(c, solver, environment);
 
-    on_class(
+    solver.on_class(
         class,
         solver.heap,
         &mut on_edge,
@@ -690,7 +699,7 @@ fn initialize_environment<Ans: LookupAnswer>(
 ) {
     let mut on_var = |_name: &Name, _state: InferenceState, _: PreInferenceVariance| {};
     let mut on_edge = |c: &Class| initialize_environment_impl(c, solver, environment);
-    on_class(
+    solver.on_class(
         class,
         solver.heap,
         &mut on_edge,
@@ -749,7 +758,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     }
                 };
                 let mut on_edge = |c: &Class| env.get(c).cloned().unwrap_or_default();
-                on_class(
+                self.on_class(
                     my_class,
                     self.heap,
                     &mut on_edge,
@@ -831,7 +840,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 };
             let mut on_edge =
                 |c: &Class| initial_inference_map(self.get_class_tparams(c).map(|t| &**t));
-            on_type(
+            self.on_type(
                 VariancePath::grounded(DirectionalVariance::Covariant),
                 &base_type.clone().to_type(),
                 &mut on_edge,
