@@ -626,6 +626,13 @@ pub enum DjangoSpecialization<'a> {
         set_type: &'a Type,
         override_type: &'a Type,
     },
+    /// Expression sources, an explicit output type and a default. `None` marks an absent
+    /// output type or default. All expressions store their sources as a tuple.
+    Expression {
+        sources: &'a [Type],
+        output_type: &'a Type,
+        default: &'a Type,
+    },
 }
 
 impl ClassType {
@@ -742,6 +749,22 @@ impl ClassType {
     /// Additional fields guaranteed on this instance, but not on every instance of its class.
     pub fn instance_fields(&self) -> Option<&AnonymousTypedDictInner> {
         self.1.instance_fields()
+    }
+
+    /// Retain expression arguments until the receiving query supplies the model.
+    pub fn with_django_expression(
+        self,
+        sources: Vec<Type>,
+        output_type: Type,
+        default: Type,
+    ) -> Self {
+        Self(
+            self.0,
+            self.1.with_specialization(
+                SpecializationKind::DjangoExpression,
+                [Type::concrete_tuple(sources), output_type, default],
+            ),
+        )
     }
 
     /// Attach the unbound callable signature of a `partialmethod` descriptor.
