@@ -482,9 +482,10 @@ pub(crate) struct AttributeSymbol {
 
 /// Whether a class member is a property getter without a setter.
 pub(crate) fn is_readonly_property(member: &ClassField) -> bool {
-    member.ty().property_metadata().is_some_and(|property| {
-        matches!(property.role, PropertyRole::Getter) && property.setter.is_none()
-    })
+    member.is_property()
+        && member.ty().property_metadata().is_some_and(|property| {
+            matches!(property.role, PropertyRole::Getter) && property.setter.is_none()
+        })
 }
 
 pub(crate) fn attribute_symbol_kind_from_type(ty: &Type) -> SymbolKind {
