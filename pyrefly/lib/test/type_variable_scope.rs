@@ -229,6 +229,67 @@ class Legacy(Generic[T]):
 "#,
 );
 
+// Class headers use the enclosing class context, not the class being declared.
+testcase!(
+    test_class_parameter_self_default_scope,
+    r#"
+from typing import Self, reveal_type
+
+class Desc[R]:
+    def __get__(self, obj: object, owner: type) -> R: ...
+
+class Outer:
+    class C[T, U = Self]:
+        attr: Desc[U] = Desc()
+        def value(self) -> U: ...
+        def clone[R = Self](self) -> R: ...
+
+reveal_type(Outer.C.attr)  # E: revealed type: Self@Outer
+reveal_type(Outer.C[int].attr)  # E: revealed type: U
+reveal_type(Outer.C[int]().attr)  # E: revealed type: Self@Outer
+reveal_type(Outer.C[int]().value())  # E: revealed type: Self@Outer
+reveal_type(Outer.C[int]().clone())  # E: revealed type: Self@Outer.C
+"#,
+);
+
+testcase!(
+    test_legacy_class_parameter_self_default_scope,
+    r#"
+from typing import Generic, Self, TypeVar, assert_type
+
+class Desc[R]:
+    def __get__(self, obj: object, owner: type) -> R: ...
+
+class Outer:
+    def verify(self) -> None:
+        T = TypeVar("T")
+        U = TypeVar("U", default=Self)
+        class Legacy(Generic[T, U]):
+            attr: Desc[U] = Desc()
+        assert_type(Legacy.attr, Self)
+        assert_type(Legacy[int]().attr, Self)
+"#,
+);
+
+// A bound from the enclosing class must still constrain the descriptor's result.
+testcase!(
+    bug = "Member binding retargets a class parameter's Self bound",
+    test_class_parameter_self_bound_descriptor,
+    r#"
+from typing import Self
+
+class Desc[R]:
+    def __get__(self, obj: object, owner: type) -> R: ...
+
+class Outer:
+    class C[T: Self]:
+        attr: Desc[T] = Desc()
+
+def read() -> Outer:
+    return Outer.C.attr  # E: Returned type `T` is not assignable to declared return type `Outer`
+"#,
+);
+
 testcase!(
     test_scoped_typevar_default_is_outer_scoped_typevar,
     r#"
