@@ -253,7 +253,7 @@ testcase!(
     r#"
 from typing import Protocol, Callable, reveal_type
 
-class Callback[In, Out, Phantom](Protocol):
+class Callback[In, Out, Phantom](Protocol):  # E: Type variable `Phantom` in protocol `Callback` is not actually used
     def __call__(self, x: In) -> Out: ...
 
 def lift[In, Out, Phantom](f: Callback[In, Out, Phantom]) -> tuple[Callable[[In], Out], Phantom]:

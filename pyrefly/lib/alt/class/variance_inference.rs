@@ -961,22 +961,21 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         if !errors.is_active() {
             return;
         }
-        let check_declared = tparams.iter().any(|param| {
-            matches!(
-                declared_variance(param),
-                Some(Variance::Covariant | Variance::Contravariant)
-            )
-        });
-        let can_advise = |param: &Quantified| {
-            param.kind() == QuantifiedKind::TypeVar
-                && declared_variance(param) == Some(Variance::Invariant)
-        };
-        let advise_protocol =
-            self.get_metadata_for_class(class).is_protocol() && tparams.iter().any(can_advise);
-        if !check_declared && !advise_protocol {
+        let protocol = self.get_metadata_for_class(class).is_protocol()
+            && tparams
+                .iter()
+                .any(|param| param.kind() == QuantifiedKind::TypeVar);
+        let incompatible = |declared: Variance, required| declared.union(required) != declared;
+        if !protocol
+            && !tparams.iter().any(|q| {
+                matches!(
+                    declared_variance(q),
+                    Some(Variance::Covariant | Variance::Contravariant)
+                )
+            })
+        {
             return;
         }
-        let incompatible = |declared: Variance, required| declared.union(required) != declared;
 
         let seed = initial_inference_map(Some(tparams));
         let env = self.infer_variance(None, class, seed.clone());
@@ -993,9 +992,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 // verdict and the recorded uses cannot disagree.
                 let declared = requirement.declared;
                 let invalid = declared.is_some_and(|declared| incompatible(declared, variance));
-                // Report the established protocol advice separately from declaration validity.
-                let advice =
-                    advise_protocol && can_advise(param) && variance != Variance::Invariant;
+                let advice = protocol
+                    && param.kind() == QuantifiedKind::TypeVar
+                    && (variance == Variance::Bivariant
+                        || declared.is_some_and(|declared| declared != variance));
                 (invalid || advice).then_some((idx, param, declared, variance, invalid))
             })
             .collect();

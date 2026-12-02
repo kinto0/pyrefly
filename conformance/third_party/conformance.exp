@@ -5838,6 +5838,17 @@
     {
       "code": -2,
       "column": 7,
+      "concise_description": "Type variable `S_co` in protocol `Bad4` is not actually used in a variance-bearing position",
+      "description": "Type variable `S_co` in protocol `Bad4` is not actually used in a variance-bearing position",
+      "line": 172,
+      "name": "variance-mismatch",
+      "severity": "warn",
+      "stop_column": 11,
+      "stop_line": 172
+    },
+    {
+      "code": -2,
+      "column": 7,
       "concise_description": "Metaclass may not be an unbound generic",
       "description": "Metaclass may not be an unbound generic",
       "line": 208,
@@ -7334,11 +7345,55 @@
     {
       "code": -2,
       "column": 7,
+      "concise_description": "Type variable `S` in protocol `ClassB` is not actually used in a variance-bearing position",
+      "description": "Type variable `S` in protocol `ClassB` is not actually used in a variance-bearing position",
+      "line": 21,
+      "name": "variance-mismatch",
+      "severity": "warn",
+      "stop_column": 13,
+      "stop_line": 21
+    },
+    {
+      "code": -2,
+      "column": 7,
+      "concise_description": "Type variable `T` in protocol `ClassB` is not actually used in a variance-bearing position",
+      "description": "Type variable `T` in protocol `ClassB` is not actually used in a variance-bearing position",
+      "line": 21,
+      "name": "variance-mismatch",
+      "severity": "warn",
+      "stop_column": 13,
+      "stop_line": 21
+    },
+    {
+      "code": -2,
+      "column": 7,
       "concise_description": "Redundant type parameter declaration",
       "description": "Redundant type parameter declaration",
       "line": 25,
       "name": "invalid-type-var",
       "severity": "error",
+      "stop_column": 13,
+      "stop_line": 25
+    },
+    {
+      "code": -2,
+      "column": 7,
+      "concise_description": "Type variable `S` in protocol `ClassC` is not actually used in a variance-bearing position",
+      "description": "Type variable `S` in protocol `ClassC` is not actually used in a variance-bearing position",
+      "line": 25,
+      "name": "variance-mismatch",
+      "severity": "warn",
+      "stop_column": 13,
+      "stop_line": 25
+    },
+    {
+      "code": -2,
+      "column": 7,
+      "concise_description": "Type variable `T` in protocol `ClassC` is not actually used in a variance-bearing position",
+      "description": "Type variable `T` in protocol `ClassC` is not actually used in a variance-bearing position",
+      "line": 25,
+      "name": "variance-mismatch",
+      "severity": "warn",
       "stop_column": 13,
       "stop_line": 25
     },
@@ -10677,6 +10732,17 @@
     },
     {
       "code": -2,
+      "column": 7,
+      "concise_description": "Type variable `T_co` in protocol `Proto2` is not actually used in a variance-bearing position",
+      "description": "Type variable `T_co` in protocol `Proto2` is not actually used in a variance-bearing position",
+      "line": 44,
+      "name": "variance-mismatch",
+      "severity": "warn",
+      "stop_column": 13,
+      "stop_line": 44
+    },
+    {
+      "code": -2,
       "column": 20,
       "concise_description": "`Box[float]` is not assignable to `Box[int]`",
       "description": "`Box[float]` is not assignable to `Box[int]`",
@@ -10947,7 +11013,19 @@
       "stop_line": 94
     }
   ],
-  "protocols_self.py": [],
+  "protocols_self.py": [
+    {
+      "code": -2,
+      "column": 7,
+      "concise_description": "Type variable `T2_co` in protocol `P1Parent` is not actually used in a variance-bearing position",
+      "description": "Type variable `T2_co` in protocol `P1Parent` is not actually used in a variance-bearing position",
+      "line": 40,
+      "name": "variance-mismatch",
+      "severity": "warn",
+      "stop_column": 15,
+      "stop_line": 40
+    }
+  ],
   "protocols_subtyping.py": [
     {
       "code": -2,
@@ -11049,6 +11127,17 @@
       "severity": "warn",
       "stop_column": 16,
       "stop_line": 41
+    },
+    {
+      "code": -2,
+      "column": 7,
+      "concise_description": "Type variable `T1_co` in protocol `Protocol3` is not actually used in a variance-bearing position",
+      "description": "Type variable `T1_co` in protocol `Protocol3` is not actually used in a variance-bearing position",
+      "line": 52,
+      "name": "variance-mismatch",
+      "severity": "warn",
+      "stop_column": 16,
+      "stop_line": 52
     },
     {
       "code": -2,

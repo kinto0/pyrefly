@@ -1,9 +1,9 @@
 {
   "total": 146,
-  "pass": 146,
-  "fail": 0,
-  "pass_rate": 1.0,
-  "differences": 0,
+  "pass": 143,
+  "fail": 3,
+  "pass_rate": 0.98,
+  "differences": 3,
   "passing": [
     "aliases_explicit.py",
     "aliases_implicit.py",
@@ -82,7 +82,6 @@
     "generics_self_protocols.py",
     "generics_self_usage.py",
     "generics_syntax_compatibility.py",
-    "generics_syntax_declarations.py",
     "generics_syntax_infer_variance.py",
     "generics_syntax_scoping.py",
     "generics_type_erasure.py",
@@ -121,9 +120,7 @@
     "protocols_modules.py",
     "protocols_recursive.py",
     "protocols_runtime_checkable.py",
-    "protocols_self.py",
     "protocols_subtyping.py",
-    "protocols_variance.py",
     "qualifiers_annotated.py",
     "qualifiers_final_annotation.py",
     "qualifiers_final_decorator.py",
@@ -152,6 +149,10 @@
     "typeddicts_usage.py",
     "typeforms_typeform.py"
   ],
-  "failing": {},
+  "failing": {
+    "generics_syntax_declarations.py": 1,
+    "protocols_self.py": 1,
+    "protocols_variance.py": 1
+  },
   "comment": "@generated"
 }

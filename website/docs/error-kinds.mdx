@@ -3377,7 +3377,8 @@ def parse(x: int) -> int:
 Default severity: `warn`
 
 This warning suggests covariance or contravariance for an invariant protocol
-`TypeVar` when its structural usage permits it. For example, if a protocol
+`TypeVar` when its structural usage permits it. It also reports unused protocol
+type variables that do not affect variance, without suggesting a different variance. A type variable mentioned only in a method receiver can still have no variance-bearing use. For example, if a protocol
 only returns `T`, the warning suggests declaring `T` as covariant. Incorrect usage
 of an explicitly covariant or contravariant `TypeVar` is reported as
 [`invalid-variance`](#invalid-variance) instead.
@@ -3389,4 +3390,6 @@ T = TypeVar("T")
 
 class A(Protocol[T]):  # variance-mismatch: T could be covariant
     def f(self) -> T: ...
+
+class Empty(Protocol[T]): ...  # variance-mismatch: T is not actually used in a variance-bearing position
 ```
