@@ -24,16 +24,15 @@ if it is -1, mktime() should guess based on the date and time.
 """
 
 import sys
-from _typeshed import structseq
+from _typeshed import FloatInt, structseq
 from typing import Any, Final, Literal, Protocol, SupportsFloat, SupportsIndex, TypeAlias, final, type_check_only
 
 _TimeTuple: TypeAlias = tuple[int, int, int, int, int, int, int, int, int]
 
 if sys.version_info >= (3, 15):
-    # anticipate on https://github.com/python/cpython/pull/139224
     _SupportsFloatOrIndex: TypeAlias = SupportsFloat | SupportsIndex
 else:
-    # before, time functions only accept (subclass of) float, *not* SupportsFloat
+    # time functions only accept float, *not* SupportsFloat
     _SupportsFloatOrIndex: TypeAlias = float | SupportsIndex
 
 altzone: int
@@ -275,7 +274,7 @@ class _ClockInfo(Protocol):
     adjustable: bool
     implementation: str
     monotonic: bool
-    resolution: float
+    resolution: FloatInt
 
 def get_clock_info(name: Literal["monotonic", "perf_counter", "process_time", "time", "thread_time"], /) -> _ClockInfo:
     """
@@ -321,7 +320,7 @@ if sys.platform != "win32":
         Return the time of the specified clock clk_id.
         """
         ...
-    def clock_settime(clk_id: int, time: float, /) -> None:
+    def clock_settime(clk_id: int, time: FloatInt, /) -> None:
         """
         clock_settime(clk_id, time)
 

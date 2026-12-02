@@ -5465,6 +5465,7 @@ Completion Results:
 - (Variable) _Opener
 - (TypeParameter) _P
 - (Variable) _PositiveInteger
+- (TypeParameter) _R
 - (TypeParameter) _R_co
 - (TypeParameter) _S
 - (TypeParameter) _StartT_co
@@ -5492,7 +5493,9 @@ Completion Results:
 - (TypeParameter) _T_co
 - (TypeParameter) _T_contra
 - (Class) _TranslateTable
+- (Variable) _TypeNamespace
 - (TypeParameter) _VT
+- (TypeParameter) _VT_co
 - (Constant) __annotations__
 - (Function) __build_class__
 - (Constant) __builtins__

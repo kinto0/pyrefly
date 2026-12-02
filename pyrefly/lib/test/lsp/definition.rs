@@ -284,7 +284,7 @@ Definition Result:
 4 | def f(x: list[int], y: str, z: Literal[42]):
                                     ^
 Definition Result:
-254 | Literal: _SpecialForm
+265 | Literal: _SpecialForm
       ^^^^^^^
 
 8 | yyy = f([1, 2, 3], "test", 42)
@@ -1969,7 +1969,7 @@ Definition Result:
 6 | foo: Literal[1] = 1
              ^
 Definition Result:
-254 | Literal: _SpecialForm
+265 | Literal: _SpecialForm
       ^^^^^^^
 
 8 | bar = f([1], "", 42)
@@ -2860,13 +2860,13 @@ Definition Result:
 25 | dict["foo"]
             ^
 Definition Result:
-3756 |     def __getitem__(self, key: _KT, /) -> _VT:
+3792 |     def __getitem__(self, key: _KT, /) -> _VT:
                ^^^^^^^^^^^
 
 27 | dict["bar"]
             ^
 Definition Result:
-3756 |     def __getitem__(self, key: _KT, /) -> _VT:
+3792 |     def __getitem__(self, key: _KT, /) -> _VT:
                ^^^^^^^^^^^
 "#
         .trim(),

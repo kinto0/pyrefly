@@ -4,7 +4,7 @@ defined by the C standard.
 """
 
 import sys
-from _typeshed import SupportsMul, SupportsRMul
+from _typeshed import FloatInt, SupportsMul, SupportsRMul
 from collections.abc import Iterable
 from typing import Any, Final, Literal, Protocol, SupportsFloat, SupportsIndex, TypeAlias, TypeVar, overload, type_check_only
 
@@ -428,7 +428,7 @@ def sinh(x: _SupportsFloatOrIndex, /) -> float:
     ...
 
 if sys.version_info >= (3, 12):
-    def sumprod(p: Iterable[float], q: Iterable[float], /) -> float:
+    def sumprod(p: Iterable[FloatInt], q: Iterable[FloatInt], /) -> float:
         """
         Return the sum of products of values from two iterables p and q.
 

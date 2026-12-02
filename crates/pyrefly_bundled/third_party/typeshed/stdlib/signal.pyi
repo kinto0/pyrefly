@@ -1,5 +1,5 @@
 import sys
-from _typeshed import structseq
+from _typeshed import FloatInt, structseq
 from collections.abc import Callable, Iterable
 from enum import IntEnum
 from types import FrameType
@@ -144,7 +144,7 @@ else:
         """Send a signal to a thread."""
         ...
     def pthread_sigmask(how: int, mask: Iterable[int]) -> set[_SIGNUM]: ...
-    def setitimer(which: int, seconds: float, interval: float = 0.0, /) -> tuple[float, float]:
+    def setitimer(which: int, seconds: FloatInt, interval: FloatInt = 0.0, /) -> tuple[float, float]:
         """
         Sets given itimer (one of ITIMER_REAL, ITIMER_VIRTUAL or ITIMER_PROF).
 
@@ -206,7 +206,7 @@ else:
                 """band event for SIGPOLL"""
                 ...
 
-        def sigtimedwait(sigset: Iterable[int], timeout: float, /) -> struct_siginfo | None:
+        def sigtimedwait(sigset: Iterable[int], timeout: FloatInt, /) -> struct_siginfo | None:
             """
             Like sigwaitinfo(), but with a timeout.
 

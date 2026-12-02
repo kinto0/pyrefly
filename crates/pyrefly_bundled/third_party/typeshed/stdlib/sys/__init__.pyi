@@ -72,7 +72,7 @@ settrace() -- set the global debug tracing function
 """
 
 import sys
-from _typeshed import MaybeNone, OptExcInfo, ProfileFunction, StrOrBytesPath, TraceFunction, structseq
+from _typeshed import FloatInt, MaybeNone, OptExcInfo, ProfileFunction, StrOrBytesPath, TraceFunction, structseq
 from _typeshed.importlib import MetaPathFinderProtocol, PathEntryFinderProtocol
 from builtins import object as _object
 from collections.abc import AsyncGenerator, Callable, Sequence
@@ -714,7 +714,7 @@ def setrecursionlimit(limit: int, /) -> None:
     dependent.
     """
     ...
-def setswitchinterval(interval: float, /) -> None:
+def setswitchinterval(interval: FloatInt, /) -> None:
     """
     Set the ideal thread switching delay inside the Python interpreter.
 

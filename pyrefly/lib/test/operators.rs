@@ -1976,14 +1976,14 @@ from datetime import date, datetime
 d = date.today()
 dt = datetime.now()
 
-dt < d  # E: `<` is not supported between `datetime` and `date`
-dt <= d  # E: `<=` is not supported between `datetime` and `date`
-dt > d  # E: `>` is not supported between `datetime` and `date`
-dt >= d  # E: `>=` is not supported between `datetime` and `date`
-d < dt  # E: `<` is not supported between `date` and `datetime`
-d <= dt  # E: `<=` is not supported between `date` and `datetime`
-d > dt  # E: `>` is not supported between `date` and `datetime`
-d >= dt  # E: `>=` is not supported between `date` and `datetime`
+dt < d  # E: `<` is not supported between `datetime[None]` and `date`
+dt <= d  # E: `<=` is not supported between `datetime[None]` and `date`
+dt > d  # E: `>` is not supported between `datetime[None]` and `date`
+dt >= d  # E: `>=` is not supported between `datetime[None]` and `date`
+d < dt  # E: `<` is not supported between `date` and `datetime[None]`
+d <= dt  # E: `<=` is not supported between `date` and `datetime[None]`
+d > dt  # E: `>` is not supported between `date` and `datetime[None]`
+d >= dt  # E: `>=` is not supported between `date` and `datetime[None]`
 
 dt == d
 dt != d

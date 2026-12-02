@@ -3,6 +3,7 @@ C implementation of the Python queue module.
 This module is an implementation detail, please do not use it directly.
 """
 
+from _typeshed import FloatInt
 from types import GenericAlias
 from typing import Any, Generic, TypeVar
 from typing_extensions import disjoint_base
@@ -20,7 +21,7 @@ class SimpleQueue(Generic[_T]):
     def empty(self) -> bool:
         """Return True if the queue is empty, False otherwise (not reliable!)."""
         ...
-    def get(self, block: bool = True, timeout: float | None = None) -> _T:
+    def get(self, block: bool = True, timeout: FloatInt | None = None) -> _T:
         """
         Remove and return an item from the queue.
 
@@ -41,7 +42,7 @@ class SimpleQueue(Generic[_T]):
         raise the Empty exception.
         """
         ...
-    def put(self, item: _T, block: bool = True, timeout: float | None = None) -> None:
+    def put(self, item: _T, block: bool = True, timeout: FloatInt | None = None) -> None:
         """
         Put the item on the queue.
 

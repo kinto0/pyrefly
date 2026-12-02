@@ -1,6 +1,6 @@
 """Python wrapper for Expat parser."""
 
-from _typeshed import ReadableBuffer, SupportsRead
+from _typeshed import FloatInt, ReadableBuffer, SupportsRead
 from collections.abc import Callable
 from pyexpat import errors as errors, model as model
 from typing import Any, Final, TypeAlias, final
@@ -83,7 +83,7 @@ class XMLParserType:
         but the actual default value depends on the underlying Expat library.
         """
         ...
-    def SetAllocTrackerMaximumAmplification(self, max_factor: float, /) -> None:
+    def SetAllocTrackerMaximumAmplification(self, max_factor: FloatInt, /) -> None:
         """
         Sets the maximum amplification factor between direct input and bytes of dynamic memory allocated.
 
@@ -116,7 +116,7 @@ class XMLParserType:
         payload and are hence not recommended.
         """
         ...
-    def SetBillionLaughsAttackProtectionMaximumAmplification(self, max_factor: float, /) -> None:
+    def SetBillionLaughsAttackProtectionMaximumAmplification(self, max_factor: FloatInt, /) -> None:
         """
         Sets the maximum tolerated amplification factor for protection against billion laughs attacks.
 
