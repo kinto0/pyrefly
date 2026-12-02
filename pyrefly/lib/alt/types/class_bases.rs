@@ -94,10 +94,18 @@ impl ClassBases {
     /// Iterate over the base types that appear in the class's base class list, with their
     /// position in that list. `AnswersSolver::class_base_range` gives the source range.
     pub fn iter_with_positions(&self) -> impl Iterator<Item = (&ClassType, usize)> {
+        self.iter_all_with_positions()
+            .filter_map(|(base, position)| Some((base, position?)))
+    }
+
+    /// Iterate over all bases, including synthesized entries without a source position.
+    pub(crate) fn iter_all_with_positions(
+        &self,
+    ) -> impl Iterator<Item = (&ClassType, Option<usize>)> {
         self.base_types
             .iter()
             .zip(&self.base_positions)
-            .filter_map(|(base, position)| Some((base, (*position)? as usize)))
+            .map(|(base, position)| (base, position.map(|index| index as usize)))
     }
 
     pub fn is_empty(&self) -> bool {

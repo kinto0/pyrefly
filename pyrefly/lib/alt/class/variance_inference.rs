@@ -68,6 +68,13 @@ impl VarianceMap {
     }
 }
 
+#[derive(Clone, Copy)]
+enum VarianceSource<'a> {
+    Base(Option<usize>),
+    Method(&'a Name, Option<&'a FuncMetadata>),
+    DataField(&'a Name),
+}
+
 #[derive(Debug, Clone)]
 pub struct VarianceViolation {
     pub range: TextRange,
@@ -627,24 +634,26 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         &self,
         mode: VarianceMode<'_>,
         ty: &Type,
+        name: &Name,
         context: SignatureContext,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
-        on_var: &mut dyn FnMut(&Quantified, InferenceState),
+        on_var: &mut dyn FnMut(&Quantified, InferenceState, VarianceSource<'_>),
     ) {
         if let Type::Union(union) = ty {
             for arm in self.variance_union_members(mode, &union.members) {
-                self.on_member(mode, arm, SignatureContext::UnionArm, on_edge, on_var);
+                self.on_member(mode, arm, name, SignatureContext::UnionArm, on_edge, on_var);
             }
             return;
         }
         let mut signatures = Signature::iter(ty, context).peekable();
         if signatures.peek().is_none() {
+            // A non-callable branch is data, even when a sibling has a method signature.
             self.on_type(
                 mode,
                 VariancePath::grounded(DirectionalVariance::Covariant),
                 ty,
                 on_edge,
-                on_var,
+                &mut |q, state| on_var(q, state, VarianceSource::DataField(name)),
             );
         } else {
             for signature in signatures {
@@ -653,12 +662,21 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                     VariancePath::grounded(DirectionalVariance::Covariant),
                     &signature,
                     on_edge,
-                    on_var,
+                    &mut |q, state| {
+                        on_var(q, state, VarianceSource::Method(name, signature.metadata))
+                    },
                 );
             }
         }
         if let Some(getter) = ty.is_property_setter_with_getter() {
-            self.on_member(mode, &getter, SignatureContext::Member, on_edge, on_var);
+            self.on_member(
+                mode,
+                &getter,
+                name,
+                SignatureContext::Member,
+                on_edge,
+                on_var,
+            );
         }
     }
 
@@ -667,7 +685,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         mode: VarianceMode<'_>,
         class: &Class,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
-        on_var: &mut dyn FnMut(&Quantified, InferenceState),
+        on_var: &mut dyn FnMut(&Quantified, InferenceState, VarianceSource<'_>),
     ) {
         fn is_private_field(name: &Name) -> bool {
             let starts_with_underscore = name.starts_with('_');
@@ -676,7 +694,10 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             starts_with_underscore && !ends_with_double_underscore
         }
 
-        for base_type in self.get_base_types_for_class(class).iter() {
+        for (base_type, position) in self
+            .get_base_types_for_class(class)
+            .iter_all_with_positions()
+        {
             // A base contributes only the variance of its own parameters, so start
             // with the composition identity rather than adding a positional direction.
             self.on_type(
@@ -684,7 +705,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                 VariancePath::identity(),
                 &self.heap.mk_class_type(base_type.clone()),
                 on_edge,
-                on_var,
+                &mut |q, state| on_var(q, state, VarianceSource::Base(position)),
             );
         }
 
@@ -699,7 +720,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
             match field.variance_inference() {
                 ClassFieldVariance::Method(ty) | ClassFieldVariance::Property(ty) => {
-                    self.on_member(mode, ty, SignatureContext::Member, on_edge, on_var);
+                    self.on_member(mode, ty, name, SignatureContext::Member, on_edge, on_var);
                 }
                 ClassFieldVariance::Field { ty, read_only } => {
                     let variance = if is_private_field(name) || read_only || field.is_final() {
@@ -707,7 +728,13 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                     } else {
                         DirectionalVariance::Invariant
                     };
-                    self.on_type(mode, VariancePath::grounded(variance), ty, on_edge, on_var);
+                    self.on_type(
+                        mode,
+                        VariancePath::grounded(variance),
+                        ty,
+                        on_edge,
+                        &mut |q, state| on_var(q, state, VarianceSource::DataField(name)),
+                    );
                 }
             }
         }
@@ -802,7 +829,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 }
                 InferenceState::Unresolved
             },
-            &mut |_, _| {},
+            &mut |_, _, _| {},
         );
     }
 
@@ -821,7 +848,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         let current = self.get_class_tparams(dependency).map(|p| &**p);
                         Self::edge_variance(env, dependency, current, arg, phase)
                     };
-                    self.on_class(mode, cls, &mut on_edge, &mut |q, state| {
+                    self.on_class(mode, cls, &mut on_edge, &mut |q, state, _| {
                         if let Some(entry) = updated.get_mut(q) {
                             *entry = entry.merge(state);
                         }
@@ -931,7 +958,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
 
         // Check base classes deeply using on_type for traversal
         for (base_type, position) in class_bases.iter_with_positions() {
-            let range = self.class_base_range(class, position);
+            let range = self
+                .variance_source_range(class, VarianceSource::Base(Some(position)))
+                .expect("a positioned base has a range");
             let mut on_var = |param: &Quantified, state: InferenceState| {
                 if state != InferenceState::Unresolved {
                     check_typevar(
@@ -955,15 +984,14 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
 
         // Check methods shallowly
-        let class_fields = self.get_class_fields(class);
         for (name, field) in field_map.iter() {
             if name == &dunder::INIT || name == &dunder::NEW {
                 continue;
             }
             let (ty, _, _) = field.for_variance_inference();
             if ty.is_toplevel_callable() {
-                let range = class_fields
-                    .and_then(|f| f.field_decl_range(name))
+                let range = self
+                    .variance_source_range(class, VarianceSource::Method(name, None))
                     .unwrap_or_else(|| class.range(self));
                 self.check_method_shallow(ty, range, &mut violations);
             }
@@ -975,6 +1003,25 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     /// The `def`-name range of `metadata`'s function.
     /// Current-module only: variance checks a class's own fields, so `def_index` is always
     /// local — we don't resolve cross-module `FuncDefId`s.
+    fn variance_source_range(
+        &self,
+        class: &Class,
+        source: VarianceSource<'_>,
+    ) -> Option<TextRange> {
+        match source {
+            VarianceSource::Base(position) => position.map(|i| self.class_base_range(class, i)),
+            VarianceSource::Method(name, metadata) => {
+                metadata.and_then(|m| self.func_def_range(m)).or_else(|| {
+                    self.get_class_fields(class)
+                        .and_then(|fields| fields.field_decl_range(name))
+                })
+            }
+            VarianceSource::DataField(name) => self
+                .get_class_fields(class)
+                .and_then(|fields| fields.field_decl_range(name)),
+        }
+    }
+
     fn func_def_range(&self, metadata: &FuncMetadata) -> Option<TextRange> {
         let func_id = metadata.kind.as_func_def_id()?;
         self.bindings().function_def_range(func_id.def_index)
