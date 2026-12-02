@@ -32,6 +32,7 @@ use crate::types::function::Function;
 use crate::types::quantified::Quantified;
 use crate::types::tuple::Tuple;
 use crate::types::type_var::PreInferenceVariance;
+use crate::types::type_var::Restriction;
 use crate::types::type_var::Variance;
 use crate::types::types::BoundMethodType;
 use crate::types::types::Forallable;
@@ -280,6 +281,21 @@ fn initial_inference_map(tparams: Option<&TParams>, infer_declared: bool) -> Inf
 }
 
 #[derive(Clone, Copy)]
+enum VarianceMode<'a> {
+    Infer,
+    Validate(&'a Class),
+}
+
+impl VarianceMode<'_> {
+    fn given(self, class: &Class, param: &Quantified) -> Option<Variance> {
+        match self {
+            Self::Validate(root) if root == class => None,
+            _ => declared_variance(param),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 enum VariancePhase {
     Structural,
     Nominal,
@@ -354,8 +370,96 @@ impl<'a> Signature<'a> {
 }
 
 impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
+    /// Visit just the union members that can contribute to its type. Absorption uses only
+    /// facts independent of the variance fixpoint and never uses gradual assignability.
+    fn variance_union_members<'a>(
+        &'a self,
+        mode: VarianceMode<'a>,
+        members: &'a [Type],
+    ) -> impl Iterator<Item = &'a Type> {
+        let object = members.iter().position(Type::is_object);
+        members
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, member)| {
+                if let Some(object) = object {
+                    return (index == object).then_some(member);
+                }
+                let can_affect_variance = match member {
+                    Type::Quantified(q) => q.is_type_var(),
+                    Type::ClassType(cls) => !cls.targs().is_empty(),
+                    _ => false,
+                };
+                let absorbed = can_affect_variance
+                    && members.iter().enumerate().any(|(i, other)| {
+                        i != index
+                            && matches!(other, Type::ClassType(_))
+                            && self.variance_absorbs(mode, other, member)
+                            && (i < index || !self.variance_absorbs(mode, member, other))
+                    });
+                (!absorbed).then_some(member)
+            })
+    }
+
+    fn variance_absorbs(&self, mode: VarianceMode<'_>, absorber: &Type, member: &Type) -> bool {
+        if absorber.is_object() || member.is_never() {
+            return true;
+        }
+        match (absorber, member) {
+            (Type::ClassType(absorber_class), Type::Quantified(q)) if q.is_type_var() => {
+                let absorbs_bound = |bound: &Type| match bound {
+                    Type::ClassType(bound_class) => {
+                        (!absorber_class.class_object().has_tparams(self)
+                            || !bound_class.class_object().has_tparams(self))
+                            && self.variance_absorbs(mode, absorber, bound)
+                    }
+                    _ => false,
+                };
+                match q.restriction_in(self) {
+                    Restriction::Bound(bound) => absorbs_bound(bound),
+                    Restriction::Constraints(bounds) => {
+                        !bounds.is_empty() && bounds.iter().all(absorbs_bound)
+                    }
+                    Restriction::Unrestricted | Restriction::ShapeExtension(_) => false,
+                }
+            }
+            (Type::ClassType(absorber), Type::ClassType(member)) => {
+                let target = absorber.class_object();
+                if self.get_metadata_for_class(target).is_protocol() {
+                    return false;
+                }
+                if target == member.class_object() {
+                    let Some(tparams) = self.get_class_tparams(target) else {
+                        return absorber.targs().is_empty() && member.targs().is_empty();
+                    };
+                    absorber.targs().len() == member.targs().len()
+                        && tparams.len() == absorber.targs().len()
+                        && tparams
+                            .iter()
+                            .zip(absorber.targs().as_slice())
+                            .zip(member.targs().as_slice())
+                            .all(|((param, want), got)| {
+                                got == want
+                                    || (param.is_type_var()
+                                        && mode.given(target, param) == Some(Variance::Covariant)
+                                        && tparams
+                                            .iter()
+                                            .filter(|p| p.name() == param.name())
+                                            .count()
+                                            == 1
+                                        && self.variance_absorbs(mode, want, got))
+                            })
+                } else {
+                    !target.has_tparams(self) && self.has_superclass(member.class_object(), target)
+                }
+            }
+            _ => false,
+        }
+    }
+
     fn on_tuple(
         &self,
+        mode: VarianceMode<'_>,
         tuple: &Tuple,
         path: VariancePath,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -364,20 +468,20 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         match tuple {
             Tuple::Concrete(concrete_types) => {
                 for ty in concrete_types {
-                    self.on_type(path, ty, on_edge, on_var);
+                    self.on_type(mode, path, ty, on_edge, on_var);
                 }
             }
             Tuple::Unbounded(unbounded_ty) => {
-                self.on_type(path, unbounded_ty, on_edge, on_var);
+                self.on_type(mode, path, unbounded_ty, on_edge, on_var);
             }
             Tuple::Unpacked(boxed_parts) => {
                 let (before, middle, after) = boxed_parts.parts();
                 for ty in before {
-                    self.on_type(path, ty, on_edge, on_var);
+                    self.on_type(mode, path, ty, on_edge, on_var);
                 }
-                self.on_type(path, middle, on_edge, on_var);
+                self.on_type(mode, path, middle, on_edge, on_var);
                 for ty in after {
-                    self.on_type(path, ty, on_edge, on_var);
+                    self.on_type(mode, path, ty, on_edge, on_var);
                 }
             }
         }
@@ -385,6 +489,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_int(
         &self,
+        mode: VarianceMode<'_>,
         dim: &Int,
         path: VariancePath,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -394,26 +499,28 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             Int::Literal(_) | Int::Int => {}
             Int::Symbolic(ty) => {
                 self.on_type(
+                    mode,
                     path.compose_direction(DirectionalVariance::Invariant),
                     ty,
                     on_edge,
                     on_var,
                 );
             }
-            Int::Abs(value) => self.on_int(value, path, on_edge, on_var),
+            Int::Abs(value) => self.on_int(mode, value, path, on_edge, on_var),
             Int::Add(left, right)
             | Int::Sub(left, right)
             | Int::Mul(left, right)
             | Int::FloorDiv(left, right)
             | Int::Pow(left, right) => {
-                self.on_int(left, path, on_edge, on_var);
-                self.on_int(right, path, on_edge, on_var);
+                self.on_int(mode, left, path, on_edge, on_var);
+                self.on_int(mode, right, path, on_edge, on_var);
             }
         }
     }
 
     fn on_type(
         &self,
+        mode: VarianceMode<'_>,
         path: VariancePath,
         typ: &Type,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -421,7 +528,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
     ) {
         let mut is_callable = false;
         for signature in Signature::iter(typ, SignatureContext::Value) {
-            self.on_callable(path, &signature, on_edge, on_var);
+            self.on_callable(mode, path, &signature, on_edge, on_var);
             is_callable = true;
         }
         if is_callable {
@@ -430,46 +537,46 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
         match typ {
             Type::Type(t) => {
-                self.on_type(path, t, on_edge, on_var);
+                self.on_type(mode, path, t, on_edge, on_var);
             }
             Type::ClassType(class) => {
                 for (param, ty) in class.targs().iter_paired() {
                     let variance = on_edge(class.class_object(), param);
-                    self.on_type(path.compose(variance), ty, on_edge, on_var);
+                    self.on_type(mode, path.compose(variance), ty, on_edge, on_var);
                 }
             }
             Type::Quantified(q) => on_var(q, path.into_state()),
             Type::Union(f) => {
-                for ty in &f.members {
-                    self.on_type(path, ty, on_edge, on_var);
+                for ty in self.variance_union_members(mode, &f.members) {
+                    self.on_type(mode, path, ty, on_edge, on_var);
                 }
             }
             Type::DataFrame(schema) => {
-                self.on_type(path, &schema.underlying_type(), on_edge, on_var);
+                self.on_type(mode, path, &schema.underlying_type(), on_edge, on_var);
             }
             Type::Series(schema) => {
-                self.on_type(path, &schema.underlying_type(), on_edge, on_var);
+                self.on_type(mode, path, &schema.underlying_type(), on_edge, on_var);
             }
             Type::Tuple(t) => {
-                self.on_tuple(t, path, on_edge, on_var);
+                self.on_tuple(mode, t, path, on_edge, on_var);
             }
             Type::Concatenate(prefix, inner) => {
                 for param in prefix {
-                    self.on_type(path, param.ty(), on_edge, on_var);
+                    self.on_type(mode, path, param.ty(), on_edge, on_var);
                 }
-                self.on_type(path, inner, on_edge, on_var);
+                self.on_type(mode, path, inner, on_edge, on_var);
             }
             Type::ParamSpecValue(params) => {
                 for param in params.items() {
-                    self.on_type(path, param.as_type(), on_edge, on_var);
+                    self.on_type(mode, path, param.as_type(), on_edge, on_var);
                 }
             }
             Type::Unpack(inner, _) => {
-                self.on_type(path, inner, on_edge, on_var);
+                self.on_type(mode, path, inner, on_edge, on_var);
             }
             Type::Int(dim) => {
                 // Symbolic integer expressions contain types, all invariant.
-                self.on_int(dim, path, on_edge, on_var);
+                self.on_int(mode, dim, path, on_edge, on_var);
             }
             _ => {}
         }
@@ -477,6 +584,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_callable(
         &self,
+        mode: VarianceMode<'_>,
         path: VariancePath,
         signature: &Signature<'_>,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -493,14 +601,14 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         let callable = signature.callable;
         let skip_receiver = signature.skip_receiver;
         // Walk return type covariantly.
-        self.on_type(path, &callable.ret, on_edge, on_var);
+        self.on_type(mode, path, &callable.ret, on_edge, on_var);
 
         // Walk parameters contravariantly. Receiver-bound methods skip their first parameter
         // because lookup either binds it from dynamic dispatch or requantifies it for class access.
         match &callable.params {
             Params::List(param_list) | Params::Partial(param_list) => {
                 for param in param_list.items().iter().skip(usize::from(skip_receiver)) {
-                    self.on_type(path.invert(), param.as_type(), on_edge, on_var);
+                    self.on_type(mode, path.invert(), param.as_type(), on_edge, on_var);
                 }
             }
             Params::Ellipsis | Params::Materialization => {
@@ -508,29 +616,31 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             }
             Params::ParamSpec(prefix, param_spec) => {
                 for p in prefix.iter().skip(usize::from(skip_receiver)) {
-                    self.on_type(path.invert(), p.ty(), on_edge, on_var);
+                    self.on_type(mode, path.invert(), p.ty(), on_edge, on_var);
                 }
-                self.on_type(path.invert(), param_spec, on_edge, on_var);
+                self.on_type(mode, path.invert(), param_spec, on_edge, on_var);
             }
         }
     }
 
     fn on_member(
         &self,
+        mode: VarianceMode<'_>,
         ty: &Type,
         context: SignatureContext,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState),
     ) {
         if let Type::Union(union) = ty {
-            for arm in &union.members {
-                self.on_member(arm, SignatureContext::UnionArm, on_edge, on_var);
+            for arm in self.variance_union_members(mode, &union.members) {
+                self.on_member(mode, arm, SignatureContext::UnionArm, on_edge, on_var);
             }
             return;
         }
         let mut signatures = Signature::iter(ty, context).peekable();
         if signatures.peek().is_none() {
             self.on_type(
+                mode,
                 VariancePath::grounded(DirectionalVariance::Covariant),
                 ty,
                 on_edge,
@@ -539,6 +649,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         } else {
             for signature in signatures {
                 self.on_callable(
+                    mode,
                     VariancePath::grounded(DirectionalVariance::Covariant),
                     &signature,
                     on_edge,
@@ -547,12 +658,13 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             }
         }
         if let Some(getter) = ty.is_property_setter_with_getter() {
-            self.on_member(&getter, SignatureContext::Member, on_edge, on_var);
+            self.on_member(mode, &getter, SignatureContext::Member, on_edge, on_var);
         }
     }
 
     fn on_class(
         &self,
+        mode: VarianceMode<'_>,
         class: &Class,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState),
@@ -568,6 +680,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             // A base contributes only the variance of its own parameters, so start
             // with the composition identity rather than adding a positional direction.
             self.on_type(
+                mode,
                 VariancePath::identity(),
                 &self.heap.mk_class_type(base_type.clone()),
                 on_edge,
@@ -586,7 +699,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
             match field.variance_inference() {
                 ClassFieldVariance::Method(ty) | ClassFieldVariance::Property(ty) => {
-                    self.on_member(ty, SignatureContext::Member, on_edge, on_var);
+                    self.on_member(mode, ty, SignatureContext::Member, on_edge, on_var);
                 }
                 ClassFieldVariance::Field { ty, read_only } => {
                     let variance = if is_private_field(name) || read_only || field.is_final() {
@@ -594,7 +707,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                     } else {
                         DirectionalVariance::Invariant
                     };
-                    self.on_type(VariancePath::grounded(variance), ty, on_edge, on_var);
+                    self.on_type(mode, VariancePath::grounded(variance), ty, on_edge, on_var);
                 }
             }
         }
@@ -629,14 +742,19 @@ fn check_typevar(
 }
 
 impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
-    fn infer_variance(&self, class: &Class, initial: InferenceMap) -> VarianceEnv {
+    fn infer_variance(
+        &self,
+        mode: VarianceMode<'_>,
+        class: &Class,
+        initial: InferenceMap,
+    ) -> VarianceEnv {
         let mut env = VarianceEnv::new();
         if initial.is_empty() {
             return env;
         }
         env.insert(class.dupe(), initial);
-        self.discover_variance_classes(class, &mut env);
-        self.variance_fixpoint(&mut env, VariancePhase::Structural);
+        self.discover_variance_classes(mode, class, &mut env);
+        self.variance_fixpoint(mode, &mut env, VariancePhase::Structural);
 
         // At convergence, provisional directions are real inputs to argument comparison.
         // An unanswered slot still compares invariantly when used as a nominal argument.
@@ -655,14 +773,20 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
         }
         if nominal {
-            self.variance_fixpoint(&mut env, VariancePhase::Nominal);
+            self.variance_fixpoint(mode, &mut env, VariancePhase::Nominal);
         }
         env
     }
 
     // Discover all peers before taking evidence so every recursive slot starts in the same round.
-    fn discover_variance_classes(&self, class: &Class, env: &mut VarianceEnv) {
+    fn discover_variance_classes(
+        &self,
+        mode: VarianceMode<'_>,
+        class: &Class,
+        env: &mut VarianceEnv,
+    ) {
         self.on_class(
+            mode,
             class,
             &mut |dependency, _| {
                 if !env.contains_key(dependency) {
@@ -673,7 +797,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     let needs_inference = !initial.is_empty();
                     env.insert(dependency.dupe(), initial);
                     if needs_inference {
-                        self.discover_variance_classes(dependency, env);
+                        self.discover_variance_classes(mode, dependency, env);
                     }
                 }
                 InferenceState::Unresolved
@@ -682,7 +806,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         );
     }
 
-    fn variance_fixpoint(&self, env: &mut VarianceEnv, phase: VariancePhase) {
+    fn variance_fixpoint(
+        &self,
+        mode: VarianceMode<'_>,
+        env: &mut VarianceEnv,
+        phase: VariancePhase,
+    ) {
         loop {
             let mut next = VarianceEnv::with_capacity(env.len());
             for (cls, prior) in env.iter() {
@@ -692,7 +821,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         let current = self.get_class_tparams(dependency).map(|p| &**p);
                         Self::edge_variance(env, dependency, current, arg, phase)
                     };
-                    self.on_class(cls, &mut on_edge, &mut |q, state| {
+                    self.on_class(mode, cls, &mut on_edge, &mut |q, state| {
                         if let Some(entry) = updated.get_mut(q) {
                             *entry = entry.merge(state);
                         }
@@ -753,7 +882,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
 
     fn variance_map(&self, class: &Class, infer_declared: bool) -> VarianceMap {
         let tparams = self.get_class_tparams(class).map(|p| &**p);
-        let env = self.infer_variance(class, initial_inference_map(tparams, infer_declared));
+        let env = self.infer_variance(
+            if infer_declared {
+                VarianceMode::Validate(class)
+            } else {
+                VarianceMode::Infer
+            },
+            class,
+            initial_inference_map(tparams, infer_declared),
+        );
         let inferred = env.get(class);
         let mut result = SmallMap::new();
         for param in tparams.into_iter().flat_map(TParams::iter) {
@@ -809,6 +946,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             let mut on_edge =
                 |_: &Class, param: &Quantified| InferenceState::from_quantified(param);
             self.on_type(
+                VarianceMode::Validate(class),
                 VariancePath::grounded(DirectionalVariance::Covariant),
                 &base_type.clone().to_type(),
                 &mut on_edge,

@@ -1384,7 +1384,6 @@ def check(narrow: Wrapper[int], wide: Wrapper[object]) -> None:
 );
 
 testcase!(
-    bug = "Absorbed union arms should not contribute variance",
     test_absorbed_union_variance_requirements,
     r#"
 from typing import Sequence
@@ -1406,9 +1405,9 @@ class ViaObject[T]:
     def put(self, value: list[T] | object) -> None: ...
 
 def check(box: Box[Grandchild], nested: Nested[int], wrapped: ViaObject[int]) -> None:
-    bounded: Box[Child] = box  # E: not assignable
-    a: Nested[object] = nested  # E: not assignable
-    b: ViaObject[object] = wrapped  # E: not assignable
+    bounded: Box[Child] = box
+    a: Nested[object] = nested
+    b: ViaObject[object] = wrapped
 "#,
 );
 
