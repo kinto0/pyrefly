@@ -28,15 +28,12 @@ use crate::types::callable::Params;
 use crate::types::class::Class;
 use crate::types::env::TypeEnv;
 use crate::types::function::FuncMetadata;
-use crate::types::function::Function;
 use crate::types::quantified::Quantified;
 use crate::types::tuple::Tuple;
 use crate::types::type_var::PreInferenceVariance;
 use crate::types::type_var::Restriction;
 use crate::types::type_var::Variance;
-use crate::types::types::BoundMethodType;
-use crate::types::types::Forallable;
-use crate::types::types::OverloadType;
+use crate::types::types::CallableView;
 use crate::types::types::TParams;
 use crate::types::types::Type;
 
@@ -123,21 +120,14 @@ impl DirectionalVariance {
         }
     }
 
-    fn union(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Covariant, Self::Covariant) => Self::Covariant,
-            (Self::Contravariant, Self::Contravariant) => Self::Contravariant,
-            _ => Self::Invariant,
-        }
-    }
-
-    fn compose(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Invariant, _) | (_, Self::Invariant) => Self::Invariant,
-            (Self::Covariant, Self::Covariant) | (Self::Contravariant, Self::Contravariant) => {
-                Self::Covariant
+    fn from_direction(variance: Variance) -> Self {
+        match variance {
+            Variance::Covariant => Self::Covariant,
+            Variance::Contravariant => Self::Contravariant,
+            Variance::Invariant => Self::Invariant,
+            Variance::Bivariant => {
+                unreachable!("combining nonempty directions cannot yield an empty direction")
             }
-            _ => Self::Contravariant,
         }
     }
 }
@@ -190,12 +180,14 @@ impl InferenceState {
     fn merge(self, incoming: Self) -> Self {
         match (self, incoming) {
             (state, Self::Unresolved) | (Self::Unresolved, state) => state,
-            (Self::Provisional(left), Self::Provisional(right)) => {
-                Self::Provisional(left.union(right))
-            }
+            (Self::Provisional(left), Self::Provisional(right)) => Self::Provisional(
+                DirectionalVariance::from_direction(Variance::from(left).union(right.into())),
+            ),
             (Self::Provisional(_), Self::Grounded(grounded)) => Self::Grounded(grounded),
             (Self::Grounded(grounded), Self::Provisional(_)) => Self::Grounded(grounded),
-            (Self::Grounded(left), Self::Grounded(right)) => Self::Grounded(left.union(right)),
+            (Self::Grounded(left), Self::Grounded(right)) => Self::Grounded(
+                DirectionalVariance::from_direction(Variance::from(left).union(right.into())),
+            ),
         }
     }
 
@@ -246,7 +238,9 @@ impl VariancePath {
         Self {
             direction: Some(match self.direction {
                 None => variance,
-                Some(outer) => outer.compose(variance),
+                Some(outer) => DirectionalVariance::from_direction(
+                    Variance::from(outer).compose(variance.into()),
+                ),
             }),
             ..self
         }
@@ -308,15 +302,6 @@ enum VariancePhase {
     Nominal,
 }
 
-/// A callable signature as seen by callers. A returned unbound method can bind the class's
-/// parameters itself, so its quantified parameters must not escape to the enclosing analysis.
-struct Signature<'a> {
-    callable: &'a Callable,
-    binders: Option<&'a TParams>,
-    skip_receiver: bool,
-    metadata: Option<&'a FuncMetadata>,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SignatureContext {
     Value,
@@ -324,55 +309,13 @@ enum SignatureContext {
     UnionArm,
 }
 
-impl<'a> Signature<'a> {
-    fn iter(ty: &'a Type, context: SignatureContext) -> impl Iterator<Item = Self> {
-        let bare = |callable, binders| Self {
-            callable,
-            binders,
-            skip_receiver: context == SignatureContext::Member,
-            metadata: None,
-        };
-        let function = move |func: &'a Function, binders, bound| Self {
-            callable: &func.signature,
-            binders,
-            skip_receiver: bound
-                || (context != SignatureContext::Value && !func.metadata.flags.is_staticmethod),
-            metadata: Some(&func.metadata),
-        };
-        let (single, overloads, bound): (Option<Self>, &[OverloadType], bool) = match ty {
-            Type::Callable(callable) => (Some(bare(callable, None)), &[], false),
-            Type::Function(func) => (Some(function(func, None, false)), &[], false),
-            Type::Forall(forall) => match &forall.body {
-                Forallable::Callable(callable) => {
-                    (Some(bare(callable, Some(&forall.tparams))), &[], false)
-                }
-                Forallable::Function(func) => (
-                    Some(function(func, Some(&forall.tparams), false)),
-                    &[],
-                    false,
-                ),
-                Forallable::TypeAlias(_) => (None, &[], false),
-            },
-            Type::Overload(overload) => (None, &overload.signatures, false),
-            Type::BoundMethod(method) => match &method.func {
-                BoundMethodType::Function(func) => (Some(function(func, None, true)), &[], true),
-                BoundMethodType::Forall(forall) => (
-                    Some(function(&forall.body, Some(&forall.tparams), true)),
-                    &[],
-                    true,
-                ),
-                BoundMethodType::Overload(overload) => (None, &overload.signatures, true),
-            },
-            _ => (None, &[], false),
-        };
-        single
-            .into_iter()
-            .chain(overloads.iter().map(move |arm| match arm {
-                OverloadType::Function(func) => function(func, None, bound),
-                OverloadType::Forall(forall) => {
-                    function(&forall.body, Some(&forall.tparams), bound)
-                }
-            }))
+impl SignatureContext {
+    fn skips_receiver(self, view: &CallableView<'_>) -> bool {
+        view.bound
+            || match view.metadata {
+                Some(metadata) => self != Self::Value && !metadata.flags.is_staticmethod,
+                None => self == Self::Member,
+            }
     }
 }
 
@@ -534,8 +477,15 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         on_var: &mut dyn FnMut(&Quantified, InferenceState),
     ) {
         let mut is_callable = false;
-        for signature in Signature::iter(typ, SignatureContext::Value) {
-            self.on_callable(mode, path, &signature, on_edge, on_var);
+        for signature in typ.toplevel_callable_views() {
+            self.on_callable(
+                mode,
+                path,
+                &signature,
+                SignatureContext::Value,
+                on_edge,
+                on_var,
+            );
             is_callable = true;
         }
         if is_callable {
@@ -593,7 +543,8 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         &self,
         mode: VarianceMode<'_>,
         path: VariancePath,
-        signature: &Signature<'_>,
+        signature: &CallableView<'_>,
+        context: SignatureContext,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState),
     ) {
@@ -606,7 +557,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             }
         };
         let callable = signature.callable;
-        let skip_receiver = signature.skip_receiver;
+        let skip_receiver = context.skips_receiver(signature);
         // Walk return type covariantly.
         self.on_type(mode, path, &callable.ret, on_edge, on_var);
 
@@ -645,7 +596,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             }
             return;
         }
-        let mut signatures = Signature::iter(ty, context).peekable();
+        let mut signatures = ty.toplevel_callable_views().peekable();
         if signatures.peek().is_none() {
             // A non-callable branch is data, even when a sibling has a method signature.
             self.on_type(
@@ -661,6 +612,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                     mode,
                     VariancePath::grounded(DirectionalVariance::Covariant),
                     &signature,
+                    context,
                     on_edge,
                     &mut |q, state| {
                         on_var(q, state, VarianceSource::Method(name, signature.metadata))
@@ -901,7 +853,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         InferenceState::Grounded(a),
                         InferenceState::Grounded(b),
                         VariancePhase::Nominal,
-                    ) => InferenceState::Grounded(a.union(b)),
+                    ) => InferenceState::Grounded(DirectionalVariance::from_direction(
+                        Variance::from(a).union(b.into()),
+                    )),
                     _ => left.merge(right),
                 }
             })
@@ -1041,14 +995,14 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         violations: &mut Vec<VarianceViolation>,
     ) {
         // As in `on_method_impl`, a callable without function metadata is treated as a method.
-        for signature in Signature::iter(ty, SignatureContext::Member) {
+        for signature in ty.toplevel_callable_views() {
             let range = signature
                 .metadata
                 .and_then(|metadata| self.func_def_range(metadata))
                 .unwrap_or(field_range);
             self.check_callable_variance(
                 signature.callable,
-                signature.skip_receiver,
+                SignatureContext::Member.skips_receiver(&signature),
                 range,
                 violations,
             );
@@ -1141,6 +1095,34 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         check_typevar(q.name(), position.inv(), q.variance(), range, violations);
                     }
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn variance_direction_operations_are_closed() {
+        let directions = [
+            Variance::Covariant,
+            Variance::Contravariant,
+            Variance::Invariant,
+        ];
+        for left in directions {
+            for right in directions {
+                let joined = left.union(right);
+                assert_eq!(
+                    Variance::from(DirectionalVariance::from_direction(joined)),
+                    joined
+                );
+                let composed = left.compose(right);
+                assert_eq!(
+                    Variance::from(DirectionalVariance::from_direction(composed)),
+                    composed
+                );
             }
         }
     }
