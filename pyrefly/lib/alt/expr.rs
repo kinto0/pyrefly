@@ -1965,12 +1965,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
             _ => None,
         };
-        let deprecation = cls
-            .and_then(|cls| cls.deprecation(self))
-            .or_else(|| ty.function_deprecation());
-        let Some(deprecation) = deprecation else {
+        if cls.is_some_and(|cls| !cls.has_decorators(self)) {
             return;
-        };
+        }
         if let Some(cls) = cls
             && cls.module_path() == self.module().path()
             && let Some(metadata_idx) = self
@@ -1982,8 +1979,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             && binding.def.range.contains_range(range)
         {
             // The definition range includes decorators, type parameters, bases, and the body.
+            // Do not force the class's decorator metadata while its definition is being solved.
             return;
         }
+        let deprecation = cls
+            .and_then(|cls| self.get_deprecation_for_class(cls))
+            .or_else(|| ty.function_deprecation());
+        let Some(deprecation) = deprecation else {
+            return;
+        };
         let deprecated_name = match cls {
             Some(cls) => Some(if cls.module_name() == self.module().name() {
                 cls.qname(self).name_relative_to_module()
