@@ -229,6 +229,7 @@ impl Preset {
                     (ErrorKind::DirectAbstractBaseInstantiation, Severity::Error),
                     (ErrorKind::ImplicitAny, Severity::Error),
                     (ErrorKind::InstanceVarAssign, Severity::Error),
+                    (ErrorKind::InvalidVarianceDataField, Severity::Error),
                     (ErrorKind::MethodAssign, Severity::Error),
                     (ErrorKind::MissingOverrideDecorator, Severity::Error),
                     (ErrorKind::OpenUnpacking, Severity::Error),

@@ -361,6 +361,8 @@ pub enum ErrorKind {
     InvalidTypeVarTuple,
     /// An error caused by a type variable being used in a position incompatible with its declared variance,
     InvalidVariance,
+    /// A class's data fields make its declared variance invalid.
+    InvalidVarianceDataField,
     /// Attempting to use `yield` in a way that is not allowed.
     /// e.g. `yield from` with something that's not an iterable.
     InvalidYield,
@@ -653,6 +655,7 @@ impl ErrorKind {
             | ErrorKind::BadOverrideExplicit
             | ErrorKind::BadOverrideMutableAttribute
             | ErrorKind::BadOverrideParamName => Some(ErrorKind::BadOverride),
+            ErrorKind::InvalidVarianceDataField => Some(ErrorKind::InvalidVariance),
             ErrorKind::ImplicitAnyAttribute
             | ErrorKind::ImplicitAnyEmptyContainer
             | ErrorKind::ImplicitAnyLambda
@@ -738,6 +741,7 @@ impl ErrorKind {
             ErrorKind::InvalidDecorator => Severity::Warn,
             ErrorKind::InvalidFormatSpec => Severity::Ignore,
             ErrorKind::InvalidIgnoreComment => Severity::Warn,
+            ErrorKind::InvalidVarianceDataField => Severity::Warn,
             ErrorKind::MethodAssign => Severity::Ignore,
             ErrorKind::MisplacedIgnore => Severity::Warn,
             ErrorKind::MissingAttributePatchTarget => Severity::Warn,

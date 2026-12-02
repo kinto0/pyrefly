@@ -94,6 +94,7 @@
     "invalid-type-var": ["legacy", "default", "strict", "all"],
     "invalid-type-var-tuple": ["legacy", "default", "strict", "all"],
     "invalid-variance": ["legacy", "default", "strict", "all"],
+    "invalid-variance-data-field": ["legacy", "default", "strict", "all"],
     "invalid-yield": ["legacy", "default", "strict", "all"],
     "method-assign": ["strict", "all"],
     "misplaced-ignore": ["legacy", "default", "strict", "all"],

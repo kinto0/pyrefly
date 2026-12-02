@@ -1678,6 +1678,25 @@ class BadContravariant(Generic[T_contra]):
     def get_value(self) -> T_contra: ...
 ```
 
+<Since version="1.6.0">
+
+## invalid-variance-data-field
+
+Default severity: `warn`
+
+A class's data fields make its declared variance invalid when the bases and methods alone would not.
+
+```python
+from typing import Generic, TypeVar
+
+T = TypeVar("T", covariant=True)
+
+class Box(Generic[T]):
+    value: T  # invalid-variance-data-field
+```
+
+</Since>
+
 ## invalid-yield
 
 This error arises when `yield` is used in a way that is not allowed. For example:
