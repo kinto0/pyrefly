@@ -3867,7 +3867,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             self.check_consistent_override_for_class(cls, class_bases, &class_field_map, errors);
             self.check_descriptor_inheritance(cls, class_bases, errors);
             self.check_variance_for_class(cls, errors);
-            self.check_base_variance_violations(cls, class_bases, errors);
             self.check_consistent_constructor(cls, errors);
             self.check_shape_flag_constructor_sources(cls, errors);
             self.check_named_ints_constructor_sources(cls, errors);
@@ -4273,35 +4272,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             self.compute_variance(class)
         } else {
             VarianceMap::default()
-        }
-    }
-
-    /// Check base-class variance violations, which have not yet moved to the shared
-    /// requirements walk in `check_variance_for_class`.
-    fn check_base_variance_violations(
-        &self,
-        class: &Class,
-        class_bases: &ClassBases,
-        errors: &ErrorCollector,
-    ) {
-        let Some(tparams) = self.get_class_tparams(class) else {
-            return;
-        };
-
-        // Only check violations when there are covariant/contravariant
-        // TypeVars — invariant TypeVars are valid in any position.
-        let has_non_invariant_variance = tparams.as_vec().iter().any(|p| {
-            matches!(
-                p.variance(),
-                PreInferenceVariance::Covariant | PreInferenceVariance::Contravariant
-            )
-        });
-
-        if has_non_invariant_variance {
-            for violation in self.check_variance_violations(class, class_bases) {
-                let message = violation.format_message();
-                self.error(errors, violation.range, ErrorKind::InvalidVariance, message);
-            }
         }
     }
 

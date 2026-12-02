@@ -1396,15 +1396,15 @@ class ClassA(Generic[T]): ...
 A_Alias_1: TypeAlias = ClassA[T_co]
 A_Alias_2: TypeAlias = A_Alias_1[T_co]
 
-class ClassA_1(ClassA[T_co]): ...  # E: Type variable `T_co` is covariant but is used in invariant position
-class ClassA_2(A_Alias_1[T_co]): ...  # E: Type variable `T_co` is covariant but is used in invariant position
-class ClassA_3(A_Alias_2[T_co]): ...  # E: Type variable `T_co` is covariant but is used in invariant position
+class ClassA_1(ClassA[T_co]): ...  # E: Type variable `T_co` in class
+class ClassA_2(A_Alias_1[T_co]): ...  # E: Type variable `T_co` in class
+class ClassA_3(A_Alias_2[T_co]): ...  # E: Type variable `T_co` in class
 
 class ClassB(Generic[T, T_co]): ...
 
 B_Alias_1 = ClassB[T_co, T_contra]
 
-class ClassB_1(B_Alias_1[T_contra, T_co]): ...  # E: Type variable `T_contra` is contravariant but is used in invariant position
+class ClassB_1(B_Alias_1[T_contra, T_co]): ...  # E: Type variable `T_contra` in class
 "#,
 );
 

@@ -23,7 +23,6 @@ use starlark_map::small_set::SmallSet;
 use crate::alt::answers::LookupAnswer;
 use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::class::class_field::ClassFieldVariance;
-use crate::alt::types::class_bases::ClassBases;
 use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
 use crate::types::callable::Params;
@@ -158,23 +157,6 @@ impl VarianceRequirement {
                 self.contravariant = Some(witness);
             }
         }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct VarianceViolation {
-    pub range: TextRange,
-    pub var_name: Name,
-    pub position_variance: Variance,
-    pub declared_variance: PreInferenceVariance,
-}
-
-impl VarianceViolation {
-    pub fn format_message(&self) -> String {
-        format!(
-            "Type variable `{}` is {} but is used in {} position",
-            self.var_name, self.declared_variance, self.position_variance
-        )
     }
 }
 
@@ -361,18 +343,16 @@ fn initial_inference_map(tparams: Option<&TParams>) -> InferenceMap {
         .collect()
 }
 
+/// Every walk now takes the declared variance of a nominal argument into account.
+/// The parameter is retired in a follow-up once its call sites are unthreaded.
 #[derive(Clone, Copy)]
-enum VarianceMode<'a> {
+enum VarianceMode {
     Infer,
-    Validate(&'a Class),
 }
 
-impl VarianceMode<'_> {
-    fn given(self, class: &Class, param: &Quantified) -> Option<Variance> {
-        match self {
-            Self::Validate(root) if root == class => None,
-            _ => declared_variance(param),
-        }
+impl VarianceMode {
+    fn given(self, param: &Quantified) -> Option<Variance> {
+        declared_variance(param)
     }
 }
 
@@ -404,7 +384,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
     /// facts independent of the variance fixpoint and never uses gradual assignability.
     fn variance_union_members<'a>(
         &'a self,
-        mode: VarianceMode<'a>,
+        mode: VarianceMode,
         members: &'a [Type],
     ) -> impl Iterator<Item = &'a Type> {
         let object = members.iter().position(Type::is_object);
@@ -431,7 +411,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             })
     }
 
-    fn variance_absorbs(&self, mode: VarianceMode<'_>, absorber: &Type, member: &Type) -> bool {
+    fn variance_absorbs(&self, mode: VarianceMode, absorber: &Type, member: &Type) -> bool {
         if absorber.is_object() || member.is_never() {
             return true;
         }
@@ -471,7 +451,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                             .all(|((param, want), got)| {
                                 got == want
                                     || (param.is_type_var()
-                                        && mode.given(target, param) == Some(Variance::Covariant)
+                                        && mode.given(param) == Some(Variance::Covariant)
                                         && tparams
                                             .iter()
                                             .filter(|p| p.name() == param.name())
@@ -489,7 +469,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_tuple(
         &self,
-        mode: VarianceMode<'_>,
+        mode: VarianceMode,
         tuple: &Tuple,
         path: VariancePath,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -519,7 +499,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_int(
         &self,
-        mode: VarianceMode<'_>,
+        mode: VarianceMode,
         dim: &Int,
         path: VariancePath,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -550,7 +530,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_type(
         &self,
-        mode: VarianceMode<'_>,
+        mode: VarianceMode,
         path: VariancePath,
         typ: &Type,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -621,7 +601,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_callable(
         &self,
-        mode: VarianceMode<'_>,
+        mode: VarianceMode,
         path: VariancePath,
         signature: &CallableView<'_>,
         context: SignatureContext,
@@ -663,7 +643,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_member(
         &self,
-        mode: VarianceMode<'_>,
+        mode: VarianceMode,
         ty: &Type,
         member: (&Name, bool),
         context: SignatureContext,
@@ -750,7 +730,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
     fn on_class(
         &self,
-        mode: VarianceMode<'_>,
+        mode: VarianceMode,
         without_data_fields: Option<&Class>,
         class: &Class,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
@@ -819,33 +799,6 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                 ClassFieldVariance::Field { .. } => {}
             }
         }
-    }
-}
-
-/// Check a type variable for variance violations.
-fn check_typevar(
-    name: &Name,
-    position_variance: Variance,
-    declared_variance: PreInferenceVariance,
-    range: TextRange,
-    violations: &mut Vec<VarianceViolation>,
-) {
-    let is_valid = position_variance == Variance::Bivariant
-        || match declared_variance {
-            PreInferenceVariance::Covariant => position_variance == Variance::Covariant,
-            PreInferenceVariance::Contravariant => position_variance == Variance::Contravariant,
-            // Invariant type variables can be used in any position (covariant, contravariant, or both)
-            PreInferenceVariance::Invariant => true,
-            // PEP695: variance will be inferred, no check needed
-            PreInferenceVariance::Undefined => true,
-        };
-    if !is_valid {
-        violations.push(VarianceViolation {
-            range,
-            var_name: name.clone(),
-            position_variance,
-            declared_variance,
-        });
     }
 }
 
@@ -1149,11 +1102,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 );
                 let mut reported: SmallSet<TextRange> = SmallSet::new();
                 for witness in &requirement.bad_uses {
-                    // Bases are still validated by the legacy pass, so report only members
-                    // here. A base-caused conflict leaves this loop with nothing to report.
-                    if matches!(witness.source, VarianceSource::Base(_)) {
-                        continue;
-                    }
                     let (range, subject) = self.variance_witness(class, &witness.source);
                     // A synthetic member has no range of its own. Fall back to the class
                     // rather than pointing at an unrelated span.
@@ -1199,62 +1147,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 error = error.with_detail(detail);
             }
             error.emit();
-        }
-    }
-
-    /// Check a class for variance violations.
-    ///
-    /// Checking behavior:
-    /// - Base classes: DEEP checking (recurse into all nested generics)
-    /// - Members: migrated to `check_variance_for_class`
-    pub fn check_variance_violations(
-        &self,
-        class: &Class,
-        class_bases: &ClassBases,
-    ) -> Vec<VarianceViolation> {
-        let mut violations = Vec::new();
-
-        // Check base classes deeply using on_type for traversal
-        for (base_type, position) in class_bases.iter_with_positions() {
-            let range = self
-                .variance_source_range(class, VarianceSource::Base(Some(position)))
-                .expect("a positioned base has a range");
-            let mut on_var = |param: &Quantified, state: InferenceState| {
-                if state != InferenceState::Unresolved {
-                    check_typevar(
-                        param.name(),
-                        state.effective(),
-                        param.variance(),
-                        range,
-                        &mut violations,
-                    );
-                }
-            };
-            let mut on_edge =
-                |_: &Class, param: &Quantified| InferenceState::from_quantified(param);
-            self.on_type(
-                VarianceMode::Validate(class),
-                VariancePath::grounded(DirectionalVariance::Covariant),
-                &base_type.clone().to_type(),
-                &mut on_edge,
-                &mut on_var,
-            );
-        }
-
-        violations
-    }
-
-    /// The `def`-name range of `metadata`'s function.
-    /// Current-module only: variance checks a class's own fields, so `def_index` is always
-    /// local — we don't resolve cross-module `FuncDefId`s.
-    fn variance_source_range(
-        &self,
-        class: &Class,
-        source: VarianceSource<'_>,
-    ) -> Option<TextRange> {
-        match source {
-            VarianceSource::Base(position) => position.map(|i| self.class_base_range(class, i)),
-            VarianceSource::Method(..) | VarianceSource::DataField(..) => None,
         }
     }
 

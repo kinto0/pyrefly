@@ -1346,7 +1346,6 @@ class Invariant(Protocol[Inv]):
 );
 
 testcase!(
-    bug = "An inferred base parameter is not checked at its converged variance",
     test_declared_variance_inferred_base_requirements,
     r#"
 from typing import Generic, TypeVar
@@ -1356,7 +1355,7 @@ Co = TypeVar("Co", covariant=True)
 class Sink[T]:
     def put(self, value: T) -> None: ...
 
-class Bad(Generic[Co], Sink[Co]): ...
+class Bad(Generic[Co], Sink[Co]): ...  # E: is used in contravariant position
 "#,
 );
 
