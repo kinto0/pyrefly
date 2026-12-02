@@ -98,8 +98,18 @@ struct VarianceWitness {
 
 struct VarianceRequirement {
     variance: Variance,
+    /// The declaration from the class's own type parameter list, read once. An occurrence
+    /// reaches this entry by parameter identity alone, and the `Quantified` it carries can
+    /// hold stale inline variance, so classification must not read the occurrence.
+    declared: Option<Variance>,
     covariant: Option<VarianceWitness>,
     contravariant: Option<VarianceWitness>,
+    /// Occurrences that contradict the declaration, in traversal order and coalesced per
+    /// member. Each entry can be reported at its own range, so one suppressed site does not
+    /// hide the others. Only an explicitly covariant or contravariant declaration collects
+    /// these: an invariant one admits every direction, and an undeclared parameter is
+    /// inferred rather than checked.
+    bad_uses: Vec<VarianceWitness>,
 }
 
 impl VarianceRequirement {
@@ -113,6 +123,22 @@ impl VarianceRequirement {
 
     fn record(&mut self, variance: Variance, source: VarianceSource<'_>) {
         self.variance = self.variance.union(variance);
+        if let Some(declared @ (Variance::Covariant | Variance::Contravariant)) = self.declared
+            && declared.union(variance) != declared
+        {
+            // The walk visits one member at a time, so a member that mentions the
+            // parameter repeatedly arrives as a run. Merging into the last entry
+            // collapses that run without rescanning the list.
+            match self.bad_uses.last_mut() {
+                Some(last) if last.source == source => {
+                    last.variance = last.variance.union(variance);
+                }
+                _ => self.bad_uses.push(VarianceWitness {
+                    variance,
+                    source: source.clone().into_owned(),
+                }),
+            }
+        }
         // Keep the first witness per direction, preferring a directional use over an invariant one.
         let covariant = matches!(variance, Variance::Covariant | Variance::Invariant)
             && self.covariant.as_ref().is_none_or(|site| {
@@ -946,8 +972,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     param.clone(),
                     VarianceRequirement {
                         variance: Variance::Bivariant,
+                        declared: declared_variance(param),
                         covariant: None,
                         contravariant: None,
+                        bad_uses: Vec::new(),
                     },
                 )
             })
@@ -1249,7 +1277,95 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
 
 #[cfg(test)]
 mod tests {
+    use pyrefly_python::module_name::ModuleName;
+    use pyrefly_types::quantified::AnchorIndex;
+    use pyrefly_types::quantified::QuantifiedAnchor;
+    use pyrefly_types::quantified::QuantifiedIdentity;
+    use pyrefly_types::quantified::QuantifiedOrigin;
+
     use super::*;
+
+    fn requirement(declared: Variance) -> VarianceRequirement {
+        VarianceRequirement {
+            variance: Variance::Bivariant,
+            declared: Some(declared),
+            covariant: None,
+            contravariant: None,
+            bad_uses: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn bad_uses_follow_the_root_declaration() {
+        // A covariant declaration contradicted by a contravariant use is a bad use.
+        let mut covariant = requirement(Variance::Covariant);
+        covariant.record(Variance::Contravariant, VarianceSource::Base(Some(0)));
+        assert_eq!(covariant.bad_uses.len(), 1);
+        assert_eq!(covariant.bad_uses[0].variance, Variance::Contravariant);
+
+        // An invariant declaration admits every direction, so nothing contradicts it.
+        let mut invariant = requirement(Variance::Invariant);
+        invariant.record(Variance::Covariant, VarianceSource::Base(Some(0)));
+        assert!(invariant.bad_uses.is_empty());
+
+        // Repeated mentions of one member coalesce into a single reported site.
+        let mut repeated = requirement(Variance::Covariant);
+        repeated.record(Variance::Contravariant, VarianceSource::Base(Some(0)));
+        repeated.record(Variance::Invariant, VarianceSource::Base(Some(0)));
+        assert_eq!(repeated.bad_uses.len(), 1);
+        assert_eq!(repeated.bad_uses[0].variance, Variance::Invariant);
+
+        // Distinct sites stay separate so each can be suppressed on its own.
+        let mut distinct = requirement(Variance::Covariant);
+        distinct.record(Variance::Contravariant, VarianceSource::Base(Some(0)));
+        distinct.record(Variance::Contravariant, VarianceSource::Base(Some(1)));
+        assert_eq!(distinct.bad_uses.len(), 2);
+    }
+
+    /// A `Quantified` compares by identity alone, so an occurrence carrying different
+    /// inline variance reaches the root's entry. Classification must follow the snapshot
+    /// taken from the class's type parameter list, not the occurrence that arrived.
+    #[test]
+    fn stale_occurrence_variance_does_not_classify() {
+        let identity = QuantifiedIdentity {
+            module: ModuleName::from_str("test"),
+            anchor: AnchorIndex::first(QuantifiedAnchor::None),
+            origin: QuantifiedOrigin::Pep695,
+        };
+        let param = |variance| {
+            Quantified::type_var(
+                Name::new_static("T"),
+                identity.clone(),
+                None,
+                Restriction::Unrestricted,
+                variance,
+            )
+        };
+        let root = param(PreInferenceVariance::Covariant);
+        let occurrence = param(PreInferenceVariance::Invariant);
+        assert_eq!(root, occurrence, "identity alone decides equality");
+
+        let mut required = SmallMap::new();
+        required.insert(
+            root.clone(),
+            VarianceRequirement {
+                variance: Variance::Bivariant,
+                declared: declared_variance(&root),
+                covariant: None,
+                contravariant: None,
+                bad_uses: Vec::new(),
+            },
+        );
+        let entry = required
+            .get_mut(&occurrence)
+            .expect("the occurrence reaches the root entry");
+        entry.record(Variance::Contravariant, VarianceSource::Base(Some(0)));
+        assert_eq!(
+            entry.bad_uses.len(),
+            1,
+            "the covariant root is contradicted even though the occurrence reads invariant"
+        );
+    }
 
     #[test]
     fn variance_direction_operations_are_closed() {
