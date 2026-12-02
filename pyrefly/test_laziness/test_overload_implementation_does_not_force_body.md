@@ -5,8 +5,9 @@ return annotation. Callers only see the overload signatures, so they
 should not need the implementation's inferred return type, which comes
 from `Config` in module `c`.
 
-TODO: `c` reaches `Answers` because building the overloaded type reads
-the implementation's type, including its inferred return type.
+Module `c` has 0 solved keys. It still reaches `Step::Exports` because
+`b`'s binding demands `is_special_export(c, "Config")`, which
+`test_special_export_forces_exports` covers.
 
 ## Files
 
@@ -40,9 +41,9 @@ class Config:
 ```expected
 a: Solutions
 b: Answers
-c: Answers
+c: Exports
 
-(110 builtin demands hidden)
+(61 builtin demands hidden)
 a -> b::Exports(is_special_export)
 a -> b::Load(module_exists)
 a -> b::Exports(export_exists)
@@ -51,29 +52,4 @@ a -> b::Exports(get_deprecated)
 a -> b::KeyExport(Name("get"))
   b -> c::Exports(is_special_export)
   b -> c::Exports(is_special_export)
-  b -> c::Exports(export_exists)
-  b -> c::Exports(is_implicit_reexport)
-  b -> c::Exports(get_deprecated)
-  b -> c::KeyExport(Name("Config"))
-  b -> c::KeyClassMro(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyAbstractClassCheck(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassSynthesizedFields(ClassDefIndex(0))
-  b -> c::KeyClassMro(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassSynthesizedFields(ClassDefIndex(0))
-  b -> c::KeyClassMro(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassSynthesizedFields(ClassDefIndex(0))
-  b -> c::KeyClassMro(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassSynthesizedFields(ClassDefIndex(0))
-  b -> c::KeyClassMro(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassMetadata(ClassDefIndex(0))
-  b -> c::KeyClassField(ClassDefIndex(0), Name("debug"))
 ```

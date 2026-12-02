@@ -1205,6 +1205,8 @@ pub enum KeyExpect {
     ImplicitAliasCheck(TextRange),
     /// Validate an implementation's implicit return against its annotation.
     ValidateImplicitReturn(TextRange),
+    /// Check an overload implementation against its overloads.
+    OverloadImplementation(TextRange),
     /// Reachability of the code following a `with` whose body ended in a jump.
     GatedSuiteReachability(TextRange),
     /// Reachability of all suites in an `if`/`elif`/`else` chain.
@@ -1229,6 +1231,7 @@ impl Ranged for KeyExpect {
             | KeyExpect::ForwardRefUnion(range)
             | KeyExpect::ImplicitAliasCheck(range)
             | KeyExpect::ValidateImplicitReturn(range)
+            | KeyExpect::OverloadImplementation(range)
             | KeyExpect::GatedSuiteReachability(range)
             | KeyExpect::BranchSuiteReachability(range) => *range,
         }
@@ -1253,6 +1256,7 @@ impl DisplayWith<ModuleInfo> for KeyExpect {
             KeyExpect::ForwardRefUnion(r) => ("ForwardRefUnion", r),
             KeyExpect::ImplicitAliasCheck(r) => ("ImplicitAliasCheck", r),
             KeyExpect::ValidateImplicitReturn(r) => ("ValidateImplicitReturn", r),
+            KeyExpect::OverloadImplementation(r) => ("OverloadImplementation", r),
             KeyExpect::GatedSuiteReachability(r) => ("GatedSuiteReachability", r),
             KeyExpect::BranchSuiteReachability(r) => ("BranchSuiteReachability", r),
         };
@@ -1373,6 +1377,14 @@ pub enum BindingExpect {
         is_generator: bool,
         has_explicit_return: bool,
         diverges_without_exit: bool,
+    },
+    /// Check that a function that follows `@overload` definitions is consistent with them, if it
+    /// is their implementation. This is separate from the function's binding so that the
+    /// overloaded type, which is all that callers see, doesn't depend on the implementation's
+    /// type, which includes its inferred return type.
+    OverloadImplementation {
+        implementation: Idx<KeyDecoratedFunction>,
+        predecessor: Idx<Key>,
     },
     /// Expression used in a boolean context (`bool()`, `if`, or `while`)
     Bool(Expr),
@@ -1543,6 +1555,15 @@ impl DisplayWith<Bindings> for BindingExpect {
                 "ValidateImplicitReturn({}, {})",
                 ctx.display(*annotation),
                 ctx.display(*implicit_return),
+            ),
+            Self::OverloadImplementation {
+                implementation,
+                predecessor,
+            } => write!(
+                f,
+                "OverloadImplementation({}, {})",
+                ctx.display(*implementation),
+                ctx.display(*predecessor),
             ),
             Self::PrivateAttributeAccess(expectation) => write!(
                 f,

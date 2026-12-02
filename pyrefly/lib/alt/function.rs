@@ -84,6 +84,7 @@ use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
 use crate::error::context::TypeCheckContext;
 use crate::error::context::TypeCheckKind;
+use crate::error::style::ErrorStyle;
 use crate::solver::solver::QuantifiedHandle;
 use crate::solver::solver::SubsetError;
 use crate::types::callable::Callable;
@@ -351,7 +352,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let function_binding = self.bindings().get(idx);
         let undecorated = self.get_idx(function_binding.undecorated_idx);
         let undecorated_range = self.function_name_range(function_binding.undecorated_idx);
-        let def_ty = self.get_idx(idx);
         if !function_binding.is_contiguous {
             self.error(
                 errors,
@@ -366,7 +366,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 // This is the last definition in the chain. We should produce an overload type.
                 let mut acc = Vec1::new((
                     undecorated_range,
-                    (*def_ty).clone(),
+                    (*self.get_idx(idx)).clone(),
                     undecorated.metadata.clone(),
                 ));
                 let mut impl_before_overload_range = None;
@@ -453,24 +453,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     })
                 }
             } else {
-                (*def_ty).clone()
+                (*self.get_idx(idx)).clone()
             }
         } else {
-            let mut acc = Vec::new();
-            while let Some(predecessor_idx) = self.step_pred(predecessor) {
-                let predecessor_binding = self.bindings().get(predecessor_idx);
-                let predecessor_undecorated = self.get_idx(predecessor_binding.undecorated_idx);
-                if !predecessor_undecorated.metadata.flags.is_overload {
-                    break;
-                }
-                let predecessor_ty = self.get_idx(predecessor_idx);
-                acc.push((
-                    self.function_name_range(predecessor_binding.undecorated_idx),
-                    (*predecessor_ty).clone(),
-                    predecessor_undecorated.metadata.clone(),
-                ));
-            }
-            acc.reverse();
+            let acc = self.preceding_overloads(predecessor);
             self.check_decorator_consistency_with_implementation(
                 &acc,
                 undecorated,
@@ -496,14 +482,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         defs,
                         errors,
                     );
-                    self.check_signature_consistency(&sigs, def_ty, undecorated, errors);
+                    // The implementation's signature is checked by
+                    // `BindingExpect::OverloadImplementation`.
                     Type::Overload(Overload {
                         signatures: sigs.mapped(|(_, sig)| sig),
                         metadata: Box::new(metadata),
                     })
                 }
             } else {
-                (*def_ty).clone()
+                (*self.get_idx(idx)).clone()
             }
         };
 
@@ -2791,6 +2778,61 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 ),
             );
         }
+    }
+
+    /// The `@overload` definitions immediately preceding a function, in source order, with the
+    /// range of each name.
+    fn preceding_overloads(
+        &self,
+        predecessor: &mut Option<Idx<Key>>,
+    ) -> Vec<(TextRange, Type, FuncMetadata)> {
+        let mut acc = Vec::new();
+        while let Some(predecessor_idx) = self.step_pred(predecessor) {
+            let predecessor_binding = self.bindings().get(predecessor_idx);
+            let predecessor_undecorated = self.get_idx(predecessor_binding.undecorated_idx);
+            if !predecessor_undecorated.metadata.flags.is_overload {
+                break;
+            }
+            let predecessor_ty = self.get_idx(predecessor_idx);
+            acc.push((
+                self.function_name_range(predecessor_binding.undecorated_idx),
+                (*predecessor_ty).clone(),
+                predecessor_undecorated.metadata.clone(),
+            ));
+        }
+        acc.reverse();
+        acc
+    }
+
+    /// If `implementation` implements the `@overload` definitions before it, check that its
+    /// signature is consistent with theirs.
+    pub fn check_overload_implementation(
+        &self,
+        implementation: Idx<KeyDecoratedFunction>,
+        predecessor: Idx<Key>,
+        errors: &ErrorCollector,
+    ) {
+        let undecorated = self.get_idx(self.bindings().get(implementation).undecorated_idx);
+        if undecorated.metadata.flags.is_overload {
+            return;
+        }
+        // With a single overload, there is no overloaded type to check against, and building the
+        // function's type reports that.
+        let Ok(overloads) = Vec1::try_from_vec(self.preceding_overloads(&mut Some(predecessor)))
+        else {
+            return;
+        };
+        if overloads.len() == 1 {
+            return;
+        }
+        // Building the overloaded type reports the errors from extracting the signatures.
+        let silent = ErrorCollector::new(errors.module().clone(), ErrorStyle::Never);
+        let sigs = self.extract_signatures(
+            undecorated.metadata.kind.function_name().as_ref(),
+            overloads,
+            &silent,
+        );
+        self.check_signature_consistency(&sigs, self.get_idx(implementation), undecorated, errors);
     }
 
     // Given the index to a function binding, return the previous function binding, if any.

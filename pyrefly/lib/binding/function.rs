@@ -1187,6 +1187,15 @@ impl<'a> BindingsBuilder<'a> {
                 is_contiguous,
             },
         );
+        if let Some(predecessor) = pred_idx {
+            self.insert_binding(
+                KeyExpect::OverloadImplementation(func_name.range),
+                BindingExpect::OverloadImplementation {
+                    implementation: function_idx,
+                    predecessor,
+                },
+            );
+        }
 
         self.bind_current_as(
             &func_name,
