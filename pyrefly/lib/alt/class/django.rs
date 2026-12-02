@@ -595,29 +595,36 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 if let Some(ty) = self.django_annotated_fields(&base).get(&name) {
                     return ty.clone();
                 }
-                if !self.has_attr(&base, &name) {
-                    // Default reverse query names omit the accessor's `_set` suffix.
-                    let reverse = Name::new(format!("{part}_set"));
-                    let reverse_type = self.attr_infer_for_type(
+                let ty = if let Type::ClassType(model) = &base
+                    && let Some(field) = self.get_class_member(model.class_object(), &name)
+                    && let Some((get_type, _)) = self.django_field_instance_types(&field.ty())
+                {
+                    get_type
+                } else {
+                    if !self.has_attr(&base, &name) {
+                        // Default reverse query names omit the accessor's `_set` suffix.
+                        let reverse = Name::new(format!("{part}_set"));
+                        let reverse_type = self.attr_infer_for_type(
+                            &base,
+                            &reverse,
+                            TextRange::default(),
+                            &self.error_swallower(),
+                            None,
+                        );
+                        if self.is_django_manager_type(&reverse_type) {
+                            name = reverse;
+                        } else {
+                            return self.heap.mk_any_implicit();
+                        }
+                    }
+                    self.attr_infer_for_type(
                         &base,
-                        &reverse,
+                        &name,
                         TextRange::default(),
                         &self.error_swallower(),
                         None,
-                    );
-                    if self.is_django_manager_type(&reverse_type) {
-                        name = reverse;
-                    } else {
-                        return self.heap.mk_any_implicit();
-                    }
-                }
-                let ty = self.attr_infer_for_type(
-                    &base,
-                    &name,
-                    TextRange::default(),
-                    &self.error_swallower(),
-                    None,
-                );
+                    )
+                };
                 if related_manager {
                     // A reverse relation can have no matching rows in a left join.
                     self.union(ty, self.heap.mk_none())
