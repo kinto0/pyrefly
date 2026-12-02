@@ -1925,7 +1925,6 @@ class B[T: A]:
 
 // Regression test for https://github.com/pyrefly-org/pyrefly/issues/5776.
 testcase!(
-    bug = "Bare class descriptor access does not bind the receiver's type parameter default",
     test_descriptor_decorator_generic_receiver_default,
     r#"
 from collections.abc import Callable
@@ -1943,7 +1942,7 @@ class Default[T = int](Foo[T]): ...
 class NoDefault[T](Foo[T]): ...
 class AlreadySpecialized(Foo[int]): ...
 
-assert_type(Default.fn, None)  # E: Argument `type[Default]` is not assignable to parameter `owner`
+assert_type(Default.fn, None)
 assert_type(NoDefault.fn, None)
 assert_type(AlreadySpecialized.fn, None)
 assert_type(Default[int].fn, None)
@@ -1953,7 +1952,6 @@ assert_type(Default().fn, None)
 );
 
 testcase!(
-    bug = "Descriptor Self retains defaulted class type parameters on bare class access",
     test_descriptor_self_generic_receiver_default,
     r#"
 from typing import Self, assert_type, reveal_type
@@ -1975,10 +1973,10 @@ class Mixed[T, U = int]:
 class NoDefault[T]:
     attr: Desc[Self] = Desc()
 
-reveal_type(Default.attr)  # E: revealed type: Default[T] # E: Argument `type[Default]` is not assignable to parameter `owner`
-reveal_type(Child.attr)  # E: revealed type: Child[T] # E: Argument `type[Child]` is not assignable to parameter `owner`
-reveal_type(Pair.attr)  # E: revealed type: Pair[T, U] # E: Argument `type[Pair]` is not assignable to parameter `owner`
-reveal_type(Mixed.attr)  # E: revealed type: Mixed[T, U] # E: Argument `type[Mixed]` is not assignable to parameter `owner`
+assert_type(Default.attr, Default[int])
+assert_type(Child.attr, Child[str])
+assert_type(Pair.attr, Pair[int, list[int]])
+reveal_type(Mixed.attr)  # E: revealed type: Mixed[T]
 reveal_type(NoDefault.attr)  # E: revealed type: NoDefault[T]
 assert_type(Default[int].attr, Default[int])
 assert_type(Default[str].attr, Default[str])

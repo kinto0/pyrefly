@@ -832,6 +832,33 @@ impl ClassField {
         })
     }
 
+    /// Select owning-class arguments to bind when reading this field from an unspecialized class.
+    ///
+    /// An ordinary descriptor invokes its getter during the read, so its defaulted class parameters
+    /// must agree with the default-promoted owner passed to that getter. Map those declaration
+    /// parameters to their resolved defaults; omit nondefaulted parameters so they remain symbolic.
+    /// Stored `partialmethod` signatures instead follow unbound-method inference at the later call,
+    /// so they, like other fields, receive no substitutions here.
+    fn class_args_for_unspecialized_access<'a>(
+        &self,
+        tparams: Option<&'a TParams>,
+    ) -> SmallMap<&'a Quantified, Type> {
+        match (&self.0, tparams) {
+            (
+                ClassFieldInner::Descriptor {
+                    ty: Type::ClassType(descriptor_class),
+                    ..
+                },
+                _,
+            ) if descriptor_class.partialmethod_signature().is_some() => SmallMap::new(),
+            (ClassFieldInner::Descriptor { .. }, Some(tparams)) => tparams
+                .iter()
+                .filter_map(|param| param.default().map(|_| (param, param.as_gradual_type())))
+                .collect(),
+            _ => SmallMap::new(),
+        }
+    }
+
     /// Instantiate a field read from an unspecialized class definition.
     ///
     /// `self_type` supplies the member receiver and `class_args` selects class parameters to
@@ -4316,11 +4343,13 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let field = match cls.targs() {
             Some(targs) => field.instantiate_for_class_targs(targs, self_type, &mut ambiguous),
             None => {
-                let tparams = self.get_class_tparams(cls.class_object()).map(Dupe::dupe);
+                let tparams = self.get_class_tparams(cls.class_object());
+                let class_args = field
+                    .class_args_for_unspecialized_access(tparams.map(|params| params.as_ref()));
                 field.instantiate_for_class_tparams(
-                    tparams,
+                    tparams.map(Dupe::dupe),
                     self_type,
-                    &SmallMap::new(),
+                    &class_args,
                     &mut ambiguous,
                 )
             }
