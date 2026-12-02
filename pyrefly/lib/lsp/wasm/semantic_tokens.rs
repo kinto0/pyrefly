@@ -8,16 +8,20 @@
 use lsp_types::SemanticToken;
 use lsp_types::SemanticTokenModifiers;
 use pyrefly_build::handle::Handle;
+use pyrefly_python::short_identifier::ShortIdentifier;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::type_alias::TypeAliasData;
 use pyrefly_types::types::Type;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
+use starlark_map::Hashed;
 
 use crate::binding::binding::Key;
+use crate::binding::binding::KeyClass;
 use crate::state::ide::find_definition_key_from;
 use crate::state::lsp::FindPreference;
 use crate::state::lsp::ImportBehavior;
+use crate::state::lsp::is_readonly_property;
 use crate::state::semantic_tokens::SemanticTokenBuilder;
 use crate::state::semantic_tokens::SemanticTokensLegends;
 use crate::state::semantic_tokens::disabled_ranges_for_module;
@@ -123,6 +127,15 @@ impl Transaction<'_> {
                         .is_some_and(|module| {
                             self.import_handle(handle, module, None).finding().is_some()
                         })
+                },
+                &|class_def, name| {
+                    let key = KeyClass(ShortIdentifier::new(&class_def.name));
+                    solver
+                        .bindings()
+                        .key_to_idx_hashed_opt(Hashed::new(&key))
+                        .and_then(|idx| solver.get_idx(idx).0)
+                        .and_then(|cls| solver.get_class_member(&cls, name))
+                        .is_some_and(|member| is_readonly_property(&member))
                 },
             );
             legends.convert_tokens_into_lsp_semantic_tokens(

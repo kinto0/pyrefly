@@ -36,6 +36,7 @@ use ruff_python_ast::ModModule;
 use ruff_python_ast::Operator;
 use ruff_python_ast::Pattern;
 use ruff_python_ast::Stmt;
+use ruff_python_ast::StmtClassDef;
 use ruff_python_ast::StmtImport;
 use ruff_python_ast::StmtImportFrom;
 use ruff_python_ast::StringFlags as _;
@@ -900,9 +901,10 @@ impl<'a> SemanticTokenBuilder<'a> {
     fn process_stmt(
         &mut self,
         x: &Stmt,
-        in_class: bool,
+        class_def: Option<&StmtClassDef>,
         get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
         module_exists: &dyn Fn(u32, &Name) -> bool,
+        is_readonly_property: &dyn Fn(&StmtClassDef, &Name) -> bool,
     ) {
         match x {
             Stmt::ClassDef(class_def) => {
@@ -926,7 +928,15 @@ impl<'a> SemanticTokenBuilder<'a> {
                         );
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, true, get_symbol_kind, module_exists));
+                x.recurse(&mut |x| {
+                    self.process_stmt(
+                        x,
+                        Some(class_def),
+                        get_symbol_kind,
+                        module_exists,
+                        is_readonly_property,
+                    )
+                });
             }
             Stmt::FunctionDef(function_def) => {
                 self.record_decorator_names(&function_def.decorator_list);
@@ -936,7 +946,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     Some((_, symbol_kind)) => {
                         symbol_kind.to_lsp_semantic_token_type_with_modifiers()
                     }
-                    None if in_class => (SemanticTokenTypes::Method, Vec::new()),
+                    None if class_def.is_some() => (SemanticTokenTypes::Method, Vec::new()),
                     None => (SemanticTokenTypes::Function, Vec::new()),
                 };
                 maybe_add_magic_function_modifier(
@@ -944,6 +954,12 @@ impl<'a> SemanticTokenBuilder<'a> {
                     &token_type,
                     &mut modifiers,
                 );
+                if token_type == SemanticTokenTypes::Property
+                    && let Some(class_def) = class_def
+                    && is_readonly_property(class_def, &function_def.name.id)
+                {
+                    modifiers.push(SemanticTokenModifiers::Readonly);
+                }
                 modifiers.push(SemanticTokenModifiers::Declaration);
                 self.push_if_in_range(function_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &function_def.type_params {
@@ -986,7 +1002,15 @@ impl<'a> SemanticTokenBuilder<'a> {
                         modifiers,
                     );
                 }
-                x.recurse(&mut |x| self.process_stmt(x, false, get_symbol_kind, module_exists));
+                x.recurse(&mut |x| {
+                    self.process_stmt(
+                        x,
+                        None,
+                        get_symbol_kind,
+                        module_exists,
+                        is_readonly_property,
+                    )
+                });
             }
             Stmt::TypeAlias(type_alias) => {
                 self.push_if_in_range(
@@ -1007,7 +1031,15 @@ impl<'a> SemanticTokenBuilder<'a> {
                         }
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
+                x.recurse(&mut |x| {
+                    self.process_stmt(
+                        x,
+                        class_def,
+                        get_symbol_kind,
+                        module_exists,
+                        is_readonly_property,
+                    )
+                });
             }
             Stmt::Try(stmt_try) => {
                 for ExceptHandler::ExceptHandler(handler) in stmt_try.handlers.iter() {
@@ -1019,7 +1051,15 @@ impl<'a> SemanticTokenBuilder<'a> {
                         );
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
+                x.recurse(&mut |x| {
+                    self.process_stmt(
+                        x,
+                        class_def,
+                        get_symbol_kind,
+                        module_exists,
+                        is_readonly_property,
+                    )
+                });
             }
             Stmt::With(with) => {
                 for with_item in with.items.iter() {
@@ -1031,13 +1071,29 @@ impl<'a> SemanticTokenBuilder<'a> {
                         );
                     }
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
+                x.recurse(&mut |x| {
+                    self.process_stmt(
+                        x,
+                        class_def,
+                        get_symbol_kind,
+                        module_exists,
+                        is_readonly_property,
+                    )
+                });
             }
             Stmt::Match(stmt_match) => {
                 for case in &stmt_match.cases {
                     self.process_pattern(&case.pattern);
                 }
-                x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists));
+                x.recurse(&mut |x| {
+                    self.process_stmt(
+                        x,
+                        class_def,
+                        get_symbol_kind,
+                        module_exists,
+                        is_readonly_property,
+                    )
+                });
             }
             Stmt::Import(StmtImport { names, .. }) => {
                 for alias in names {
@@ -1094,7 +1150,15 @@ impl<'a> SemanticTokenBuilder<'a> {
                     }
                 }
             }
-            _ => x.recurse(&mut |x| self.process_stmt(x, in_class, get_symbol_kind, module_exists)),
+            _ => x.recurse(&mut |x| {
+                self.process_stmt(
+                    x,
+                    class_def,
+                    get_symbol_kind,
+                    module_exists,
+                    is_readonly_property,
+                )
+            }),
         }
     }
 
@@ -1107,9 +1171,16 @@ impl<'a> SemanticTokenBuilder<'a> {
             -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
         get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
         module_exists: &dyn Fn(u32, &Name) -> bool,
+        is_readonly_property: &dyn Fn(&StmtClassDef, &Name) -> bool,
     ) {
         for s in &ast.body {
-            self.process_stmt(s, false, get_symbol_kind, module_exists);
+            self.process_stmt(
+                s,
+                None,
+                get_symbol_kind,
+                module_exists,
+                is_readonly_property,
+            );
         }
         ast.visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
     }

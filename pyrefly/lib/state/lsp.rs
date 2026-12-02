@@ -39,6 +39,7 @@ use pyrefly_types::class::Class;
 use pyrefly_types::class::ClassType;
 use pyrefly_types::function::FuncMetadata;
 use pyrefly_types::function::FunctionKind;
+use pyrefly_types::function::PropertyRole;
 use pyrefly_types::known_class::KnownClass;
 use pyrefly_types::type_alias::TypeAliasData;
 use pyrefly_util::gas::Gas;
@@ -83,6 +84,7 @@ use crate::alt::answers::IndexedAttribute;
 use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::attr::AttrDefinition;
 use crate::alt::attr::AttrInfo;
+use crate::alt::class::class_field::ClassField;
 use crate::binding::binding::Binding;
 use crate::binding::binding::BranchInfo;
 use crate::binding::binding::Key;
@@ -473,8 +475,16 @@ pub(crate) struct AttributeSymbol {
     pub kind: SymbolKind,
     /// The module that defines the attribute, when the receiver is a module.
     pub defining_module: Option<ModuleName>,
-    /// Whether the attribute is a field that is declared `Final` or has a constant name.
+    /// Whether the attribute is a field that is declared `Final` or has a constant name, or a
+    /// property without a setter.
     pub is_readonly: bool,
+}
+
+/// Whether a class member is a property getter without a setter.
+pub(crate) fn is_readonly_property(member: &ClassField) -> bool {
+    member.ty().property_metadata().is_some_and(|property| {
+        matches!(property.role, PropertyRole::Getter) && property.setter.is_none()
+    })
 }
 
 pub(crate) fn attribute_symbol_kind_from_type(ty: &Type) -> SymbolKind {
@@ -2375,7 +2385,7 @@ impl<'a> Transaction<'a> {
             .as_unions()
             .iter()
             .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))));
-        let (is_enum_member, is_final, is_method) = if (is_enum_literal
+        let (is_enum_member, is_final, is_method, is_readonly_property) = if (is_enum_literal
             || kind == SymbolKind::Attribute)
             && let Some(base) = base
             && let Some(classes) = solver.attribute_lookup_classes(&base)
@@ -2401,9 +2411,12 @@ impl<'a> Transaction<'a> {
                         .is_some_and(|fields| fields.is_field_def(name))
                         && member.value.ty().property_metadata().is_none()
                 }),
+                members
+                    .iter()
+                    .all(|member| is_readonly_property(&member.value)),
             )
         } else {
-            (false, false, false)
+            (false, false, false, false)
         };
         if is_enum_member {
             return Some(AttributeSymbol {
@@ -2420,7 +2433,8 @@ impl<'a> Transaction<'a> {
         Some(AttributeSymbol {
             kind,
             defining_module: None,
-            is_readonly: kind == SymbolKind::Attribute && (is_final || is_constant_name(name)),
+            is_readonly: kind == SymbolKind::Attribute
+                && (is_final || is_readonly_property || is_constant_name(name)),
         })
     }
 
