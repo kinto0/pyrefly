@@ -1301,6 +1301,10 @@ class Y(str, Enum):
 class SingletonE(Enum):
     A = 1
 
+    @property
+    def me(self) -> SingletonE:
+        return self
+
 class SingletonF(Enum):
     A = 1
 
@@ -1312,6 +1316,7 @@ class Holder:
 
 holder: Holder
 e: E
+single_e: SingletonE
 enum_class: type[E]
 union_class: type[E] | type[F]
 mixed_class: type[E] | type[Holder]
@@ -1347,6 +1352,11 @@ normalized_union_class: type[SingletonE] | type[SingletonF]
         ("Holder.title", "class", "property"),
         ("normalized_union_class.A", "class", "enumMember"),
         ("Holder.single", "class", "property"),
+        (
+            "single_e.me",
+            "variable",
+            "property, token-modifiers: [readonly]",
+        ),
     ] {
         let (receiver, attribute) = expression.split_once('.').unwrap();
         let code = format!("from fixtures import *\n{expression}\n");
