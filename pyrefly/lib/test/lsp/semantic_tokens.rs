@@ -3450,10 +3450,10 @@ def read(base: Base, mixed: Base | Field, child: Child) -> None:
         mk_multi_file_state_with_env(TestEnv::new(), &[("main", code)], Require::Exports, true);
     let legend = SemanticTokensLegends::lsp_semantic_token_legends();
     let modifier_legend = SemanticTokensLegends::new();
-    // Callable/class-valued getters and super() retain their current highlighting gaps.
+    // super() accesses retain their current highlighting gap.
     for (access, kind, readonly) in [
-        ("base.callback", "method", false),
-        ("base.factory", "class", false),
+        ("base.callback", "property", true),
+        ("base.factory", "property", true),
         ("base.label", "property", true),
         ("mixed.callback", "method", false),
         ("mixed.factory", "class", false),

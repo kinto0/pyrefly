@@ -473,6 +473,8 @@ fn class_symbol_kind(solver: &AnswersSolver<TransactionHandle<'_>>, cls: &Class)
 /// The classification of an attribute access, shared by hover and semantic tokens.
 pub(crate) struct AttributeSymbol {
     pub kind: SymbolKind,
+    /// Whether the effective member is a property, independent of its returned value.
+    pub is_property: bool,
     /// The module that defines the attribute, when the receiver is a module.
     pub defining_module: Option<ModuleName>,
     /// Whether the attribute is a field that is declared `Final` or has a constant name, or a
@@ -2347,6 +2349,7 @@ impl<'a> Transaction<'a> {
             return Some(AttributeSymbol {
                 kind: SymbolKind::Attribute,
                 defining_module: None,
+                is_property: false,
                 is_readonly: false,
             });
         };
@@ -2375,6 +2378,7 @@ impl<'a> Transaction<'a> {
                     _ => kind,
                 },
                 defining_module: Some(def_handle.module()),
+                is_property: false,
                 is_readonly: false,
             });
         }
@@ -2386,43 +2390,49 @@ impl<'a> Transaction<'a> {
             .as_unions()
             .iter()
             .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))));
-        let (is_enum_member, is_final, is_method, is_readonly_property) = if (is_enum_literal
-            || kind == SymbolKind::Attribute)
-            && let Some(base) = base
-            && let Some(classes) = solver.attribute_lookup_classes(&base)
-            && !classes.is_empty()
-            && let Some(members) = classes
-                .iter()
-                .map(|cls| solver.get_class_member_with_defining_class(cls, name))
-                .collect::<Option<Vec<_>>>()
-        {
-            (
-                is_enum_literal
-                    && members.iter().all(|member| {
+        // A property's result can look like a method or class. The getter trace includes
+        // those reads in member classification without probing ordinary callable fields.
+        let (is_enum_member, is_final, is_method, is_property, is_readonly_property) =
+            if (is_enum_literal
+                || kind == SymbolKind::Attribute
+                || answers.try_get_getter_for_range(range).is_some())
+                && let Some(base) = base
+                && let Some(classes) = solver.attribute_lookup_classes(&base)
+                && !classes.is_empty()
+                && let Some(members) = classes
+                    .iter()
+                    .map(|cls| solver.get_class_member_with_defining_class(cls, name))
+                    .collect::<Option<Vec<_>>>()
+            {
+                (
+                    is_enum_literal
+                        && members.iter().all(|member| {
+                            solver
+                                .get_enum_member(&member.defining_class, name)
+                                .is_some()
+                        }),
+                    members
+                        .iter()
+                        .all(|member| member.value.has_final_qualifier()),
+                    members.iter().all(|member| {
                         solver
-                            .get_enum_member(&member.defining_class, name)
-                            .is_some()
+                            .get_class_fields(&member.defining_class)
+                            .is_some_and(|fields| fields.is_field_def(name))
+                            && member.value.ty().property_metadata().is_none()
                     }),
-                members
-                    .iter()
-                    .all(|member| member.value.has_final_qualifier()),
-                members.iter().all(|member| {
-                    solver
-                        .get_class_fields(&member.defining_class)
-                        .is_some_and(|fields| fields.is_field_def(name))
-                        && member.value.ty().property_metadata().is_none()
-                }),
-                members
-                    .iter()
-                    .all(|member| is_readonly_property(&member.value)),
-            )
-        } else {
-            (false, false, false, false)
-        };
+                    members.iter().all(|member| member.value.is_property()),
+                    members
+                        .iter()
+                        .all(|member| is_readonly_property(&member.value)),
+                )
+            } else {
+                (false, false, false, false, false)
+            };
         if is_enum_member {
             return Some(AttributeSymbol {
                 kind: SymbolKind::EnumMember,
                 defining_module: None,
+                is_property: false,
                 is_readonly: false,
             });
         }
@@ -2434,7 +2444,8 @@ impl<'a> Transaction<'a> {
         Some(AttributeSymbol {
             kind,
             defining_module: None,
-            is_readonly: kind == SymbolKind::Attribute
+            is_property,
+            is_readonly: (is_property || kind == SymbolKind::Attribute)
                 && (is_final || is_readonly_property || is_constant_name(name)),
         })
     }

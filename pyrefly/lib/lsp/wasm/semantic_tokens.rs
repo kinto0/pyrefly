@@ -85,8 +85,13 @@ impl Transaction<'_> {
                         attr.value.range(),
                         &attr.attr.id,
                     )?;
+                    let kind = if symbol.is_property {
+                        SymbolKind::Attribute
+                    } else {
+                        symbol.kind
+                    };
                     let (token_type, mut modifiers) =
-                        symbol.kind.to_lsp_semantic_token_type_with_modifiers();
+                        kind.to_lsp_semantic_token_type_with_modifiers();
                     if let Some(module) = symbol.defining_module {
                         maybe_add_default_library_modifier(module, &mut modifiers);
                     }
