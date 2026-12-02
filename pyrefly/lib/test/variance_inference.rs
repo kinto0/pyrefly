@@ -1373,7 +1373,6 @@ class Bad(Generic[Co], Sink[Co]): ...
 );
 
 testcase!(
-    bug = "A stored callable's type parameter must not constrain its enclosing class",
     test_nested_callable_variance_parameter_identity,
     r#"
 def convert[T](obj: object, value: T) -> T: ...
@@ -1383,7 +1382,7 @@ class Wrapper[T]:
     def get(self) -> T: ...
 
 def check(narrow: Wrapper[int], wide: Wrapper[object]) -> None:
-    a: Wrapper[object] = narrow  # E: not assignable
+    a: Wrapper[object] = narrow
     b: Wrapper[int] = wide  # E: not assignable
 "#,
 );
@@ -1454,8 +1453,8 @@ def check(f: Forward[int, int], r: Reverse[int, int],
           p: Phantom[object, object], q: PhantomReverse[object, object]) -> None:
     a: Forward[object, int] = f  # E: not assignable
     b: Reverse[int, object] = r  # E: not assignable
-    c: Phantom[int, object] = p
-    d: PhantomReverse[object, int] = q
+    c: Phantom[int, object] = p  # E: not assignable
+    d: PhantomReverse[object, int] = q  # E: not assignable
 "#,
 );
 
