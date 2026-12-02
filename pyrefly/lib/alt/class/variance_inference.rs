@@ -28,10 +28,12 @@ use crate::types::callable::Params;
 use crate::types::class::Class;
 use crate::types::env::TypeEnv;
 use crate::types::function::FuncMetadata;
+use crate::types::function::Function;
 use crate::types::quantified::Quantified;
 use crate::types::tuple::Tuple;
 use crate::types::type_var::PreInferenceVariance;
 use crate::types::type_var::Variance;
+use crate::types::types::BoundMethodType;
 use crate::types::types::Forallable;
 use crate::types::types::OverloadType;
 use crate::types::types::TParams;
@@ -269,6 +271,74 @@ fn initial_inference_map(tparams: Option<&TParams>, infer_declared: bool) -> Inf
         .collect()
 }
 
+/// A callable signature as seen by callers. A returned unbound method can bind the class's
+/// parameters itself, so its quantified parameters must not escape to the enclosing analysis.
+struct Signature<'a> {
+    callable: &'a Callable,
+    binders: Option<&'a TParams>,
+    skip_receiver: bool,
+    metadata: Option<&'a FuncMetadata>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SignatureContext {
+    Value,
+    Member,
+    UnionArm,
+}
+
+impl<'a> Signature<'a> {
+    fn iter(ty: &'a Type, context: SignatureContext) -> impl Iterator<Item = Self> {
+        let bare = |callable, binders| Self {
+            callable,
+            binders,
+            skip_receiver: context == SignatureContext::Member,
+            metadata: None,
+        };
+        let function = move |func: &'a Function, binders, bound| Self {
+            callable: &func.signature,
+            binders,
+            skip_receiver: bound
+                || (context != SignatureContext::Value && !func.metadata.flags.is_staticmethod),
+            metadata: Some(&func.metadata),
+        };
+        let (single, overloads, bound): (Option<Self>, &[OverloadType], bool) = match ty {
+            Type::Callable(callable) => (Some(bare(callable, None)), &[], false),
+            Type::Function(func) => (Some(function(func, None, false)), &[], false),
+            Type::Forall(forall) => match &forall.body {
+                Forallable::Callable(callable) => {
+                    (Some(bare(callable, Some(&forall.tparams))), &[], false)
+                }
+                Forallable::Function(func) => (
+                    Some(function(func, Some(&forall.tparams), false)),
+                    &[],
+                    false,
+                ),
+                Forallable::TypeAlias(_) => (None, &[], false),
+            },
+            Type::Overload(overload) => (None, &overload.signatures, false),
+            Type::BoundMethod(method) => match &method.func {
+                BoundMethodType::Function(func) => (Some(function(func, None, true)), &[], true),
+                BoundMethodType::Forall(forall) => (
+                    Some(function(&forall.body, Some(&forall.tparams), true)),
+                    &[],
+                    true,
+                ),
+                BoundMethodType::Overload(overload) => (None, &overload.signatures, true),
+            },
+            _ => (None, &[], false),
+        };
+        single
+            .into_iter()
+            .chain(overloads.iter().map(move |arm| match arm {
+                OverloadType::Function(func) => function(func, None, bound),
+                OverloadType::Forall(forall) => {
+                    function(&forall.body, Some(&forall.tparams), bound)
+                }
+            }))
+    }
+}
+
 impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
     fn on_tuple(
         &self,
@@ -336,8 +406,8 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         on_var: &mut dyn FnMut(&Quantified, InferenceState),
     ) {
         let mut is_callable = false;
-        for (callable, _) in typ.toplevel_callable_signatures() {
-            self.on_callable(path, callable, false, on_edge, on_var);
+        for signature in Signature::iter(typ, SignatureContext::Value) {
+            self.on_callable(path, &signature, on_edge, on_var);
             is_callable = true;
         }
         if is_callable {
@@ -369,6 +439,17 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             Type::Tuple(t) => {
                 self.on_tuple(t, path, on_edge, on_var);
             }
+            Type::Concatenate(prefix, inner) => {
+                for param in prefix {
+                    self.on_type(path, param.ty(), on_edge, on_var);
+                }
+                self.on_type(path, inner, on_edge, on_var);
+            }
+            Type::ParamSpecValue(params) => {
+                for param in params.items() {
+                    self.on_type(path, param.as_type(), on_edge, on_var);
+                }
+            }
             Type::Unpack(inner, _) => {
                 self.on_type(path, inner, on_edge, on_var);
             }
@@ -383,11 +464,20 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
     fn on_callable(
         &self,
         path: VariancePath,
-        callable: &Callable,
-        skip_receiver: bool,
+        signature: &Signature<'_>,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState),
     ) {
+        let on_var = &mut |q: &Quantified, variance| {
+            if !signature
+                .binders
+                .is_some_and(|binders| binders.iter().any(|binder| binder == q))
+            {
+                on_var(q, variance);
+            }
+        };
+        let callable = signature.callable;
+        let skip_receiver = signature.skip_receiver;
         // Walk return type covariantly.
         self.on_type(path, &callable.ret, on_edge, on_var);
 
@@ -411,77 +501,39 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         }
     }
 
-    fn on_method(
+    fn on_member(
         &self,
-        path: VariancePath,
-        typ: &Type,
+        ty: &Type,
+        context: SignatureContext,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState),
     ) {
-        self.on_method_impl(path, typ, true, on_edge, on_var);
-    }
-
-    fn on_method_impl(
-        &self,
-        path: VariancePath,
-        typ: &Type,
-        metadata_free_callable_is_method: bool,
-        on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
-        on_var: &mut dyn FnMut(&Quantified, InferenceState),
-    ) {
-        let skip_receiver = |metadata: &FuncMetadata| !metadata.flags.is_staticmethod;
-        match typ {
-            Type::Callable(callable) if metadata_free_callable_is_method => {
-                self.on_callable(path, callable, true, on_edge, on_var)
+        if let Type::Union(union) = ty {
+            for arm in &union.members {
+                self.on_member(arm, SignatureContext::UnionArm, on_edge, on_var);
             }
-            Type::Callable(_) => self.on_type(path, typ, on_edge, on_var),
-            Type::Function(func) => self.on_callable(
-                path,
-                &func.signature,
-                skip_receiver(&func.metadata),
+            return;
+        }
+        let mut signatures = Signature::iter(ty, context).peekable();
+        if signatures.peek().is_none() {
+            self.on_type(
+                VariancePath::grounded(DirectionalVariance::Covariant),
+                ty,
                 on_edge,
                 on_var,
-            ),
-            Type::Forall(forall) => match &forall.body {
-                Forallable::Callable(callable) if metadata_free_callable_is_method => {
-                    self.on_callable(path, callable, true, on_edge, on_var)
-                }
-                Forallable::Callable(_) => self.on_type(path, typ, on_edge, on_var),
-                Forallable::Function(func) => self.on_callable(
-                    path,
-                    &func.signature,
-                    skip_receiver(&func.metadata),
+            );
+        } else {
+            for signature in signatures {
+                self.on_callable(
+                    VariancePath::grounded(DirectionalVariance::Covariant),
+                    &signature,
                     on_edge,
                     on_var,
-                ),
-                Forallable::TypeAlias(_) => self.on_type(path, typ, on_edge, on_var),
-            },
-            Type::Overload(overload) => {
-                for signature in overload.signatures.iter() {
-                    match signature {
-                        OverloadType::Function(func) => self.on_callable(
-                            path,
-                            &func.signature,
-                            skip_receiver(&func.metadata),
-                            on_edge,
-                            on_var,
-                        ),
-                        OverloadType::Forall(forall) => self.on_callable(
-                            path,
-                            &forall.body.signature,
-                            skip_receiver(&forall.body.metadata),
-                            on_edge,
-                            on_var,
-                        ),
-                    }
-                }
+                );
             }
-            Type::Union(union) => {
-                for ty in &union.members {
-                    self.on_method_impl(path, ty, false, on_edge, on_var);
-                }
-            }
-            _ => self.on_type(path, typ, on_edge, on_var),
+        }
+        if let Some(getter) = ty.is_property_setter_with_getter() {
+            self.on_member(&getter, SignatureContext::Member, on_edge, on_var);
         }
     }
 
@@ -519,32 +571,8 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             }
 
             match field.variance_inference() {
-                ClassFieldVariance::Method(ty) => {
-                    self.on_method(
-                        VariancePath::grounded(DirectionalVariance::Covariant),
-                        ty,
-                        on_edge,
-                        on_var,
-                    );
-                }
-                ClassFieldVariance::Property(ty) => {
-                    self.on_method(
-                        VariancePath::grounded(DirectionalVariance::Covariant),
-                        ty,
-                        on_edge,
-                        on_var,
-                    );
-                    // For properties with both a getter and setter, the stored type is the setter
-                    // function, but the getter is stored separately. Walk it so its covariant
-                    // contribution is counted.
-                    if let Some(getter) = ty.is_property_setter_with_getter() {
-                        self.on_method(
-                            VariancePath::grounded(DirectionalVariance::Covariant),
-                            &getter,
-                            on_edge,
-                            on_var,
-                        );
-                    }
+                ClassFieldVariance::Method(ty) | ClassFieldVariance::Property(ty) => {
+                    self.on_member(ty, SignatureContext::Member, on_edge, on_var);
                 }
                 ClassFieldVariance::Field { ty, read_only } => {
                     let variance = if is_private_field(name) || read_only || field.is_final() {
@@ -778,27 +806,17 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         violations: &mut Vec<VarianceViolation>,
     ) {
         // As in `on_method_impl`, a callable without function metadata is treated as a method.
-        let skip_receiver =
-            |metadata: Option<&FuncMetadata>| metadata.is_none_or(|m| !m.flags.is_staticmethod);
-        if let Type::Overload(overload) = ty {
-            for signature in overload.signatures.iter() {
-                let (callable, metadata) = match signature {
-                    OverloadType::Function(func) => (&func.signature, &func.metadata),
-                    OverloadType::Forall(forall) => (&forall.body.signature, &forall.body.metadata),
-                };
-                let range = self.func_def_range(metadata).unwrap_or(field_range);
-                self.check_callable_variance(
-                    callable,
-                    skip_receiver(Some(metadata)),
-                    range,
-                    violations,
-                );
-            }
-            return;
-        }
-        let skip_receiver = skip_receiver(ty.toplevel_func_metadata());
-        for (callable, _) in ty.toplevel_callable_signatures() {
-            self.check_callable_variance(callable, skip_receiver, field_range, violations);
+        for signature in Signature::iter(ty, SignatureContext::Member) {
+            let range = signature
+                .metadata
+                .and_then(|metadata| self.func_def_range(metadata))
+                .unwrap_or(field_range);
+            self.check_callable_variance(
+                signature.callable,
+                signature.skip_receiver,
+                range,
+                violations,
+            );
         }
     }
 

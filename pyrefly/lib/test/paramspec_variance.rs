@@ -206,7 +206,7 @@ class C(Generic[P_co]):
 
 // A parameter list follows the enclosing ParamSpec slot's variance.
 testcase!(
-    bug = "Explicit ParamSpec lists and Concatenate prefixes do not constrain variance",
+    bug = "Declared variance ignores explicit ParamSpec lists and Concatenate prefixes",
     test_deep_param_spec_argument_variance,
     r#"
 from typing import Concatenate, Generic, TypeVar
@@ -230,8 +230,8 @@ class CheckedPrefix(Generic[Co]):
 
 def check(lst: ListArgument[int], obj_lst: ListArgument[object],
           pre: PrefixArgument[int], obj_pre: PrefixArgument[object]) -> None:
-    a: ListArgument[int] = obj_lst  # E: not assignable
-    b: PrefixArgument[int] = obj_pre  # E: not assignable
+    a: ListArgument[int] = obj_lst
+    b: PrefixArgument[int] = obj_pre
     c: ListArgument[object] = lst  # E: not assignable
     d: PrefixArgument[object] = pre  # E: not assignable
 "#,

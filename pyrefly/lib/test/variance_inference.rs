@@ -1491,7 +1491,6 @@ def compare(p: Phantom[int], q: Phantom[str], w: Wrap[int], r: Recursive[int]) -
 );
 
 testcase!(
-    bug = "Returned methods' bound receivers and local binders should not constrain variance",
     test_variance_returned_method_receiver,
     r#"
 class Explicit[T]:
@@ -1506,7 +1505,7 @@ class Unbound[T]:
         return Unbound.get
 
 def widen(explicit: Explicit[int], unbound: Unbound[int]) -> None:
-    a: Explicit[object] = explicit  # E: not assignable
-    b: Unbound[object] = unbound  # E: not assignable
+    a: Explicit[object] = explicit
+    b: Unbound[object] = unbound
 "#,
 );
