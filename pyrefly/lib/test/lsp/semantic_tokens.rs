@@ -1308,6 +1308,7 @@ class Holder:
     kind: ClassVar[Literal[E.A]] = E.A
     A: ClassVar[Literal[E.A]] = E.A
     title: ClassVar[Literal[X.title]] = X.title
+    single: ClassVar[SingletonE] = SingletonE.A
 
 holder: Holder
 e: E
@@ -1344,13 +1345,8 @@ normalized_union_class: type[SingletonE] | type[SingletonF]
         ("str_enum_class.title", "class", "enumMember"),
         ("mixed_str_enum_class.title", "class", "property"),
         ("Holder.title", "class", "property"),
-        // BUG: A should be enumMember, but normalization loses the enum literal types.
-        // https://github.com/pyrefly-org/pyrefly/issues/5645
-        (
-            "normalized_union_class.A",
-            "class",
-            "property, token-modifiers: [readonly]",
-        ),
+        ("normalized_union_class.A", "class", "enumMember"),
+        ("Holder.single", "class", "property"),
     ] {
         let (receiver, attribute) = expression.split_once('.').unwrap();
         let code = format!("from fixtures import *\n{expression}\n");

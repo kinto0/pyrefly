@@ -2386,21 +2386,24 @@ impl<'a> Transaction<'a> {
         // through its declaration, and a `def` declares a method even when a decorator turns it
         // into a callable object. Check the winning declaration on each receiver branch, not
         // shadowed bases.
-        let is_enum_literal = ty
-            .as_unions()
-            .iter()
-            .all(|ty| matches!(ty, Type::Literal(lit) if matches!(lit.value, Lit::Enum(_))));
         // A property's result can look like a method or class. The getter trace includes
         // those reads in member classification without probing ordinary callable fields.
         let (is_enum_member, is_final, is_method, is_property, is_readonly_property) =
-            if (is_enum_literal
-                || kind == SymbolKind::Attribute
-                || answers.try_get_getter_for_range(range).is_some())
+            if (kind == SymbolKind::Attribute || answers.try_get_getter_for_range(range).is_some())
                 && let Some(base) = base
                 && let Some(members) = solver.lookup_attribute_members(&base, name)
             {
+                // Union normalization turns `Literal[E.A]` into `E` when `A` is the only member
+                // of `E`, so an enum member can also have the type of the class that defines it.
+                let is_enum_value = ty.as_unions().iter().all(|ty| match ty {
+                    Type::Literal(lit) => matches!(lit.value, Lit::Enum(_)),
+                    Type::ClassType(cls) => members
+                        .iter()
+                        .any(|member| member.defining_class == *cls.class_object()),
+                    _ => false,
+                });
                 (
-                    is_enum_literal
+                    is_enum_value
                         && members.iter().all(|member| {
                             solver
                                 .get_enum_member(&member.defining_class, name)
