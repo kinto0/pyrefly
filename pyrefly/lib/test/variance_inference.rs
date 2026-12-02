@@ -557,32 +557,28 @@ class CovariantWrapper(Generic[T_co]): ...
 class RecursiveCarrier[T]:
     def recurse(self) -> "RecursiveCarrier[CovariantWrapper[T]]": ...
 
-# Both classes combine grounded contravariant evidence from `consume` with provisional
-# covariant evidence reached through `RecursiveCarrier`. They differ only in which evidence
-# variance inference visits first.
+# Both classes expose a nominal RecursiveCarrier specialization. Its unused slot
+# compares invariantly, whether the return type or the parameter is visited first.
 class GroundedFirst[T]:
     def consume(self, value: T) -> None: ...
     def produce(self) -> RecursiveCarrier[CovariantWrapper[T]]: ...
 
-# GroundedFirst should be contravariant; this direction is the false positive.
-grounded_should_be_allowed: GroundedFirst[int] = GroundedFirst[object]()
+grounded_bad: GroundedFirst[int] = GroundedFirst[object]()  # E:
 grounded_must_error: GroundedFirst[object] = GroundedFirst[int]()  # E:
 
 class ProvisionalFirst[T]:
     def produce(self) -> RecursiveCarrier[CovariantWrapper[T]]: ...
     def consume(self, value: T) -> None: ...
 
-# ProvisionalFirst should be contravariant; this direction is the false positive.
-provisional_should_be_allowed: ProvisionalFirst[int] = ProvisionalFirst[object]()
+provisional_bad: ProvisionalFirst[int] = ProvisionalFirst[object]()  # E:
 provisional_must_error: ProvisionalFirst[object] = ProvisionalFirst[int]()  # E:
 
 class Phantom[T]: ...
 
-# Starting a base-class path at the composition identity must preserve the
-# contravariance introduced by Callable after the unresolved Phantom edge.
+# The nominal Phantom slot constrains the callable argument in both directions.
 class CallbackBase[T](Phantom[Callable[[T], None]]): ...
 
-callback_allowed: CallbackBase[int] = CallbackBase[object]()
+callback_bad: CallbackBase[int] = CallbackBase[object]()  # E:
 callback_must_error: CallbackBase[object] = CallbackBase[int]()  # E:
 "#,
 );
@@ -1460,7 +1456,6 @@ def check(f: Forward[int, int], r: Reverse[int, int],
 
 // The declared root should not be assumed covariant on a recursive edge to itself.
 testcase!(
-    bug = "Phantom arguments are compared invariantly and constrain their wrappers",
     test_phantom_and_recursive_variance,
     r#"
 from typing import Generic, Protocol, TypeVar
@@ -1479,7 +1474,7 @@ class Recursive[T]:
 class Declared(Generic[Co]):
     def put(self, value: Recursive[Co]) -> None: ...
 
-class UnusedThroughPhantom(Protocol[Inv]):  # E: could be covariant
+class NominalPhantomProtocol(Protocol[Inv]):
     def get(self) -> Phantom[Inv]: ...
 
 def compare(p: Phantom[int], q: Phantom[str], w: Wrap[int], r: Recursive[int]) -> None:

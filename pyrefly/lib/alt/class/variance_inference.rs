@@ -107,6 +107,14 @@ enum DirectionalVariance {
 
 impl DirectionalVariance {
     /// Match generic comparison, where an answered no-evidence result is invariant consistency.
+    fn from_effective(variance: Variance) -> Self {
+        match variance {
+            Variance::Covariant => Self::Covariant,
+            Variance::Contravariant => Self::Contravariant,
+            Variance::Invariant | Variance::Bivariant => Self::Invariant,
+        }
+    }
+
     fn union(self, other: Self) -> Self {
         match (self, other) {
             (Self::Covariant, Self::Covariant) => Self::Covariant,
@@ -269,6 +277,12 @@ fn initial_inference_map(tparams: Option<&TParams>, infer_declared: bool) -> Inf
         .filter(|param| infer_declared || declared_variance(param).is_none())
         .map(|param| (param.clone(), InferenceState::Unresolved))
         .collect()
+}
+
+#[derive(Clone, Copy)]
+enum VariancePhase {
+    Structural,
+    Nominal,
 }
 
 /// A callable signature as seen by callers. A returned unbound method can bind the class's
@@ -622,7 +636,27 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
         env.insert(class.dupe(), initial);
         self.discover_variance_classes(class, &mut env);
-        self.variance_fixpoint(&mut env);
+        self.variance_fixpoint(&mut env, VariancePhase::Structural);
+
+        // At convergence, provisional directions are real inputs to argument comparison.
+        // An unanswered slot still compares invariantly when used as a nominal argument.
+        // Preserve completed directions, then let those comparisons only strengthen them.
+        let mut nominal = false;
+        for params in env.values_mut() {
+            for state in params.values_mut() {
+                match *state {
+                    InferenceState::Provisional(direction) => {
+                        *state = InferenceState::Grounded(direction);
+                        nominal = true;
+                    }
+                    InferenceState::Unresolved => nominal = true,
+                    InferenceState::Grounded(_) => {}
+                }
+            }
+        }
+        if nominal {
+            self.variance_fixpoint(&mut env, VariancePhase::Nominal);
+        }
         env
     }
 
@@ -648,7 +682,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         );
     }
 
-    fn variance_fixpoint(&self, env: &mut VarianceEnv) {
+    fn variance_fixpoint(&self, env: &mut VarianceEnv, phase: VariancePhase) {
         loop {
             let mut next = VarianceEnv::with_capacity(env.len());
             for (cls, prior) in env.iter() {
@@ -656,7 +690,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 if !prior.is_empty() {
                     let mut on_edge = |dependency: &Class, arg: &Quantified| {
                         let current = self.get_class_tparams(dependency).map(|p| &**p);
-                        Self::edge_variance(env, dependency, current, arg)
+                        Self::edge_variance(env, dependency, current, arg, phase)
                     };
                     self.on_class(cls, &mut on_edge, &mut |q, state| {
                         if let Some(entry) = updated.get_mut(q) {
@@ -678,12 +712,19 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         class: &Class,
         tparams: Option<&TParams>,
         arg: &Quantified,
+        phase: VariancePhase,
     ) -> InferenceState {
         let inferred = env.get(class);
         let variance = |param: &Quantified| {
-            inferred
+            let state = inferred
                 .and_then(|params| params.get(param).copied())
-                .unwrap_or_else(|| InferenceState::from_quantified(param))
+                .unwrap_or_else(|| InferenceState::from_quantified(param));
+            match phase {
+                VariancePhase::Structural => state,
+                VariancePhase::Nominal => {
+                    InferenceState::Grounded(DirectionalVariance::from_effective(state.effective()))
+                }
+            }
         };
         // Declarations attached to a type application can be stale after incremental edits.
         let Some(tparams) = tparams else {
@@ -698,7 +739,16 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             .iter()
             .filter(|param| param.name() == current.name())
             .map(variance)
-            .fold(InferenceState::Unresolved, InferenceState::merge)
+            .fold(InferenceState::Unresolved, |left, right| {
+                match (left, right, phase) {
+                    (
+                        InferenceState::Grounded(a),
+                        InferenceState::Grounded(b),
+                        VariancePhase::Nominal,
+                    ) => InferenceState::Grounded(a.union(b)),
+                    _ => left.merge(right),
+                }
+            })
     }
 
     fn variance_map(&self, class: &Class, infer_declared: bool) -> VarianceMap {
