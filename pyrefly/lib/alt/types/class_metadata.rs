@@ -44,6 +44,16 @@ use crate::types::stdlib::Stdlib;
 use crate::types::types::CalleeKind;
 use crate::types::types::Type;
 
+/// Deprecation derived only from class decorators, independently of bases and fields.
+#[derive(Clone, Debug, Visit, VisitMut, TypeEq, PartialEq, Eq)]
+pub struct ClassDeprecation(pub Option<Deprecation>);
+
+impl<'e> DisplayWith<dyn TypeEnv + 'e> for ClassDeprecation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>, _env: &(dyn TypeEnv + 'e)) -> fmt::Result {
+        write!(f, "ClassDeprecation({:?})", self.0)
+    }
+}
+
 /// Slot names declared directly on a class via `__slots__`, when the value is
 /// statically extractable.
 #[derive(Clone, Debug, TypeEq, PartialEq, Eq)]

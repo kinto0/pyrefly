@@ -24,6 +24,7 @@ use crate::alt::types::class_metadata::ClassMro;
 use crate::alt::types::class_metadata::EnumMetadata;
 use crate::binding::binding::KeyAbstractClassCheck;
 use crate::binding::binding::KeyClassBaseType;
+use crate::binding::binding::KeyClassDeprecation;
 use crate::binding::binding::KeyClassDisjointBase;
 use crate::binding::binding::KeyClassField;
 use crate::binding::binding::KeyClassMetadata;
@@ -34,6 +35,7 @@ use crate::types::callable::Required;
 use crate::types::class::Class;
 use crate::types::class::ClassDefIndex;
 use crate::types::class::ClassType;
+use crate::types::function::Deprecation;
 use crate::types::types::TParams;
 use crate::types::types::Type;
 
@@ -64,6 +66,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             def_index,
             self.bindings().metadata().get_class(def_index).def.known(),
         )
+    }
+
+    /// Read decorator deprecation without resolving unrelated bases or fields.
+    pub fn get_deprecation_for_class(&self, cls: &Class) -> Option<&Deprecation> {
+        if !cls.has_decorators(self) {
+            return None;
+        }
+        self.get_from_class(cls, &KeyClassDeprecation(cls.index()))
+            .and_then(|deprecation| deprecation.0.as_ref())
     }
 
     pub fn get_metadata_for_class(&self, cls: &Class) -> &ClassMetadata {

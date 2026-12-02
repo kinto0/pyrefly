@@ -502,9 +502,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let is_final = decorators.iter().any(|(decorator, _)| {
             decorator.ty.callee_kind(self) == Some(CalleeKind::Function(FunctionKind::Final))
         });
-        let deprecation = decorators
-            .iter()
-            .find_map(|(decorator, _)| decorator.deprecation.clone());
+        let deprecation = self.get_deprecation_for_class(cls).cloned();
 
         let has_nonempty_explicit_slots = explicit_slots
             .slots_info()

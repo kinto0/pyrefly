@@ -97,6 +97,7 @@ use crate::binding::binding::AnyExportedKey;
 use crate::binding::binding::Exported;
 use crate::binding::binding::KeyAbstractClassCheck;
 use crate::binding::binding::KeyClassBaseType;
+use crate::binding::binding::KeyClassDeprecation;
 use crate::binding::binding::KeyClassDisjointBase;
 use crate::binding::binding::KeyClassField;
 use crate::binding::binding::KeyClassMetadata;
@@ -231,6 +232,7 @@ impl ClassReads {
     const ROW: u32 = 1 << 9;
     /// The class's definition facts (see `ClassDef::same_definition`).
     const DEF: u32 = 1 << 10;
+    const DEPRECATION: u32 = 1 << 11;
     /// Set in the entry of a field key.
     const FIELD: u64 = 1 << 31;
 
@@ -524,6 +526,9 @@ impl ModuleDeps {
             }
             AnyExportedKey::KeyVariance(KeyVariance(c)) => {
                 self.classes.insert_kinds(c, ClassReads::VARIANCE);
+            }
+            AnyExportedKey::KeyClassDeprecation(KeyClassDeprecation(c)) => {
+                self.classes.insert_kinds(c, ClassReads::DEPRECATION);
             }
             AnyExportedKey::KeyClassMetadata(KeyClassMetadata(c)) => {
                 self.classes.insert_kinds(c, ClassReads::METADATA);

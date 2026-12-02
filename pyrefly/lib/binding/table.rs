@@ -41,6 +41,7 @@ macro_rules! table {
             $($vis)* class_checks: $t<$crate::binding::binding::KeyClassChecks>,
             $($vis)* annotations: $t<$crate::binding::binding::KeyAnnotation>,
             $($vis)* class_metadata: $t<$crate::binding::binding::KeyClassMetadata>,
+            $($vis)* class_deprecations: $t<$crate::binding::binding::KeyClassDeprecation>,
             $($vis)* django_relations: $t<$crate::binding::binding::KeyDjangoRelations>,
             $($vis)* class_mros: $t<$crate::binding::binding::KeyClassMro>,
             $($vis)* class_disjoint_bases: $t<$crate::binding::binding::KeyClassDisjointBase>,
@@ -147,6 +148,12 @@ macro_rules! table {
             fn get_mut(&mut self) -> &mut Self::Value { &mut self.annotations }
         }
 
+        impl $crate::binding::table::TableKeyed<$crate::binding::binding::KeyClassDeprecation> for $name {
+            type Value = $t<$crate::binding::binding::KeyClassDeprecation>;
+            fn get(&self) -> &Self::Value { &self.class_deprecations }
+            fn get_mut(&mut self) -> &mut Self::Value { &mut self.class_deprecations }
+        }
+
         impl $crate::binding::table::TableKeyed<$crate::binding::binding::KeyClassMetadata> for $name {
             type Value = $t<$crate::binding::binding::KeyClassMetadata>;
             fn get(&self) -> &Self::Value { &self.class_metadata }
@@ -241,6 +248,7 @@ macro_rules! table_for_each(
         $f(&($e).class_checks);
         $f(&($e).annotations);
         $f(&($e).class_metadata);
+        $f(&($e).class_deprecations);
         $f(&($e).django_relations);
         $f(&($e).class_mros);
         $f(&($e).class_disjoint_bases);
@@ -272,6 +280,7 @@ macro_rules! table_mut_for_each(
         $f(&mut ($e).class_checks);
         $f(&mut ($e).annotations);
         $f(&mut ($e).class_metadata);
+        $f(&mut ($e).class_deprecations);
         $f(&mut ($e).django_relations);
         $f(&mut ($e).class_mros);
         $f(&mut ($e).class_disjoint_bases);
@@ -303,6 +312,7 @@ macro_rules! table_try_for_each(
         $f(&($e).class_checks)?;
         $f(&($e).annotations)?;
         $f(&($e).class_metadata)?;
+        $f(&($e).class_deprecations)?;
         $f(&($e).django_relations)?;
         $f(&($e).class_mros)?;
         $f(&($e).class_disjoint_bases)?;

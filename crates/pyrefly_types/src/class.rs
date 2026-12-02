@@ -381,6 +381,8 @@ pub struct ClassDef {
     known: Option<KnownClass>,
     is_protocol: bool,
     deprecation: Option<Box<Deprecation>>,
+    /// Whether resolved decorator metadata may add typing effects to this class.
+    has_decorators: bool,
     /// Whether the class declares any type parameters. This is decided from syntax alone; the
     /// type parameters themselves come from the class's `KeyTParams`.
     has_tparams: bool,
@@ -394,6 +396,7 @@ impl ClassDef {
         has_tparams: bool,
         is_protocol: bool,
         deprecation: Option<Box<Deprecation>>,
+        has_decorators: bool,
     ) -> Self {
         let known = if parent.is_toplevel() {
             KnownClass::lookup(module.name(), name.id.as_str())
@@ -406,14 +409,15 @@ impl ClassDef {
             is_protocol,
             deprecation,
             has_tparams,
+            has_decorators,
         }
     }
 
     /// Whether two versions of a class's definition have the same definition facts: the name and
     /// the enclosing scopes that its printed name shows, whether it is a protocol, its deprecation,
-    /// and whether it declares type parameters. Positions are not compared, because any edit above
-    /// a class moves them. `known` is computed from the module, the name and the nesting, so it
-    /// follows from those.
+    /// and whether it declares type parameters or has decorators. Positions are not compared,
+    /// because any edit above a class moves them. `known` is computed from the module, the name
+    /// and the nesting, so it follows from those.
     pub fn same_definition(&self, other: &Self) -> bool {
         let same_name = self.qname.id() == other.qname.id()
             && match (
@@ -430,6 +434,7 @@ impl ClassDef {
             && self.deprecation == other.deprecation
             && self.is_protocol == other.is_protocol
             && self.has_tparams == other.has_tparams
+            && self.has_decorators == other.has_decorators
     }
 
     pub fn known(&self) -> Option<KnownClass> {
@@ -444,6 +449,7 @@ impl Debug for ClassDef {
             .field("is_protocol", &self.is_protocol)
             .field("deprecation", &self.deprecation)
             .field("has_tparams", &self.has_tparams)
+            .field("has_decorators", &self.has_decorators)
             .finish_non_exhaustive()
     }
 }
@@ -564,6 +570,11 @@ impl Class {
 
     pub fn is_protocol<E: TypeEnv + ?Sized>(&self, env: &E) -> bool {
         self.def(env).is_protocol
+    }
+
+    /// Whether the class has decorators whose typing effects may require solving.
+    pub fn has_decorators<E: TypeEnv + ?Sized>(&self, env: &E) -> bool {
+        self.def(env).has_decorators
     }
 
     pub fn deprecation<'a, E: TypeEnv + ?Sized>(&'a self, env: &'a E) -> Option<&'a Deprecation> {

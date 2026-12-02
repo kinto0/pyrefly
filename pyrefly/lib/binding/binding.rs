@@ -62,6 +62,7 @@ use crate::alt::class::variance_inference::VarianceMap;
 use crate::alt::solve::TypeFormContext;
 use crate::alt::types::abstract_class::AbstractClassMembers;
 use crate::alt::types::class_bases::ClassBases;
+use crate::alt::types::class_metadata::ClassDeprecation;
 use crate::alt::types::class_metadata::ClassDisjointBase;
 use crate::alt::types::class_metadata::ClassMetadata;
 use crate::alt::types::class_metadata::ClassMro;
@@ -120,6 +121,8 @@ assert_bytes!(KeyClassSynthesizedFields, 4);
 assert_bytes!(KeyClassChecks, 4);
 assert_bytes!(KeyAnnotation, 12);
 assert_bytes!(KeyClassMetadata, 4);
+assert_bytes!(KeyClassDeprecation, 4);
+assert_bytes!(BindingClassDeprecation, 4);
 assert_bytes!(KeyDjangoRelations, 0);
 assert_bytes!(KeyClassMro, 4);
 assert_bytes!(KeyClassDisjointBase, 4);
@@ -174,6 +177,7 @@ pub enum AnyIdx {
     KeyUndecoratedFunctionRange(Idx<KeyUndecoratedFunctionRange>),
     KeyAnnotation(Idx<KeyAnnotation>),
     KeyClassMetadata(Idx<KeyClassMetadata>),
+    KeyClassDeprecation(Idx<KeyClassDeprecation>),
     KeyDjangoRelations(Idx<KeyDjangoRelations>),
     KeyClassMro(Idx<KeyClassMro>),
     KeyClassDisjointBase(Idx<KeyClassDisjointBase>),
@@ -241,6 +245,9 @@ macro_rules! dispatch_anyidx {
             }
             AnyIdx::KeyAnnotation(idx) => {
                 $self.$method::<$crate::binding::binding::KeyAnnotation>(*idx)
+            }
+            AnyIdx::KeyClassDeprecation(idx) => {
+                $self.$method::<$crate::binding::binding::KeyClassDeprecation>(*idx)
             }
             AnyIdx::KeyClassMetadata(idx) => {
                 $self.$method::<$crate::binding::binding::KeyClassMetadata>(*idx)
@@ -318,6 +325,9 @@ macro_rules! dispatch_anyidx {
             AnyIdx::KeyAnnotation(idx) => {
                 $self.$method::<$crate::binding::binding::KeyAnnotation>(*idx, $($args),+)
             }
+            AnyIdx::KeyClassDeprecation(idx) => {
+                $self.$method::<$crate::binding::binding::KeyClassDeprecation>(*idx, $($args),+)
+            }
             AnyIdx::KeyClassMetadata(idx) => {
                 $self.$method::<$crate::binding::binding::KeyClassMetadata>(*idx, $($args),+)
             }
@@ -372,6 +382,7 @@ impl DisplayWith<Bindings> for AnyIdx {
             Self::KeyUndecoratedFunctionRange(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyAnnotation(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyClassMetadata(idx) => write!(f, "{}", ctx.display(*idx)),
+            Self::KeyClassDeprecation(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyDjangoRelations(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyClassMro(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyClassDisjointBase(idx) => write!(f, "{}", ctx.display(*idx)),
@@ -395,6 +406,7 @@ pub enum AnyExportedKey {
     KeyVariance(KeyVariance),
     KeyExport(KeyExport),
     KeyClassMetadata(KeyClassMetadata),
+    KeyClassDeprecation(KeyClassDeprecation),
     KeyDjangoRelations(KeyDjangoRelations),
     KeyClassMro(KeyClassMro),
     KeyClassDisjointBase(KeyClassDisjointBase),
@@ -714,6 +726,30 @@ impl Keyed for KeyAnnotation {
         bindings.idx_to_key(idx).range()
     }
 }
+impl Keyed for KeyClassDeprecation {
+    const EXPORTED: bool = true;
+    type Value = BindingClassDeprecation;
+    type Answer = ClassDeprecation;
+    fn to_anyidx(idx: Idx<Self>) -> AnyIdx {
+        AnyIdx::KeyClassDeprecation(idx)
+    }
+    fn range_with(idx: Idx<Self>, bindings: &Bindings) -> TextRange
+    where
+        BindingTable: TableKeyed<Self, Value = BindingEntry<Self>>,
+    {
+        let metadata = bindings.get(bindings.get(idx).class_metadata_idx);
+        bindings.idx_to_key(metadata.class_idx).range()
+    }
+    fn try_to_anykey(&self) -> Option<AnyExportedKey> {
+        Some(AnyExportedKey::KeyClassDeprecation(self.clone()))
+    }
+}
+impl Exported for KeyClassDeprecation {
+    fn to_anykey(&self) -> AnyExportedKey {
+        AnyExportedKey::KeyClassDeprecation(self.clone())
+    }
+}
+
 impl Keyed for KeyClassMetadata {
     const EXPORTED: bool = true;
     type Value = BindingClassMetadata;
@@ -1936,6 +1972,16 @@ impl Ranged for KeyDjangoRelations {
 impl DisplayWith<ModuleInfo> for KeyDjangoRelations {
     fn fmt(&self, f: &mut fmt::Formatter<'_>, _ctx: &ModuleInfo) -> fmt::Result {
         write!(f, "KeyDjangoRelations")
+    }
+}
+
+/// Class deprecation can be solved without resolving bases or fields.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct KeyClassDeprecation(pub ClassDefIndex);
+
+impl DisplayWith<ModuleInfo> for KeyClassDeprecation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>, _ctx: &ModuleInfo) -> fmt::Result {
+        write!(f, "KeyClassDeprecation(class{})", self.0)
     }
 }
 
@@ -3888,6 +3934,22 @@ pub struct BindingClassChecks {
 impl DisplayWith<Bindings> for BindingClassChecks {
     fn fmt(&self, f: &mut fmt::Formatter<'_>, ctx: &Bindings) -> fmt::Result {
         write!(f, "BindingClassChecks({})", ctx.display(self.class_idx))
+    }
+}
+
+/// Class decorators are read independently of the class's bases and fields.
+#[derive(Clone, Debug)]
+pub struct BindingClassDeprecation {
+    pub class_metadata_idx: Idx<KeyClassMetadata>,
+}
+
+impl DisplayWith<Bindings> for BindingClassDeprecation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>, ctx: &Bindings) -> fmt::Result {
+        write!(
+            f,
+            "ClassDeprecation({})",
+            ctx.display(self.class_metadata_idx)
+        )
     }
 }
 

@@ -44,6 +44,7 @@ use crate::binding::binding::BindingAnnotation;
 use crate::binding::binding::BindingClass;
 use crate::binding::binding::BindingClassBaseType;
 use crate::binding::binding::BindingClassChecks;
+use crate::binding::binding::BindingClassDeprecation;
 use crate::binding::binding::BindingClassDisjointBase;
 use crate::binding::binding::BindingClassField;
 use crate::binding::binding::BindingClassMetadata;
@@ -63,6 +64,7 @@ use crate::binding::binding::KeyAnnotation;
 use crate::binding::binding::KeyClass;
 use crate::binding::binding::KeyClassBaseType;
 use crate::binding::binding::KeyClassChecks;
+use crate::binding::binding::KeyClassDeprecation;
 use crate::binding::binding::KeyClassDisjointBase;
 use crate::binding::binding::KeyClassField;
 use crate::binding::binding::KeyClassMetadata;
@@ -679,6 +681,12 @@ impl<'a> BindingsBuilder<'a> {
         }
 
         fields.reserve(0); // Attempt to shrink to capacity
+        self.insert_binding(
+            KeyClassDeprecation(class_indices.def_index),
+            BindingClassDeprecation {
+                class_metadata_idx: class_indices.metadata_idx,
+            },
+        );
         *self.metadata.get_class_mut(class_indices.def_index) = ClassMetadata {
             def: ClassDef::new(
                 x.name.clone(),
@@ -687,6 +695,7 @@ impl<'a> BindingsBuilder<'a> {
                 has_tparams,
                 has_protocol_base,
                 deprecation,
+                !decorators.is_empty(),
             ),
             fields: ClassFields::new(fields),
         };
@@ -1227,6 +1236,12 @@ impl<'a> BindingsBuilder<'a> {
             force_class_initialization,
             class_kind,
         );
+        self.insert_binding(
+            KeyClassDeprecation(class_indices.def_index),
+            BindingClassDeprecation {
+                class_metadata_idx: class_indices.metadata_idx,
+            },
+        );
         *self.metadata.get_class_mut(class_indices.def_index) = ClassMetadata {
             def: ClassDef::new(
                 class_name.clone(),
@@ -1235,6 +1250,7 @@ impl<'a> BindingsBuilder<'a> {
                 false,
                 false,
                 None,
+                false,
             ),
             fields: ClassFields::new(fields),
         };

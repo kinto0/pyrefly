@@ -20,6 +20,7 @@ use crate::alt::class::class_field::ClassField;
 use crate::alt::class::variance_inference::VarianceMap;
 use crate::alt::types::abstract_class::AbstractClassMembers;
 use crate::alt::types::class_bases::ClassBases;
+use crate::alt::types::class_metadata::ClassDeprecation;
 use crate::alt::types::class_metadata::ClassDisjointBase;
 use crate::alt::types::class_metadata::ClassMetadata;
 use crate::alt::types::class_metadata::ClassMro;
@@ -39,6 +40,7 @@ use crate::binding::binding::BindingAnnotation;
 use crate::binding::binding::BindingClass;
 use crate::binding::binding::BindingClassBaseType;
 use crate::binding::binding::BindingClassChecks;
+use crate::binding::binding::BindingClassDeprecation;
 use crate::binding::binding::BindingClassDisjointBase;
 use crate::binding::binding::BindingClassField;
 use crate::binding::binding::BindingClassMetadata;
@@ -65,6 +67,7 @@ use crate::binding::binding::KeyAnnotation;
 use crate::binding::binding::KeyClass;
 use crate::binding::binding::KeyClassBaseType;
 use crate::binding::binding::KeyClassChecks;
+use crate::binding::binding::KeyClassDeprecation;
 use crate::binding::binding::KeyClassDisjointBase;
 use crate::binding::binding::KeyClassField;
 use crate::binding::binding::KeyClassMetadata;
@@ -501,6 +504,26 @@ impl<Ans: LookupAnswer> Solve<Ans> for KeyAnnotation {
             target: AnnotationTarget::Assign(Name::default(), AnnAssignHasValue::Yes),
             annotation: Annotation::default(),
         }
+    }
+}
+
+impl<Ans: LookupAnswer> Solve<Ans> for KeyClassDeprecation {
+    fn solve(
+        answers: &AnswersSolver<Ans>,
+        binding: &BindingClassDeprecation,
+        _range: TextRange,
+        _errors: &ErrorCollector,
+    ) -> SolveResult<Self> {
+        let metadata = answers.bindings().get(binding.class_metadata_idx);
+        let deprecation = metadata
+            .decorators
+            .iter()
+            .find_map(|idx| answers.get_idx(*idx).deprecation.clone());
+        SolveResult::Answer(ClassDeprecation(deprecation))
+    }
+
+    fn promote_recursive(_heap: &TypeHeap, _: Var) -> Self::Answer {
+        ClassDeprecation(None)
     }
 }
 

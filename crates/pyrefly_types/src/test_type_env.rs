@@ -303,6 +303,7 @@ impl TestTypeEnv {
             !tparams.is_empty(),
             false,
             None,
+            false,
         );
         let cls = Class::new(module_key, index, def.known());
         let row = self.rows.push(ClassRow { def, tparams });
