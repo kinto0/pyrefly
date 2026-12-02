@@ -17,6 +17,7 @@ use starlark_map::small_set::SmallSet;
 use crate::callable::DefaultValue;
 use crate::callable::Required;
 use crate::env::TypeEnv;
+use crate::function::Deprecation;
 use crate::function::FuncMetadata;
 use crate::function::FunctionKind;
 use crate::literal::Lit;
@@ -58,6 +59,8 @@ impl TypeMap {
 #[derive(Visit, VisitMut, TypeEq, TypeOrd)]
 pub enum CallMetadata {
     Keywords(KwCall),
+    /// Metadata on a configured `deprecated` instance, not on the decorated value.
+    Deprecated(Deprecation),
 }
 
 /// A call result whose metadata is transparent to ordinary type operations.

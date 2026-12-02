@@ -30,6 +30,7 @@ use crate::callable::PrefixParam;
 use crate::class::Class;
 use crate::class::ClassType;
 use crate::dimension::Int;
+use crate::function::Deprecation;
 use crate::function::Function;
 use crate::identity::IdentityIgnored;
 use crate::keywords::CallMetadata;
@@ -229,6 +230,14 @@ impl TypeHeap {
     pub fn mk_kw_call(&self, kw_call: KwCall, return_ty: Type) -> Type {
         Type::CallWithMetadata(Box::new(CallWithMetadata {
             metadata: CallMetadata::Keywords(kw_call),
+            return_ty,
+        }))
+    }
+
+    /// Retain the message on a configured `deprecated` instance.
+    pub fn mk_deprecated_call(&self, deprecation: Deprecation, return_ty: Type) -> Type {
+        Type::CallWithMetadata(Box::new(CallWithMetadata {
+            metadata: CallMetadata::Deprecated(deprecation),
             return_ty,
         }))
     }

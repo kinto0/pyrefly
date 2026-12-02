@@ -142,6 +142,7 @@ known_classes! {
     TypingSequence => ("typing", "Sequence"),
     UnittestTestCase => ("unittest.case", "TestCase"),
     UnittestMockPatcher => ("unittest.mock", "_patcher"),
+    WarningsDeprecated => ("warnings", "deprecated"),
 
     // Third-party libraries
     StaticCbool => ("__static__", "cbool"),
@@ -247,6 +248,7 @@ known_classes! {
     TorchModuleDict => ("torch.nn", "ModuleDict"),
     TorchSequential => ("torch.nn", "Sequential"),
     TorchModulesModule => ("torch.nn.modules.module", "Module"),
+    TypingExtensionsDeprecated => ("typing_extensions", "deprecated"),
 }
 
 #[cfg(test)]

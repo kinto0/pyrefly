@@ -2301,6 +2301,7 @@ impl Type {
         match self {
             Type::CallWithMetadata(call) => match &call.metadata {
                 CallMetadata::Keywords(keywords) => Some(keywords),
+                CallMetadata::Deprecated(_) => None,
             },
             _ => None,
         }

@@ -16,6 +16,7 @@ use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::module_path::ModuleStyle;
 use pyrefly_types::dimension::ShapeError;
 use pyrefly_types::function::BodyKind;
+use pyrefly_types::function::Deprecation;
 use pyrefly_types::known_class::KnownClass;
 use pyrefly_types::quantified::Quantified;
 use pyrefly_types::special_form::SpecialForm;
@@ -2412,6 +2413,31 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     }
                 };
                 self.check_unnecessary_type_conversion(&cls, args, arguments_range, errors);
+                let is_deprecated = cls.is(KnownClass::WarningsDeprecated)
+                    || cls.is(KnownClass::TypingExtensionsDeprecated);
+                // Share message inference with constructor checking so collecting metadata
+                // cannot repeat diagnostics from the argument expression.
+                let arg_types;
+                let inferred_args;
+                let args: &[CallArg] = if is_deprecated {
+                    arg_types = CallWithTypes::new();
+                    inferred_args = arg_types.vec_call_arg(args, self, errors);
+                    &inferred_args
+                } else {
+                    args
+                };
+                let deprecation = is_deprecated.then(|| {
+                    let message = self.positional_arg_type(args, 0, errors).and_then(|ty| {
+                        if let Type::Literal(literal) = ty
+                            && let Lit::Str(message) = literal.value
+                        {
+                            Some(message.to_string())
+                        } else {
+                            None
+                        }
+                    });
+                    Deprecation::new(message)
+                });
                 let class_object = *cls.class_object();
                 let constructed_type = self.construct_class(
                     cls,
@@ -2437,7 +2463,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 } else {
                     constructed_type
                 };
-                CallOutcome::of_ty(ty)
+                CallOutcome::of_ty(match deprecation {
+                    Some(deprecation) => self.heap.mk_deprecated_call(deprecation, ty),
+                    None => ty,
+                })
             }
             CallTarget::TypedDict(td) => CallOutcome::of_ty(self.construct_typed_dict(
                 td,

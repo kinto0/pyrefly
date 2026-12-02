@@ -8419,6 +8419,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 self.unions(ts)
             }
             Type::TypeAlias(ta) => self.type_of(self.get_type_alias(&ta).as_type()),
+            Type::CallWithMetadata(call) => self.type_of(call.return_ty),
             Type::Any(style) => self.heap.mk_type_of(style.propagate()),
             Type::ClassDef(cls) => self.heap.mk_type_of(
                 self.heap.mk_class_type(

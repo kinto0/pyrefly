@@ -2580,6 +2580,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             {
                 continue;
             }
+            let decorator = match decorator {
+                Type::CallWithMetadata(call) => &call.return_ty,
+                _ => decorator,
+            };
             let range = self.bindings().idx_to_key(*decorator_key).range();
             let constructor = match decorator {
                 Type::ClassDef(cls) => Some(cls),
