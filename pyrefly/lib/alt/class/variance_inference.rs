@@ -23,6 +23,8 @@ use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::class::class_field::ClassField;
 use crate::alt::class::class_field::ClassFieldVariance;
 use crate::alt::types::class_bases::ClassBases;
+use crate::config::error_kind::ErrorKind;
+use crate::error::collector::ErrorCollector;
 use crate::types::callable::Callable;
 use crate::types::callable::Params;
 use crate::types::class::Class;
@@ -30,6 +32,7 @@ use crate::types::env::TypeEnv;
 use crate::types::function::FuncDefId;
 use crate::types::function::FuncMetadata;
 use crate::types::quantified::Quantified;
+use crate::types::quantified::QuantifiedKind;
 use crate::types::tuple::Tuple;
 use crate::types::type_var::PreInferenceVariance;
 use crate::types::type_var::Restriction;
@@ -264,11 +267,11 @@ type InferenceMap = SmallMap<Quantified, InferenceState>;
 // The reachable classes and their parameter environments, in discovery order.
 type VarianceEnv = SmallMap<Class, InferenceMap>;
 
-fn initial_inference_map(tparams: Option<&TParams>, infer_declared: bool) -> InferenceMap {
+fn initial_inference_map(tparams: Option<&TParams>) -> InferenceMap {
     tparams
         .into_iter()
         .flat_map(TParams::iter)
-        .filter(|param| infer_declared || declared_variance(param).is_none())
+        .filter(|param| declared_variance(param).is_none())
         .map(|param| (param.clone(), InferenceState::Unresolved))
         .collect()
 }
@@ -722,19 +725,11 @@ fn check_typevar(
 }
 
 impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
-    fn infer_variance(
-        &self,
-        mode: VarianceMode<'_>,
-        class: &Class,
-        initial: InferenceMap,
-    ) -> VarianceEnv {
+    fn infer_variance(&self, class: &Class, initial: InferenceMap) -> VarianceEnv {
         let mut env = VarianceEnv::new();
-        if initial.is_empty() {
-            return env;
-        }
         env.insert(class.dupe(), initial);
-        self.discover_variance_classes(mode, class, &mut env);
-        self.variance_fixpoint(mode, &mut env, VariancePhase::Structural);
+        self.discover_variance_classes(class, &mut env);
+        self.variance_fixpoint(&mut env, VariancePhase::Structural);
 
         // At convergence, provisional directions are real inputs to argument comparison.
         // An unanswered slot still compares invariantly when used as a nominal argument.
@@ -753,31 +748,24 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
         }
         if nominal {
-            self.variance_fixpoint(mode, &mut env, VariancePhase::Nominal);
+            self.variance_fixpoint(&mut env, VariancePhase::Nominal);
         }
         env
     }
 
     // Discover all peers before taking evidence so every recursive slot starts in the same round.
-    fn discover_variance_classes(
-        &self,
-        mode: VarianceMode<'_>,
-        class: &Class,
-        env: &mut VarianceEnv,
-    ) {
+    fn discover_variance_classes(&self, class: &Class, env: &mut VarianceEnv) {
         self.on_class(
-            mode,
+            VarianceMode::Infer,
             class,
             &mut |dependency, _| {
                 if !env.contains_key(dependency) {
-                    let initial = initial_inference_map(
-                        self.get_class_tparams(dependency).map(|p| &**p),
-                        false,
-                    );
+                    let initial =
+                        initial_inference_map(self.get_class_tparams(dependency).map(|p| &**p));
                     let needs_inference = !initial.is_empty();
                     env.insert(dependency.dupe(), initial);
                     if needs_inference {
-                        self.discover_variance_classes(mode, dependency, env);
+                        self.discover_variance_classes(dependency, env);
                     }
                 }
                 InferenceState::Unresolved
@@ -786,12 +774,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         );
     }
 
-    fn variance_fixpoint(
-        &self,
-        mode: VarianceMode<'_>,
-        env: &mut VarianceEnv,
-        phase: VariancePhase,
-    ) {
+    fn variance_fixpoint(&self, env: &mut VarianceEnv, phase: VariancePhase) {
         loop {
             let mut next = VarianceEnv::with_capacity(env.len());
             for (cls, prior) in env.iter() {
@@ -801,11 +784,16 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         let current = self.get_class_tparams(dependency).map(|p| &**p);
                         Self::edge_variance(env, dependency, current, arg, phase)
                     };
-                    self.on_class(mode, cls, &mut on_edge, &mut |q, state, _| {
-                        if let Some(entry) = updated.get_mut(q) {
-                            *entry = entry.merge(state);
-                        }
-                    });
+                    self.on_class(
+                        VarianceMode::Infer,
+                        cls,
+                        &mut on_edge,
+                        &mut |q, state, _| {
+                            if let Some(entry) = updated.get_mut(q) {
+                                *entry = entry.merge(state);
+                            }
+                        },
+                    );
                 }
                 next.insert(cls.dupe(), updated);
             }
@@ -825,9 +813,13 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     ) -> InferenceState {
         let inferred = env.get(class);
         let variance = |param: &Quantified| {
-            let state = inferred
-                .and_then(|params| params.get(param).copied())
-                .unwrap_or_else(|| InferenceState::from_quantified(param));
+            // Declared coefficients are fixed; only inferred parameters have fixpoint entries.
+            let state = match InferenceState::from_quantified(param) {
+                InferenceState::Unresolved => inferred
+                    .and_then(|params| params.get(param).copied())
+                    .unwrap_or(InferenceState::Unresolved),
+                declared => declared,
+            };
             match phase {
                 VariancePhase::Structural => state,
                 VariancePhase::Nominal => InferenceState::Grounded(
@@ -851,17 +843,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             .fold(InferenceState::Unresolved, InferenceState::merge)
     }
 
-    fn variance_map(&self, class: &Class, infer_declared: bool) -> VarianceMap {
+    /// Fully specified classes do not need to visit their fields or bases.
+    pub fn compute_variance(&self, class: &Class) -> VarianceMap {
         let tparams = self.get_class_tparams(class).map(|p| &**p);
-        let env = self.infer_variance(
-            if infer_declared {
-                VarianceMode::Validate(class)
-            } else {
-                VarianceMode::Infer
-            },
-            class,
-            initial_inference_map(tparams, infer_declared),
-        );
+        let initial = initial_inference_map(tparams);
+        let env = if initial.is_empty() {
+            VarianceEnv::new()
+        } else {
+            self.infer_variance(class, initial)
+        };
         let inferred = env.get(class);
         let mut result = SmallMap::new();
         for param in tparams.into_iter().flat_map(TParams::iter) {
@@ -877,13 +867,69 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         VarianceMap(result)
     }
 
-    pub fn infer_variance_ignoring_declared(&self, class: &Class) -> VarianceMap {
-        self.variance_map(class, true)
+    fn variance_requirements(
+        &self,
+        class: &Class,
+        tparams: &TParams,
+        coefficients: &VarianceEnv,
+    ) -> SmallMap<Quantified, Variance> {
+        // Only inferred coefficients participate in the fixpoint. Read usage requirements once
+        // against its final result so provisional directions do not become diagnostic evidence.
+        let mut required: SmallMap<_, _> = tparams
+            .iter()
+            .map(|param| (param.clone(), Variance::Bivariant))
+            .collect();
+        self.on_class(
+            VarianceMode::Infer,
+            class,
+            &mut |dependency, param| {
+                Self::edge_variance(
+                    coefficients,
+                    dependency,
+                    self.get_class_tparams(dependency).map(|p| &**p),
+                    param,
+                    VariancePhase::Nominal,
+                )
+            },
+            &mut |param, state, _| {
+                if let Some(requirement) = required.get_mut(param) {
+                    let variance = state.effective();
+                    *requirement = requirement.union(variance);
+                }
+            },
+        );
+        required
     }
 
-    /// Fully specified classes contribute their declarations without any field dependencies.
-    pub fn compute_variance(&self, class: &Class) -> VarianceMap {
-        self.variance_map(class, false)
+    pub(crate) fn advise_protocol_variance(
+        &self,
+        class: &Class,
+        tparams: &TParams,
+        errors: &ErrorCollector,
+    ) {
+        if !errors.is_active() {
+            return;
+        }
+        let env = self.infer_variance(class, initial_inference_map(Some(tparams)));
+        let required = self.variance_requirements(class, tparams, &env);
+        for param in tparams.iter().filter(|p| {
+            p.kind() == QuantifiedKind::TypeVar && p.variance() == PreInferenceVariance::Invariant
+        }) {
+            let requirement = required
+                .get(param)
+                .expect("the readout includes every root parameter");
+            let suggested = match *requirement {
+                Variance::Invariant => continue,
+                Variance::Bivariant => Variance::Covariant,
+                variance => variance,
+            };
+            let name = param.name();
+            let class_name = class.name(self);
+            self.error(
+                errors, class.range(self), ErrorKind::VarianceMismatch,
+                format!("Type variable `{name}` in class `{class_name}` is declared as invariant, but could be {suggested} based on its usage"),
+            );
+        }
     }
 
     /// Check a class for variance violations.

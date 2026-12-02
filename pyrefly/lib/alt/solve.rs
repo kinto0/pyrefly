@@ -196,7 +196,6 @@ use crate::types::type_info::TypeInfo;
 use crate::types::type_var::PreInferenceVariance;
 use crate::types::type_var::Restriction;
 use crate::types::type_var::TypeVar;
-use crate::types::type_var::Variance;
 use crate::types::type_var_tuple::TypeVarTuple;
 use crate::types::types::AnyStyle;
 use crate::types::types::BoundMethodType;
@@ -4320,33 +4319,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 .iter()
                 .any(|p| p.is_type_var() && p.variance() == PreInferenceVariance::Invariant)
         {
-            let inferred = self.infer_variance_ignoring_declared(class);
-            for tparam in tparams.as_vec() {
-                if !tparam.is_type_var() || tparam.variance() != PreInferenceVariance::Invariant {
-                    continue;
-                }
-                let inferred_v = inferred.get(tparam.name());
-                let effective_v = if inferred_v == Variance::Bivariant {
-                    Variance::Covariant
-                } else {
-                    inferred_v
-                };
-                if effective_v != Variance::Invariant {
-                    self.error(
-                        errors,
-                        // TODO: ideally this would point to where the TypeVar
-                        // is bound in the class header rather than the class name.
-                        class.range(self),
-                        ErrorKind::VarianceMismatch,
-                        format!(
-                            "Type variable `{}` in class `{}` is declared as invariant, but could be {} based on its usage",
-                            tparam.name(),
-                            class.name(self),
-                            effective_v,
-                        ),
-                    );
-                }
-            }
+            self.advise_protocol_variance(class, tparams, errors);
         }
     }
 
