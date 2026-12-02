@@ -8365,13 +8365,15 @@ fn test_report_reads_the_copy_of_a_module_checked_in_the_importer_environment() 
     let reporter = transaction.take_pysa_reporter().unwrap();
     let foo_id = reporter.module_ids.get_from_handle(&foo);
 
-    let mut foo_definitions = fs::read_dir(report_directory.join("definitions"))
+    let foo_definitions = fs::read_dir(report_directory.join("definitions"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter(|name| name.starts_with("foo:"))
+        .filter(|name| {
+            name.split_once('-')
+                .is_some_and(|(_, name)| name == "foo.json")
+        })
         .collect::<Vec<_>>();
-    foo_definitions.sort();
-    assert_eq!(foo_definitions, [format!("foo:{}.json", foo_id.to_int())]);
+    assert_eq!(foo_definitions, [format!("{}-foo.json", foo_id.to_int())]);
 
     let resolver = PysaResolver::new(&transaction, &reporter.module_ids, main.dupe());
     let context = ModuleContext {
