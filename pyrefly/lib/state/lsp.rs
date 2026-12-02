@@ -42,6 +42,7 @@ use pyrefly_types::function::FunctionKind;
 use pyrefly_types::function::PropertyRole;
 use pyrefly_types::known_class::KnownClass;
 use pyrefly_types::type_alias::TypeAliasData;
+use pyrefly_types::types::SuperObj;
 use pyrefly_util::gas::Gas;
 use pyrefly_util::lock::Mutex;
 use pyrefly_util::prelude::SliceExt;
@@ -2397,12 +2398,26 @@ impl<'a> Transaction<'a> {
                 || kind == SymbolKind::Attribute
                 || answers.try_get_getter_for_range(range).is_some())
                 && let Some(base) = base
-                && let Some(classes) = solver.attribute_lookup_classes(&base)
-                && !classes.is_empty()
-                && let Some(members) = classes
-                    .iter()
-                    .map(|cls| solver.get_class_member_with_defining_class(cls, name))
-                    .collect::<Option<Vec<_>>>()
+                && let Some(members) = match &base {
+                    Type::SuperInstance(super_instance) => {
+                        let (start_lookup_cls, obj) = super_instance.as_ref();
+                        let cls = match obj {
+                            SuperObj::Instance(cls) | SuperObj::Class(cls) => cls.class_object(),
+                        };
+                        solver
+                            .get_super_class_member(cls, Some(start_lookup_cls), name)
+                            .map(|member| vec![member])
+                    }
+                    _ => solver
+                        .attribute_lookup_classes(&base)
+                        .filter(|classes| !classes.is_empty())
+                        .and_then(|classes| {
+                            classes
+                                .iter()
+                                .map(|cls| solver.get_class_member_with_defining_class(cls, name))
+                                .collect::<Option<Vec<_>>>()
+                        }),
+                }
             {
                 (
                     is_enum_literal
