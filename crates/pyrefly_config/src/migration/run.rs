@@ -1132,7 +1132,7 @@ files = ["mypy.py"]
         let output = fs_anyhow::read_to_string(&pyrefly_config_path)?;
         assert_eq!(
             output,
-            "legacy-generator-send-type = true\ninfer-with-first-use = false\n"
+            "legacy-generator-send-type = true\ninfer-with-first-use = false\n\n[errors]\nvariance-mismatch = \"warn\"\n"
         );
         Ok(())
     }

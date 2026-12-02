@@ -878,6 +878,10 @@ mod tests {
                     interpreter_pyrefly_version: None,
                 },
                 root: ConfigBase {
+                    errors: Some(ErrorDisplayConfig::new(HashMap::from([(
+                        ErrorKind::VarianceMismatch,
+                        Severity::Warn
+                    ),]))),
                     infer_with_first_use: Some(false),
                     legacy_generator_send_type: Some(true),
                     ..Default::default()
@@ -928,6 +932,10 @@ mod tests {
                     interpreter_pyrefly_version: None,
                 },
                 root: ConfigBase {
+                    errors: Some(ErrorDisplayConfig::new(HashMap::from([(
+                        ErrorKind::VarianceMismatch,
+                        Severity::Warn
+                    ),]))),
                     infer_with_first_use: Some(false),
                     legacy_generator_send_type: Some(true),
                     ..Default::default()
@@ -1104,7 +1112,9 @@ include = ["basedpyright.py"]
         for level in ["none", "error"] {
             let raw = format!(r#"{{"reportAssertAlwaysTrue": "{level}"}}"#);
             let config = serde_json::from_str::<PyrightConfig>(&raw)?.convert();
-            assert!(config.root.errors.is_none());
+            let errors = config.root.errors.expect("root migration defaults");
+            assert_eq!(errors.iter().count(), 1);
+            assert_eq!(errors.severity(ErrorKind::VarianceMismatch), Severity::Warn);
         }
         Ok(())
     }

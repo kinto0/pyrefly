@@ -9,10 +9,13 @@ use configparser::ini::Ini;
 
 use crate::base::Preset;
 use crate::config::ConfigFile;
+use crate::error_kind::ErrorKind;
+use crate::error_kind::Severity;
 use crate::migration::config_option_migrater::ConfigOptionMigrater;
 use crate::migration::mypy::util;
 use crate::migration::mypy::util::MypyErrorConfigFlags;
 use crate::migration::pyright::PyrightConfig;
+use crate::migration::pyright::TypeCheckingMode;
 
 /// Configuration option for error codes
 pub struct ErrorCodes;
@@ -70,10 +73,18 @@ impl ConfigOptionMigrater for ErrorCodes {
     ) -> anyhow::Result<()> {
         // In pyright, error settings are specified in various "report*" fields
         // The PyrightConfig struct already has a method to convert these to an ErrorDisplayConfig
-        let error_config = pyright_cfg
-            .errors
-            .to_config()
-            .ok_or_else(|| anyhow::anyhow!("No error settings found in pyright config"))?;
+        let mut error_config = pyright_cfg.errors.to_config().unwrap_or_default();
+        let advice_default = match pyright_cfg.type_checking_mode {
+            Some(TypeCheckingMode::Off) => Severity::Ignore,
+            Some(TypeCheckingMode::Strict | TypeCheckingMode::All) => Severity::Error,
+            None
+            | Some(
+                TypeCheckingMode::Basic
+                | TypeCheckingMode::Standard
+                | TypeCheckingMode::Recommended,
+            ) => Severity::Warn,
+        };
+        error_config.set_default_severity(ErrorKind::VarianceMismatch, advice_default);
 
         pyrefly_cfg.root.errors = Some(error_config);
         Ok(())
@@ -98,20 +109,19 @@ mod tests {
 
     #[test]
     fn test_pyright_variance_advice_source_modes() -> anyhow::Result<()> {
-        // Bug: strict advice stays a warning, while recommended advice becomes an error.
         let cases = [
             (false, None, Severity::Warn),
             (false, Some("basic"), Severity::Warn),
             (false, Some("standard"), Severity::Warn),
-            (false, Some("strict"), Severity::Warn),
-            (false, Some("all"), Severity::Warn),
+            (false, Some("strict"), Severity::Error),
+            (false, Some("all"), Severity::Error),
             (false, Some("off"), Severity::Ignore),
-            (true, None, Severity::Error),
+            (true, None, Severity::Warn),
             (true, Some("basic"), Severity::Warn),
             (true, Some("standard"), Severity::Warn),
-            (true, Some("recommended"), Severity::Error),
+            (true, Some("recommended"), Severity::Warn),
             (true, Some("all"), Severity::Error),
-            (true, Some("strict"), Severity::Warn),
+            (true, Some("strict"), Severity::Error),
             (true, Some("off"), Severity::Ignore),
         ];
         for (basedpyright, mode, expected) in cases {
@@ -773,15 +783,14 @@ enable_error_code = "misc"
         let pyright_cfg = default_pyright_config();
 
         let mut pyrefly_cfg = ConfigFile::default();
-        let default_errors = pyrefly_cfg.root.errors.clone();
 
         let error_codes = ErrorCodes;
         let result = error_codes.migrate_from_pyright(&pyright_cfg, &mut pyrefly_cfg);
 
-        // If RuleOverrides.to_config() returns None when all fields are None,
-        // this should fail with an error
-        assert!(result.is_err());
-        assert_eq!(pyrefly_cfg.root.errors, default_errors);
+        result.expect("migration defaults should be available");
+        let errors = pyrefly_cfg.root.errors.expect("root migration defaults");
+        assert_eq!(errors.iter().count(), 1);
+        assert_eq!(errors.severity(ErrorKind::VarianceMismatch), Severity::Warn);
     }
 
     #[test]
