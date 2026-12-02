@@ -41,6 +41,72 @@ u_bad: Foo[int, int] = Foo[float, int]()  # E:
 );
 
 testcase!(
+    test_declared_variance_reads_completed_peer_variance,
+    r#"
+from typing import Generic, TypeVar
+Contra = TypeVar('Contra', contravariant=True)
+
+class Peer[T]:
+    def put(self, value: 'Peer[Peer[T]]') -> None: ...
+
+class Root(Generic[Contra]):
+    def get(self) -> Peer[Contra]: ...
+
+def check(peer: Peer[object], root: Root[object], narrow: Peer[int]) -> None:
+    a: Peer[int] = peer
+    b: Root[int] = root
+    c: Peer[object] = narrow  # E: not assignable
+"#,
+);
+
+testcase!(
+    bug = "An object arm hides a callable when checking without data fields",
+    test_variance_mixed_object_member_ownership,
+    r#"
+from typing import Generic, TypeVar, cast
+
+T_co = TypeVar('T_co', covariant=True)
+def flag() -> bool: ...
+
+class MixedObject(Generic[T_co]):
+    value: T_co
+    if flag():
+        def member(self, value: T_co) -> None: ...
+    else:
+        member = cast(object, 0)
+"#,
+);
+
+testcase!(
+    bug = "Omitting a data arm can expose a callable or an inferred coefficient",
+    test_variance_hidden_member_ownership,
+    r#"
+from typing import Generic, TypeVar, cast
+
+Co = TypeVar('Co', covariant=True)
+U = TypeVar('U', infer_variance=True)
+def flag() -> bool: ...
+
+class Sink[T]:
+    def put(self, value: T) -> None: ...
+
+class HiddenPeer(Generic[Co]):
+    value: Co
+    if flag():
+        def member(self, value: Sink[Co]) -> None: ...
+    else:
+        member = cast(object, 0)
+
+class HiddenAuto(Generic[Co, U]):
+    def wrap(self) -> "HiddenAuto[Co, Co]": ...
+    if flag():
+        def member(self) -> U: ...
+    else:
+        member = cast(object, 0)
+"#,
+);
+
+testcase!(
     test_covariance_inference_class,
     r#"
 from typing import Sequence, Any
@@ -1118,4 +1184,83 @@ T_co = TypeVar("T_co", covariant=True)
 class C(Generic[T_co]):
     def f(self, x: T_co) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
     "#,
+);
+testcase!(
+    bug = "A stored callable's type parameter must not constrain its enclosing class",
+    test_nested_callable_variance_parameter_identity,
+    r#"
+def convert[T](obj: object, value: T) -> T: ...
+
+class Wrapper[T]:
+    helper = convert
+    def get(self) -> T: ...
+
+def check(narrow: Wrapper[int], wide: Wrapper[object]) -> None:
+    a: Wrapper[object] = narrow  # E: not assignable
+    b: Wrapper[int] = wide  # E: not assignable
+"#,
+);
+
+fn collision_variance_env() -> TestEnv {
+    let mut env = TestEnv::new();
+    for module in ["a", "b"] {
+        env.add_with_path(
+            module,
+            &format!("{module}.pyi"),
+            "from typing import TypeVar\nT = TypeVar('T', infer_variance=True)",
+        );
+    }
+    env
+}
+
+testcase!(
+    test_variance_identity_keeps_conflicting_names_conservative,
+    collision_variance_env(),
+    r#"
+from typing import Generic
+import a, b
+
+class Forward(Generic[a.T, b.T]):
+    def get(self) -> a.T: ...
+    def put(self, value: b.T) -> None: ...
+
+class Reverse(Generic[b.T, a.T]):
+    def get(self) -> a.T: ...
+    def put(self, value: b.T) -> None: ...
+
+class Phantom(Generic[a.T, b.T]):
+    def put(self, value: b.T) -> None: ...
+
+class PhantomReverse(Generic[b.T, a.T]):
+    def put(self, value: b.T) -> None: ...
+
+def check(f: Forward[int, int], r: Reverse[int, int],
+          p: Phantom[object, object], q: PhantomReverse[object, object]) -> None:
+    a: Forward[object, int] = f  # E: not assignable
+    b: Reverse[int, object] = r  # E: not assignable
+    c: Phantom[int, object] = p
+    d: PhantomReverse[object, int] = q
+"#,
+);
+
+// The declared root should not be assumed covariant on a recursive edge to itself.
+testcase!(
+    bug = "Returned methods' bound receivers and local binders should not constrain variance",
+    test_variance_returned_method_receiver,
+    r#"
+class Explicit[T]:
+    def get(self: "Explicit[T]") -> T: ...
+    def getter(self):
+        return self.get
+
+class Unbound[T]:
+    def get(self) -> T: ...
+    @staticmethod
+    def unbound():
+        return Unbound.get
+
+def widen(explicit: Explicit[int], unbound: Unbound[int]) -> None:
+    a: Explicit[object] = explicit  # E: not assignable
+    b: Unbound[object] = unbound  # E: not assignable
+"#,
 );

@@ -5887,3 +5887,50 @@ fn test_generic_class_moved_with_sibling_class_change() {
     i.set("indexing", &indexing("\n", "    pass"));
     i.unchecked(&["app"]).check_errors();
 }
+
+#[test]
+fn test_variance_declaration_edits_and_parameter_replacement() {
+    let mut i = Incremental::new();
+    i.set(
+        "main",
+        r#"
+from foo import Mixed
+
+class Outer[V]:
+    def get(self) -> Mixed[V, V]: ...
+
+def widen(value: Outer[int]) -> Outer[object]:
+    return value
+"#,
+    );
+    for (parameter, variance, mutable, expected_errors) in [
+        ("T", "covariant=True", false, 0),
+        ("T", "contravariant=True", false, 1),
+        ("T", "", false, 1),
+        ("Replacement", "covariant=True", false, 0),
+        ("Replacement", "covariant=True", true, 1),
+        ("T", "covariant=True", false, 0),
+    ] {
+        let field = if mutable { "    value: U" } else { "" };
+        i.set(
+            "foo",
+            &format!(
+                r#"
+from typing import Generic, TypeVar
+{parameter} = TypeVar("{parameter}", {variance})
+U = TypeVar("U", infer_variance=True)
+
+class Mixed(Generic[{parameter}, U]):
+    def get(self) -> U: ...
+{field}
+"#,
+            ),
+        );
+        let result = i.unchecked(&["main"]);
+        assert_eq!(
+            result.errors.collect_display_errors().len(),
+            expected_errors
+        );
+        i.check_matches_fresh_check(&["main"]);
+    }
+}

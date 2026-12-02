@@ -203,3 +203,36 @@ class C(Generic[P_co]):
     def f(self, c: "C[Concatenate[int, P_co]]"): ...  # E: `P_co` is covariant but is used in contravariant position
     "#,
 );
+
+// A parameter list follows the enclosing ParamSpec slot's variance.
+testcase!(
+    bug = "Explicit ParamSpec lists and Concatenate prefixes do not constrain variance",
+    test_deep_param_spec_argument_variance,
+    r#"
+from typing import Concatenate, Generic, TypeVar
+
+Co = TypeVar("Co", covariant=True)
+
+class Sink[**P]:
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> None: ...
+
+class ListArgument[T]:
+    def get(self) -> Sink[[T]]: ...
+
+class PrefixArgument[T]:
+    def get(self) -> Sink[Concatenate[T, ...]]: ...
+
+class CheckedList(Generic[Co]):
+    def get(self) -> Sink[[Co]]: ...
+
+class CheckedPrefix(Generic[Co]):
+    def get(self) -> Sink[Concatenate[Co, ...]]: ...
+
+def check(lst: ListArgument[int], obj_lst: ListArgument[object],
+          pre: PrefixArgument[int], obj_pre: PrefixArgument[object]) -> None:
+    a: ListArgument[int] = obj_lst  # E: not assignable
+    b: PrefixArgument[int] = obj_pre  # E: not assignable
+    c: ListArgument[object] = lst  # E: not assignable
+    d: PrefixArgument[object] = pre  # E: not assignable
+"#,
+);
