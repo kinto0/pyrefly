@@ -1537,3 +1537,17 @@ def f() -> int:
     return x
 "#,
 );
+
+testcase!(
+    bug = "A return that is assignable only through a nested `Any` is not reported",
+    test_unsound_return_partial_any,
+    crate::test::util::TestEnv::new().enable_no_any_return_error(),
+    r#"
+from typing import Any
+
+def get_rows() -> list[Any]: ...
+
+def usernames() -> list[str]:
+    return get_rows()
+"#,
+);
