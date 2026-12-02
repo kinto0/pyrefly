@@ -57,6 +57,7 @@ use crate::alt::callable::ReturnTypeResolutionError;
 use crate::alt::class::class_field::ClassAttribute;
 use crate::alt::class::class_field::DescriptorBase;
 use crate::alt::class::dataclass::ReplaceKind;
+use crate::alt::class::django::DjangoCall;
 use crate::alt::expr::ExprCallee;
 use crate::alt::expr::TypeOrExpr;
 use crate::alt::nn_module_specials::is_nn_sequential;
@@ -3677,8 +3678,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
 
         self.expand_mut(&mut callee.ty);
+        let django_call = self.django_call(&callee.ty);
         let call = CallWithTypes::new();
-        let (args, kws) = if callee.ty.is_union() {
+        let (args, kws) = if callee.ty.is_union() || django_call.is_some() {
             // If we have a union we will distribute over it, and end up duplicating each function call.
             (
                 callee
@@ -3698,7 +3700,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 callee.expr.arguments.keywords.map(CallKeyword::new),
             )
         };
-        let django_annotate_call = self.infer_django_annotate_call(&callee.ty, &kws, errors);
+        let django_annotate_call = match django_call {
+            Some(DjangoCall::Annotate) => self.infer_django_annotate_call(&kws, errors),
+            _ => None,
+        };
         let polars_call =
             self.infer_polars_call_specialization(&callee.ty, &callee.expr.arguments, errors);
 
@@ -4044,7 +4049,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
         };
 
-        let result = self.apply_django_expression_call(result, &callee.ty, &args, &kws, errors);
+        let result = match django_call {
+            Some(DjangoCall::Expression(rule)) => {
+                self.apply_django_expression_call(result, rule, &args, &kws, errors)
+            }
+            _ => result,
+        };
         let result = self.apply_django_annotate_call(result, django_annotate_call);
         self.apply_polars_call_specialization(result, polars_call)
     }

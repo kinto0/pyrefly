@@ -128,7 +128,7 @@ enum DjangoRelationKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ExpressionTypeRule {
+pub(crate) enum ExpressionTypeRule {
     Reference,
     Value,
     When,
@@ -145,6 +145,13 @@ enum SqlNullRule {
     AnySource,
     AllSources,
     Default,
+}
+
+/// A call whose result type the Django hooks compute from its argument types.
+#[derive(Clone, Copy)]
+pub(crate) enum DjangoCall {
+    Annotate,
+    Expression(ExpressionTypeRule),
 }
 
 impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
@@ -205,16 +212,26 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             && (cls.is(KnownClass::DjangoQuerySet) || cls.is(KnownClass::DjangoManager))
     }
 
+    /// Identify a Django call before it is checked, so that its arguments are inferred once.
+    pub(crate) fn django_call(&self, callee: &Type) -> Option<DjangoCall> {
+        if callee
+            .toplevel_func_metadata()
+            .is_some_and(Self::is_django_annotate)
+        {
+            return Some(DjangoCall::Annotate);
+        }
+        let (_, Type::ClassType(cls)) = self.unwrap_class_object_silently(callee)? else {
+            return None;
+        };
+        let (rule, _) = self.django_expression_rule(cls.class_object())?;
+        Some(DjangoCall::Expression(rule))
+    }
+
     pub(crate) fn infer_django_annotate_call(
         &self,
-        callee: &Type,
         keywords: &[CallKeyword],
         errors: &ErrorCollector,
     ) -> Option<SmallMap<Name, Type>> {
-        if !Self::is_django_annotate(callee.toplevel_func_metadata()?) {
-            return None;
-        }
-
         // Positional annotations require Django's generated expression aliases.
         let attributes: SmallMap<_, _> = keywords
             .iter()
@@ -293,7 +310,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     pub(crate) fn apply_django_expression_call(
         &self,
         result: Type,
-        callee: &Type,
+        rule: ExpressionTypeRule,
         args: &[CallArg],
         keywords: &[CallKeyword],
         errors: &ErrorCollector,
@@ -301,12 +318,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let Type::ClassType(expression) = &result else {
             return result;
         };
-        let Some((rule, _)) = self.django_expression_rule(expression.class_object()) else {
-            return result;
-        };
-        if self.unwrap_class_object_silently(callee).is_none() {
-            return result;
-        }
         let keyword = |name: &str| {
             keywords
                 .iter()
