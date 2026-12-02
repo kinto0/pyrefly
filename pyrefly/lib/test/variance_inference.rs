@@ -5,8 +5,92 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use crate::django_testcase;
 use crate::test::util::TestEnv;
 use crate::testcase;
+
+// Writable TypedDict keys use structural consistency even with a declared covariant axis.
+testcase!(
+    bug = "TypedDict union arms are not nominally absorbed",
+    test_union_absorption_typed_dict,
+    r#"
+from typing import Generic, TypeVar, TypedDict
+
+Co = TypeVar("Co", covariant=True)
+class Animal: ...
+class Cat(Animal): ...
+
+class Data(TypedDict, Generic[Co]):
+    value: Co  # E: is used in invariant position
+
+class Holder[T]:
+    def put(self, value: T) -> None: ...
+    def get(self) -> Data[T] | Data[object]: ...
+
+def view(holder: Holder[Animal]) -> Holder[Cat]:
+    return holder
+
+def check_dict(value: Data[Animal]) -> Data[Cat] | Data[object]:
+    return value  # E: not assignable
+"#,
+);
+
+django_testcase!(
+    bug = "Projected row union arms are not nominally absorbed",
+    test_union_absorption_projected_row,
+    r#"
+from typing import Any, Generic, TypeVar, assert_type, cast
+from django.db import models
+from django.db.models.query import QuerySet
+
+Co = TypeVar("Co", covariant=True)
+class Row(models.Model, Generic[Co]): ...
+def flag() -> bool: ...
+
+class Holder[T]:
+    def put(self, value: T) -> None: ...
+    def get(self):
+        plain = cast(QuerySet[Row[T], Row[T]], object()).get()
+        annotated = cast(QuerySet[Row[object], Row[object]], object()).annotate(marker=models.Value(0)).get()
+        plain.marker  # E: has no attribute `marker`
+        assert_type(annotated.marker, Any)
+        if flag():
+            return plain
+        return annotated
+
+def view(holder: Holder[object]) -> Holder[int]:
+    holder.get().marker  # E: has no attribute `marker`
+    return holder
+"#,
+);
+
+testcase!(
+    test_union_absorption_plain_nominal_controls,
+    r#"
+from typing import Generic, Never, TypeVar
+
+Co = TypeVar("Co", covariant=True)
+class Animal: ...
+class Cat(Animal): ...
+class Data(Generic[Co]):
+    def get(self) -> Co: ...
+
+class Holder[T]:
+    def put(self, value: T) -> None: ...
+    def get(self) -> Data[T] | Data[object]: ...
+
+class Top[T]:
+    def put(self, value: T) -> None: ...
+    def get(self) -> list[T] | object | Never: ...
+
+def view(holder: Holder[Animal], top: Top[Animal]) -> None:
+    narrow: Holder[Cat] = holder
+    narrow_top: Top[Cat] = top
+
+def check_data(value: Data[Animal]) -> Data[Cat] | Data[object]:
+    return value
+"#,
+);
 
 testcase!(
     test_negative_mutual_variance_is_invariant_from_either_root,

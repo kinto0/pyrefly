@@ -1133,13 +1133,136 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use pyrefly_python::module_name::ModuleName;
+    use pyrefly_types::class::ClassType;
     use pyrefly_types::quantified::AnchorIndex;
     use pyrefly_types::quantified::QuantifiedAnchor;
     use pyrefly_types::quantified::QuantifiedIdentity;
     use pyrefly_types::quantified::QuantifiedOrigin;
+    use pyrefly_types::typed_dict::AnonymousTypedDictInner;
+    use pyrefly_types::typed_dict::TypedDictField;
+    use pyrefly_types::types::TArgs;
 
     use super::*;
+    use crate::test::util::get_class;
+    use crate::test::util::mk_state;
+
+    #[test]
+    fn union_absorption_instance_specialization() {
+        let (handle, state) = mk_state("class Parent: ...\nclass Child[T](Parent): ...");
+        let parent = get_class("Parent", &handle, &state.reader());
+        let child = get_class("Child", &handle, &state.reader());
+        state
+            .transaction()
+            .ad_hoc_solve(&handle, "union_absorption_specialization", |solver| {
+                let object = solver.stdlib().object().clone();
+                let fields = AnonymousTypedDictInner {
+                    fields: vec![(
+                        Name::new_static("marker"),
+                        TypedDictField {
+                            ty: Type::None,
+                            required: true,
+                            read_only_reason: None,
+                        },
+                    )],
+                };
+                let specialized_object = object.clone().with_instance_fields(fields.clone());
+                let q = solver
+                    .get_class_tparams(&child)
+                    .unwrap()
+                    .iter()
+                    .next()
+                    .unwrap()
+                    .clone();
+                let member = Type::Quantified(Box::new(q));
+                let specialized = specialized_object.to_type();
+                // Bug: a constrained object is not the top type.
+                assert!(solver.variance_absorbs(&specialized, &member));
+                assert_eq!(
+                    solver
+                        .variance_union_members(&[member.clone(), specialized])
+                        .count(),
+                    1
+                );
+                assert!(solver.variance_absorbs(&object.clone().to_type(), &member));
+                assert!(solver.variance_absorbs(&Type::None, &Type::never()));
+
+                let parent = ClassType::new(parent, TArgs::default());
+                let child = solver.as_class_type_unchecked(&child);
+                // Bug: nominal MRO ignores specialization constraints on either operand.
+                assert!(solver.variance_absorbs(
+                    &parent.clone().with_instance_fields(fields).to_type(),
+                    &child.clone().to_type(),
+                ));
+                assert!(solver.variance_absorbs(
+                    &parent.to_type(),
+                    &child.with_django_base(object).to_type(),
+                ));
+            })
+            .expect("the test module has been solved");
+    }
+
+    #[test]
+    fn union_absorption_parameter_snapshots() {
+        let (handle, state) = mk_state(
+            r#"
+from typing import Generic, TypeVar
+Co = TypeVar("Co", covariant=True)
+U = TypeVar("U")
+class Data(Generic[Co, U]): ...
+"#,
+        );
+        let class = get_class("Data", &handle, &state.reader());
+        state
+            .transaction()
+            .ad_hoc_solve(&handle, "union_absorption_parameters", |solver| {
+                let params = solver.get_class_tparams(&class).unwrap();
+                let co = params.iter().next().unwrap().clone();
+                let u = params.iter().nth(1).unwrap().clone();
+                let object = solver.stdlib().object().clone().to_type();
+                let apply = |params: Arc<TParams>, arg| {
+                    ClassType::new(class, TArgs::new(params, vec![arg, Type::None])).to_type()
+                };
+                let want = apply(params.dupe(), object.clone());
+                let got = apply(params.dupe(), Type::Quantified(Box::new(co.clone())));
+                assert!(solver.variance_absorbs(&want, &got));
+                let stale = Quantified::type_var(
+                    co.name().clone(),
+                    co.identity().clone(),
+                    None,
+                    Restriction::Unrestricted,
+                    PreInferenceVariance::Invariant,
+                );
+                assert_eq!(co, stale, "equality excludes inline variance");
+                let alien = Quantified::type_var(
+                    co.name().clone(),
+                    QuantifiedIdentity::new(
+                        ModuleName::from_str("other"),
+                        AnchorIndex::first(QuantifiedAnchor::None),
+                        QuantifiedOrigin::Pep695,
+                    ),
+                    None,
+                    Restriction::Unrestricted,
+                    PreInferenceVariance::Covariant,
+                );
+                for snapshot in [
+                    TParams::new(vec![u.clone(), co.clone()]),
+                    TParams::new(vec![stale, u.clone()]),
+                    TParams::new(vec![alien, u]),
+                ] {
+                    let snapshot = Arc::new(snapshot);
+                    // Bug: coefficients are used without aligning stored parameter snapshots.
+                    assert!(solver.variance_absorbs(
+                        &want,
+                        &apply(snapshot.dupe(), Type::Quantified(Box::new(co.clone())))
+                    ));
+                    assert!(solver.variance_absorbs(&apply(snapshot, object.clone()), &got));
+                }
+            })
+            .expect("the test module has been solved");
+    }
 
     fn requirement(declared: Variance) -> VarianceRequirement {
         VarianceRequirement {
