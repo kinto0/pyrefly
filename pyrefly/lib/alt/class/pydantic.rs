@@ -456,8 +456,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 .ty
                 .toplevel_func_metadata()
                 .is_some_and(is_pydantic_dataclass_metadata)
-                || matches!(&decorator.ty, Type::KwCall(call)
-                    if is_pydantic_dataclass_metadata(&call.func_metadata))
+                || decorator
+                    .ty
+                    .kw_call()
+                    .is_some_and(|call| is_pydantic_dataclass_metadata(&call.func_metadata))
         });
 
         let has_pydantic_base_model_base_class = bases_with_metadata

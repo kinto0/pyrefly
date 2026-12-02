@@ -328,14 +328,16 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             )
             .ty;
         if dispatch_class.is_some() && !has_func {
-            self.heap.mk_kw_call(KwCall {
-                func_metadata: FuncMetadata {
-                    kind: FunctionKind::SingleDispatchRegister(Box::new(fallback_first)),
-                    flags: FuncFlags::default(),
+            self.heap.mk_kw_call(
+                KwCall {
+                    func_metadata: FuncMetadata {
+                        kind: FunctionKind::SingleDispatchRegister(Box::new(fallback_first)),
+                        flags: FuncFlags::default(),
+                    },
+                    keywords: TypeMap::new(),
                 },
-                keywords: TypeMap::new(),
                 return_ty,
-            })
+            )
         } else {
             return_ty
         }

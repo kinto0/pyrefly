@@ -1794,7 +1794,7 @@ impl<'a> TypeDisplayContext<'a> {
                 }
                 output.write_str("]")
             }
-            Type::KwCall(call) => self.fmt_helper_generic(&call.return_ty, false, output),
+            Type::CallWithMetadata(call) => self.fmt_helper_generic(&call.return_ty, false, output),
             Type::Materialization => output.write_str("Materialization"),
             Type::None => output.write_str("None"),
         }

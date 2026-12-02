@@ -2930,7 +2930,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             Type::Callable(_) => acc.push(AttributeBase1::ClassInstance(
                 self.stdlib.function_type().clone(),
             )),
-            Type::KwCall(call) => self.as_attribute_base1(call.return_ty, acc),
+            Type::CallWithMetadata(call) => self.as_attribute_base1(call.return_ty, acc),
             Type::Function(f) => acc.push(AttributeBase1::ClassInstance(
                 if let FunctionKind::CallbackProtocol(cls) = f.metadata.kind {
                     *cls
@@ -3484,7 +3484,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             Type::ClassDef(_) | Type::SpecializedClassDef(_) | Type::Type(_) => true,
             Type::TypeAlias(_)
             | Type::UntypedAlias(_)
-            | Type::KwCall(_)
+            | Type::CallWithMetadata(_)
             | Type::Forall(_)
             | Type::Var(_)
             | Type::Union(_)

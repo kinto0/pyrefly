@@ -373,7 +373,9 @@ pub(crate) fn type_to_structured(
                 pending_class_traits,
             )
         }
-        Type::KwCall(kc) => type_to_structured(env, &kc.return_ty, table, pending_class_traits),
+        Type::CallWithMetadata(kc) => {
+            type_to_structured(env, &kc.return_ty, table, pending_class_traits)
+        }
         // Callable kinds
         Type::Callable(c) => {
             callable_to_structured(env, &c.params, &c.ret, None, table, pending_class_traits)

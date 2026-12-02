@@ -1122,7 +1122,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         range: TextRange,
         errors: &ErrorCollector,
     ) -> Option<Type> {
-        if let Type::KwCall(call) = callee
+        if let Some(call) = callee.kw_call()
             && call.has_function_kind(FunctionKind::FunctoolsWraps)
             && kws.is_empty()
             && let [CallArg::Arg(arg)] = args

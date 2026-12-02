@@ -551,8 +551,8 @@ impl TypeConverter<'_> {
                 self.typing_class("Concatenate", TypeFlags::INSTANTIABLE)
             }
 
-            // --- KwCall → convert the return type ---
-            PyreflyType::KwCall(kw) => self.convert(&kw.return_ty),
+            // --- CallWithMetadata → convert the return type ---
+            PyreflyType::CallWithMetadata(kw) => self.convert(&kw.return_ty),
 
             // --- Int → the stdlib `int` class (symbolic integers represent dimensions) ---
             // Emitted as the real class, not `builtin("int")`: the protocol

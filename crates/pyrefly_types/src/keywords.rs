@@ -53,7 +53,22 @@ impl TypeMap {
     }
 }
 
-/// Wraps the result of a function call whose keyword arguments have typing effects.
+/// Typing effects retained from a call independently of its return type.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Visit, VisitMut, TypeEq, TypeOrd)]
+pub enum CallMetadata {
+    Keywords(KwCall),
+}
+
+/// A call result whose metadata is transparent to ordinary type operations.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Visit, VisitMut, TypeEq, TypeOrd)]
+pub struct CallWithMetadata {
+    pub metadata: CallMetadata,
+    pub return_ty: Type,
+}
+
+/// The function and arguments of a call whose keywords have typing effects.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[derive(Visit, VisitMut, TypeEq, TypeOrd)]
 pub struct KwCall {
@@ -61,8 +76,6 @@ pub struct KwCall {
     pub func_metadata: FuncMetadata,
     /// The keyword arguments that the function was called with.
     pub keywords: TypeMap,
-    /// The return type of the call.
-    pub return_ty: Type,
 }
 
 impl KwCall {

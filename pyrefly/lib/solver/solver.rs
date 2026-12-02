@@ -3842,11 +3842,11 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
             return Err(SubsetError::Other);
         }
         // Normalize before var solving so decorator metadata does not get pinned as part of a type.
-        if let Type::KwCall(call) = got {
+        if let Type::CallWithMetadata(call) = got {
             let res = self.is_subset_eq(&call.return_ty, want);
             self.gas.restore();
             return res;
-        } else if let Type::KwCall(call) = want {
+        } else if let Type::CallWithMetadata(call) = want {
             let res = self.is_subset_eq(got, &call.return_ty);
             self.gas.restore();
             return res;

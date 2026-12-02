@@ -1408,7 +1408,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             {
                 Some(SpecialDecorator::PropertySetter(&decorator.ty))
             }
-            _ if let Type::KwCall(call) = &decorator.ty
+            _ if let Some(call) = decorator.ty.kw_call()
                 && call.has_function_kind(FunctionKind::DataclassTransform) =>
             {
                 Some(SpecialDecorator::DataclassTransformCall(&call.keywords))
@@ -2366,12 +2366,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             return decoratee;
         }
         // Check if this is a decorator that's special-cased to preserve the decorated function's signature
-        if let Type::KwCall(call) = &decorator
+        if let Some(call) = decorator.kw_call()
             && call.func_metadata.kind.is_signature_preserving_decorator()
         {
             return decoratee;
         }
-        let wrapped = if let Type::KwCall(call) = &decorator
+        let wrapped = if let Some(call) = decorator.kw_call()
             && call.has_function_kind(FunctionKind::FunctoolsWraps)
         {
             call.keywords
@@ -2561,10 +2561,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let mut obscured = false;
         for decorator_key in decorators.iter().rev() {
             let decorator = &self.get_idx(*decorator_key).ty;
-            let metadata = match decorator {
-                Type::KwCall(call) => Some(&call.func_metadata),
-                ty => ty.toplevel_func_metadata(),
-            };
+            let metadata = decorator
+                .kw_call()
+                .map(|call| &call.func_metadata)
+                .or_else(|| decorator.toplevel_func_metadata());
             // Pyrefly models dataclass decorators directly rather than through their return types.
             // Calling `final` would depend on the standard library classes it is used to define.
             if decorator.is_error()

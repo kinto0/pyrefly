@@ -83,6 +83,7 @@ use crate::types::class::ClassType;
 use crate::types::function::FuncMetadata;
 use crate::types::function::Function;
 use crate::types::function::FunctionKind;
+use crate::types::keywords::CallWithMetadata;
 use crate::types::keywords::KwCall;
 use crate::types::keywords::TypeMap;
 use crate::types::literal::Lit;
@@ -1115,17 +1116,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     .as_call_target_impl(extension.upper_bound(self, self.heap), Some((*q).clone()))
                     .with_error_type(|_| Type::Quantified(q)),
             },
-            Type::KwCall(call) => {
-                let KwCall {
-                    func_metadata,
-                    keywords,
+            Type::CallWithMetadata(call) => {
+                let CallWithMetadata {
+                    metadata,
                     return_ty,
                 } = *call;
                 self.as_call_target_impl(return_ty, quantified)
                     .with_error_type(|return_ty| {
-                        Type::KwCall(Box::new(KwCall {
-                            func_metadata,
-                            keywords,
+                        Type::CallWithMetadata(Box::new(CallWithMetadata {
+                            metadata,
                             return_ty,
                         }))
                     })
@@ -2706,11 +2705,13 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             let mut kws = TypeMap::new();
             kws.0
                 .insert(Name::new_static("__wrapped__"), wrapped.clone());
-            self.heap.mk_kw_call(KwCall {
-                func_metadata: func_metadata.clone(),
-                keywords: kws,
-                return_ty: res,
-            })
+            self.heap.mk_kw_call(
+                KwCall {
+                    func_metadata: func_metadata.clone(),
+                    keywords: kws,
+                },
+                res,
+            )
         } else if let Some(func_metadata) = kw_metadata {
             // The call form `dataclass(C)` transforms `C` in place, so reject the same
             // class kinds as the `@dataclass` decorator (see `report_forbidden_dataclass_target`).
@@ -2743,11 +2744,13 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     kws.0.insert(name.id.clone(), kw.value.infer(self, errors));
                 }
             }
-            self.heap.mk_kw_call(KwCall {
-                func_metadata,
-                keywords: kws,
-                return_ty: res,
-            })
+            self.heap.mk_kw_call(
+                KwCall {
+                    func_metadata,
+                    keywords: kws,
+                },
+                res,
+            )
         } else {
             res
         };
@@ -3889,7 +3892,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     )
                 }
                 // `f.register(C)(impl)`: applying the tagged factory decorator by call.
-                _ if let Type::KwCall(kw) = ty
+                _ if let Some(kw) = ty.kw_call()
                     && matches!(&kw.func_metadata.kind, FunctionKind::SingleDispatchRegister(_))
                     && callee.expr.arguments.args.len() == 1
                     && callee.expr.arguments.keywords.is_empty() =>

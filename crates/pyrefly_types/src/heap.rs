@@ -32,6 +32,8 @@ use crate::class::ClassType;
 use crate::dimension::Int;
 use crate::function::Function;
 use crate::identity::IdentityIgnored;
+use crate::keywords::CallMetadata;
+use crate::keywords::CallWithMetadata;
 use crate::keywords::KwCall;
 use crate::literal::LitStyle;
 use crate::literal::Literal;
@@ -223,9 +225,12 @@ impl TypeHeap {
         Type::TypeIs(Box::new(inner))
     }
 
-    /// Create a `Type::KwCall` from a KwCall.
-    pub fn mk_kw_call(&self, kw_call: KwCall) -> Type {
-        Type::KwCall(Box::new(kw_call))
+    /// Retain a function call's keyword metadata alongside its return type.
+    pub fn mk_kw_call(&self, kw_call: KwCall, return_ty: Type) -> Type {
+        Type::CallWithMetadata(Box::new(CallWithMetadata {
+            metadata: CallMetadata::Keywords(kw_call),
+            return_ty,
+        }))
     }
 
     /// Create a `Type::ElementOfTypeVarTuple` from a Quantified.

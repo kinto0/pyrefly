@@ -1176,7 +1176,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let mut dataclass_transform_metadata = dataclass_defaults_from_base_class;
         for (decorator, _) in decorators {
             // `@dataclass_transform(...)`
-            if let Type::KwCall(call) = &decorator.ty
+            if let Some(call) = decorator.ty.kw_call()
                 && call.has_function_kind(FunctionKind::DataclassTransform)
             {
                 dataclass_transform_metadata = Some(DataclassTransformMetadata::from_type_map(
@@ -1286,7 +1286,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 });
             }
             // `@foo(...)` where `foo` is decorated with `@dataclass_transform(...)`
-            else if let Type::KwCall(call) = &decorator.ty
+            else if let Some(call) = decorator.ty.kw_call()
                 && let Some(defaults) = &call.func_metadata.flags.dataclass_transform_metadata
             {
                 let mut kws =
@@ -1538,7 +1538,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     });
                 }
                 // `@dataclass(...)`
-                _ if let Type::KwCall(call) = &decorator.ty
+                _ if let Some(call) = decorator.ty.kw_call()
                     && call.has_function_kind(FunctionKind::Dataclass) =>
                 {
                     has_dataclass_decorator = true;

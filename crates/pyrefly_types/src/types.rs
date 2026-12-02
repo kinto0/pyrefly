@@ -56,6 +56,8 @@ use crate::function::PropertyMetadata;
 use crate::function::PropertyRole;
 use crate::heap::TypeHeap;
 use crate::identity::IdentityIgnored;
+use crate::keywords::CallMetadata;
+use crate::keywords::CallWithMetadata;
 use crate::keywords::KwCall;
 use crate::known_class::KnownClass;
 use crate::literal::Lit;
@@ -1256,9 +1258,9 @@ pub enum Type {
     /// typing.Self with the class definition it appears in. We store the latter as a ClassType
     /// because of how often we need the type of an instance of the class.
     SelfType(ClassType),
-    /// Wraps the result of a function call whose keyword arguments have typing effects, like
-    /// `typing.dataclass_transform(...)`.
-    KwCall(Box<KwCall>),
+    /// A call result with retained typing effects, such as the arguments to
+    /// `typing.dataclass_transform(...)`. Ordinary type operations use its return type.
+    CallWithMetadata(Box<CallWithMetadata>),
     /// All possible materializations of Any. A subset check with Type::Materialization succeeds
     /// only if it would succeed with any type. This behaves like top (`object`) in one direction
     /// and bottom (`Never`) in the other:
@@ -1335,7 +1337,7 @@ impl Visit for Type {
             Type::UntypedAlias(x) => x.visit(f),
             Type::SuperInstance(x) => x.visit(f),
             Type::SelfType(x) => x.visit(f),
-            Type::KwCall(x) => x.visit(f),
+            Type::CallWithMetadata(x) => x.visit(f),
             Type::Materialization | Type::None => {}
         }
     }
@@ -1398,7 +1400,7 @@ impl VisitMut for Type {
             Type::UntypedAlias(x) => x.visit_mut(f),
             Type::SuperInstance(x) => x.visit_mut(f),
             Type::SelfType(x) => x.visit_mut(f),
-            Type::KwCall(x) => x.visit_mut(f),
+            Type::CallWithMetadata(x) => x.visit_mut(f),
             Type::Materialization | Type::None => {}
         }
     }
@@ -2002,7 +2004,7 @@ impl Type {
             Type::SpecializedClassDef(c) => Some(CalleeKind::Class(c.kind(env))),
             Type::Forall(forall) => forall.body.clone().as_type().callee_kind(env),
             Type::Overload(overload) => Some(CalleeKind::Function(overload.metadata.kind.clone())),
-            Type::KwCall(call) => call.return_ty.callee_kind(env),
+            Type::CallWithMetadata(call) => call.return_ty.callee_kind(env),
             _ => None,
         }
     }
@@ -2292,6 +2294,16 @@ impl Type {
     pub fn is_overload(&self) -> bool {
         self.toplevel_func_metadata()
             .is_some_and(|meta| meta.flags.is_overload)
+    }
+
+    /// The function and keyword arguments retained from this call, if any.
+    pub fn kw_call(&self) -> Option<&KwCall> {
+        match self {
+            Type::CallWithMetadata(call) => match &call.metadata {
+                CallMetadata::Keywords(keywords) => Some(keywords),
+            },
+            _ => None,
+        }
     }
 
     pub fn function_deprecation(&self) -> Option<&Deprecation> {
@@ -2793,7 +2805,7 @@ impl Type {
             | Type::UntypedAlias(_)
             | Type::Sentinel(_)
             | Type::SelfType(_)
-            | Type::KwCall(_)
+            | Type::CallWithMetadata(_)
             | Type::Materialization
             | Type::Falsy
             | Type::Truthy
