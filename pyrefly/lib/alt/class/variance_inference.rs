@@ -18,20 +18,18 @@ use pyrefly_util::display::DisplayWith;
 use ruff_python_ast::name::Name;
 use ruff_text_size::TextRange;
 use starlark_map::small_map::SmallMap;
+use starlark_map::small_set::SmallSet;
 
 use crate::alt::answers::LookupAnswer;
 use crate::alt::answers_solver::AnswersSolver;
-use crate::alt::class::class_field::ClassField;
 use crate::alt::class::class_field::ClassFieldVariance;
 use crate::alt::types::class_bases::ClassBases;
 use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
-use crate::types::callable::Callable;
 use crate::types::callable::Params;
 use crate::types::class::Class;
 use crate::types::env::TypeEnv;
 use crate::types::function::FuncDefId;
-use crate::types::function::FuncMetadata;
 use crate::types::quantified::Quantified;
 use crate::types::quantified::QuantifiedKind;
 use crate::types::tuple::Tuple;
@@ -1058,34 +1056,137 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         required
     }
 
-    pub(crate) fn advise_protocol_variance(
-        &self,
-        class: &Class,
-        tparams: &TParams,
-        errors: &ErrorCollector,
-    ) {
+    /// Compare declared variance to the same structural requirements used by inference.
+    pub(crate) fn check_variance_for_class(&self, class: &Class, errors: &ErrorCollector) {
+        let Some(tparams) = self
+            .get_class_tparams(class)
+            .filter(|params| !params.is_empty())
+        else {
+            return;
+        };
         if !errors.is_active() {
             return;
         }
-        let env = self.infer_variance(None, class, initial_inference_map(Some(tparams)));
-        let required = self.variance_requirements(None, class, tparams, &env);
-        for param in tparams.iter().filter(|p| {
-            p.kind() == QuantifiedKind::TypeVar && p.variance() == PreInferenceVariance::Invariant
-        }) {
-            let requirement = required
-                .get(param)
-                .expect("the readout includes every root parameter");
-            let suggested = match requirement.variance {
-                Variance::Invariant => continue,
-                Variance::Bivariant => Variance::Covariant,
-                variance => variance,
+        let check_declared = tparams.iter().any(|param| {
+            matches!(
+                declared_variance(param),
+                Some(Variance::Covariant | Variance::Contravariant)
+            )
+        });
+        let can_advise = |param: &Quantified| {
+            param.kind() == QuantifiedKind::TypeVar
+                && declared_variance(param) == Some(Variance::Invariant)
+        };
+        let advise_protocol =
+            self.get_metadata_for_class(class).is_protocol() && tparams.iter().any(can_advise);
+        if !check_declared && !advise_protocol {
+            return;
+        }
+        let incompatible = |declared: Variance, required| declared.union(required) != declared;
+
+        let seed = initial_inference_map(Some(tparams));
+        let retained = check_declared.then(|| {
+            let env = self.infer_variance(Some(class), class, seed.clone());
+            self.variance_requirements(Some(class), class, tparams, &env)
+        });
+        let full = advise_protocol.then(|| {
+            let env = self.infer_variance(None, class, seed);
+            self.variance_requirements(None, class, tparams, &env)
+        });
+
+        for (idx, param) in tparams.iter().enumerate() {
+            let Some(declared) = declared_variance(param) else {
+                continue;
+            };
+            let (invalid, requirement) = if can_advise(param) {
+                let Some(full) = &full else {
+                    continue;
+                };
+                let requirement = full
+                    .get(param)
+                    .expect("the readout includes every root parameter");
+                if requirement.variance == Variance::Invariant {
+                    continue;
+                }
+                (false, requirement)
+            } else {
+                if declared == Variance::Invariant {
+                    continue;
+                }
+                let requirement = retained
+                    .as_ref()
+                    .and_then(|required| required.get(param))
+                    .expect("the retained readout includes every explicitly variant parameter");
+                // Decide from the snapshot the collection classified against, so the
+                // verdict and the recorded uses cannot disagree.
+                if !requirement
+                    .declared
+                    .is_some_and(|declared| incompatible(declared, requirement.variance))
+                {
+                    continue;
+                }
+                (true, requirement)
+            };
+            let variance = requirement.variance;
+            let kind = if invalid {
+                ErrorKind::InvalidVariance
+            } else {
+                ErrorKind::VarianceMismatch
             };
             let name = param.name();
+            let name = if tparams.iter().filter(|p| p.name() == name).nth(1).is_some() {
+                format!("`{name}` (parameter {})", idx + 1)
+            } else {
+                format!("`{name}`")
+            };
             let class_name = class.name(self);
-            let mut error = errors.error_builder(
-                class.range(self), ErrorKind::VarianceMismatch,
-                format!("Type variable `{name}` in class `{class_name}` is declared as invariant, but could be {suggested} based on its usage"),
+            if invalid {
+                // Report every contradicting use at its own range so that suppressing one
+                // offending site leaves the others reported.
+                assert!(
+                    !requirement.bad_uses.is_empty(),
+                    "an invalid aggregate has at least one contradicting use"
+                );
+                let mut reported: SmallSet<TextRange> = SmallSet::new();
+                for witness in &requirement.bad_uses {
+                    // Bases are still validated by the legacy pass, so report only members
+                    // here. A base-caused conflict leaves this loop with nothing to report.
+                    if matches!(witness.source, VarianceSource::Base(_)) {
+                        continue;
+                    }
+                    let (range, subject) = self.variance_witness(class, &witness.source);
+                    // A synthetic member has no range of its own. Fall back to the class
+                    // rather than pointing at an unrelated span.
+                    let range = range.unwrap_or_else(|| class.range(self));
+                    if !reported.insert(range) {
+                        continue;
+                    }
+                    errors
+                        .error_builder(
+                            range,
+                            kind,
+                            format!(
+                                "Type variable {name} in class `{class_name}` is declared {declared}, but is used in {} position",
+                                witness.variance
+                            ),
+                        )
+                        .with_detail(format!(
+                            "{subject} uses this type variable in {} position",
+                            witness.variance
+                        ))
+                        .emit();
+                }
+                continue;
+            }
+            let suggested = if variance == Variance::Bivariant {
+                Variance::Covariant
+            } else {
+                variance
+            };
+            let message = format!(
+                "Type variable {name} in class `{class_name}` is declared as invariant, but could be {suggested} based on its usage"
             );
+            let mut error = errors.error_builder(class.range(self), kind, message);
             for witness in requirement.witnesses() {
                 let (range, subject) = self.variance_witness(class, &witness.source);
                 let detail = format!(
@@ -1105,13 +1206,11 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     ///
     /// Checking behavior:
     /// - Base classes: DEEP checking (recurse into all nested generics)
-    /// - Methods: SHALLOW checking (see `check_annotation_variance`)
-    /// - Fields: NO checking (mutable fields constrain variance during inference only)
+    /// - Members: migrated to `check_variance_for_class`
     pub fn check_variance_violations(
         &self,
         class: &Class,
         class_bases: &ClassBases,
-        field_map: &SmallMap<Name, &ClassField>,
     ) -> Vec<VarianceViolation> {
         let mut violations = Vec::new();
 
@@ -1142,20 +1241,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             );
         }
 
-        // Check methods shallowly
-        for (name, field) in field_map.iter() {
-            if name == &dunder::INIT || name == &dunder::NEW {
-                continue;
-            }
-            let (ty, _, _) = field.for_variance_inference();
-            if ty.is_toplevel_callable() {
-                let range = self
-                    .variance_source_range(class, VarianceSource::Method(Cow::Borrowed(name), None))
-                    .unwrap_or_else(|| class.range(self));
-                self.check_method_shallow(ty, range, &mut violations);
-            }
-        }
-
         violations
     }
 
@@ -1169,138 +1254,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     ) -> Option<TextRange> {
         match source {
             VarianceSource::Base(position) => position.map(|i| self.class_base_range(class, i)),
-            VarianceSource::Method(name, metadata) => metadata
-                .and_then(|id| self.bindings().function_def_range(id.def_index))
-                .or_else(|| {
-                    self.get_class_fields(class)
-                        .and_then(|fields| fields.field_decl_range(&name))
-                }),
-            VarianceSource::DataField(name) => self
-                .get_class_fields(class)
-                .and_then(|fields| fields.field_decl_range(&name)),
-        }
-    }
-
-    fn func_def_range(&self, metadata: &FuncMetadata) -> Option<TextRange> {
-        let func_id = metadata.kind.as_func_def_id()?;
-        self.bindings().function_def_range(func_id.def_index)
-    }
-
-    /// Check a method's signatures for variance violations (shallow: see
-    /// `check_annotation_variance`).
-    ///
-    /// Each overload arm is reported at its own `def` range, taken from that arm's
-    /// own metadata — not the merged group metadata, which points at the
-    /// implementation or first overload — so the error lands on the offending
-    /// overload. Other callable shapes report at `field_range`.
-    fn check_method_shallow(
-        &self,
-        ty: &Type,
-        field_range: TextRange,
-        violations: &mut Vec<VarianceViolation>,
-    ) {
-        // As in `on_method_impl`, a callable without function metadata is treated as a method.
-        for signature in ty.toplevel_callable_views() {
-            let range = signature
-                .metadata
-                .and_then(|metadata| self.func_def_range(metadata))
-                .unwrap_or(field_range);
-            self.check_callable_variance(
-                signature.callable,
-                SignatureContext::Member.skips_receiver(&signature),
-                range,
-                violations,
-            );
-        }
-    }
-
-    /// Check a single callable signature for variance violations at `range`.
-    /// The return type is a covariant position; parameters are contravariant.
-    /// Like inference, this skips the receiver, which is bound by dispatch.
-    fn check_callable_variance(
-        &self,
-        callable: &Callable,
-        skip_receiver: bool,
-        range: TextRange,
-        violations: &mut Vec<VarianceViolation>,
-    ) {
-        self.check_annotation_variance(&callable.ret, Variance::Covariant, range, violations);
-        let skip = usize::from(skip_receiver);
-        match &callable.params {
-            Params::List(param_list) | Params::Partial(param_list) => {
-                for param in param_list.items().iter().skip(skip) {
-                    self.check_annotation_variance(
-                        param.as_type(),
-                        Variance::Contravariant,
-                        range,
-                        violations,
-                    );
-                }
-            }
-            Params::ParamSpec(prefix, param_spec) => {
-                for ty in prefix.iter().skip(skip).map(|p| p.ty()).chain([param_spec]) {
-                    self.check_annotation_variance(ty, Variance::Contravariant, range, violations);
-                }
-            }
-            Params::Ellipsis | Params::Materialization => {}
-        }
-    }
-
-    /// Check a parameter or return annotation that appears at `position`.
-    ///
-    /// The check is shallow: a TypeVar or ParamSpec is checked when it fills the entire
-    /// position. A ParamSpec is also checked when it is a direct argument of the
-    /// annotation's top-level callable or class. A TypeVarTuple is checked when it is
-    /// unpacked directly into `*args` or the annotation's top-level tuple.
-    fn check_annotation_variance(
-        &self,
-        ty: &Type,
-        position: Variance,
-        range: TextRange,
-        violations: &mut Vec<VarianceViolation>,
-    ) {
-        match ty {
-            Type::Quantified(q) => {
-                check_typevar(q.name(), position, q.variance(), range, violations);
-            }
-            Type::Unpack(inner, _) => {
-                self.check_annotation_variance(inner, position, range, violations);
-            }
-            Type::Tuple(Tuple::Unpacked(parts))
-                if let (_, Type::Quantified(q), _) = parts.parts() =>
-            {
-                check_typevar(q.name(), position, q.variance(), range, violations);
-            }
-            Type::ClassType(cls) => {
-                let variances = self
-                    .type_order()
-                    .get_variance_from_class(cls.class_object());
-                for (param, targ) in cls.targs().iter_paired() {
-                    let q = match targ {
-                        Type::Quantified(q) => q,
-                        Type::Concatenate(_, t) if let Type::Quantified(q) = &**t => q,
-                        _ => continue,
-                    };
-                    if q.is_param_spec() {
-                        check_typevar(
-                            q.name(),
-                            position.compose(variances.get(param.name())),
-                            q.variance(),
-                            range,
-                            violations,
-                        )
-                    }
-                }
-            }
-            _ => {
-                // A callable's parameters are contravariant, so a ParamSpec that supplies
-                // them sits in the inverse of the callable's position.
-                for (callable, _) in ty.toplevel_callable_signatures() {
-                    if let Params::ParamSpec(_, Type::Quantified(q)) = &callable.params {
-                        check_typevar(q.name(), position.inv(), q.variance(), range, violations);
-                    }
-                }
-            }
+            VarianceSource::Method(..) | VarianceSource::DataField(..) => None,
         }
     }
 
@@ -1322,6 +1276,11 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 metadata
                     .as_deref()
                     .filter(|func| func.cls.as_ref() == Some(class))
+                    // A member bound to a function defined under a different name is its
+                    // own use site, so anchor it at the member's declaration and let it be
+                    // ignored separately from the original `def`. A matching name keeps the
+                    // per-overload `def` range, which distinguishes overloads of one member.
+                    .filter(|func| func.qname.id() == name.as_ref())
                     .and_then(|func| self.bindings().function_def_range(func.def_index))
                     .or_else(|| field_range(name)),
                 format!("Member `{name}`"),

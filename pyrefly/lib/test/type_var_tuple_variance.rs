@@ -208,7 +208,7 @@ from typing import Generic, TypeVarTuple
 Ts_co = TypeVarTuple("Ts_co", covariant=True)
 
 class A(Generic[*Ts_co]):
-    def put(self, *args: *Ts_co) -> None: ...  # E: `Ts_co` is covariant but is used in contravariant position
+    def put(self, *args: *Ts_co) -> None: ...  # E: is used in contravariant position
 "#,
 );
 
@@ -220,6 +220,6 @@ from typing import Generic, TypeVarTuple
 Ts_contra = TypeVarTuple("Ts_contra", contravariant=True)
 
 class A(Generic[*Ts_contra]):
-    def get(self) -> tuple[*Ts_contra]: ...  # E: `Ts_contra` is contravariant but is used in covariant position
+    def get(self) -> tuple[*Ts_contra]: ...  # E: is used in covariant position
 "#,
 );

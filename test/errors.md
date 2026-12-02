@@ -355,3 +355,24 @@ variance-mismatch
 Type variable `T` in class `MethodAdvice` is declared as invariant, but could be covariant based on its usage
   Member `get` uses this type variable in covariant position
 ```
+
+## Variance validity is reported at the offending use
+
+```scrut
+$ cat > "$TMPDIR/variance.py" <<'PY'
+> from typing import Generic, TypeVar
+> T = TypeVar("T", covariant=True)
+> class Both(Generic[T]):
+>     def get(self) -> T: ...
+>     def put(self, value: T) -> None: ...
+> PY
+> $PYREFLY check --preset default --python-version 3.13 --skip-interpreter-query --output=json:"$TMPDIR/variance.json" "$TMPDIR/variance.py"
+[1]
+```
+
+```scrut
+$ "$JQ" -r '.errors[] | "\(.line) \(.severity) \(.name)", .description' "$TMPDIR/variance.json"
+5 error invalid-variance
+Type variable `T` in class `Both` is declared covariant, but is used in contravariant position
+  Member `put` uses this type variable in contravariant position
+```

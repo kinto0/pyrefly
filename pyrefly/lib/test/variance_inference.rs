@@ -28,8 +28,7 @@ def right_first(a: A[object], b: B[object]) -> None:
 );
 
 testcase!(
-    bug = "Declared covariance must not erase a recursive variance constraint",
-    test_recursive_variance_union_cannot_assume_declaration,
+    test_recursive_variance_union_respects_public_contract,
     r#"
 from typing import Generic, TypeVar
 
@@ -45,7 +44,6 @@ class RecursiveField(Generic[Co]):
 );
 
 testcase!(
-    bug = "Declared variance ignores mixed callable and data members",
     test_declared_variance_mixed_member_ownership,
     r#"
 from typing import Generic, TypeVar, cast
@@ -61,14 +59,13 @@ class FieldOnly(Generic[T_co]):
 
 class MethodAndField(Generic[T_co]):
     if flag():
-        def member(self, value: T_co) -> None: ...
+        def member(self, value: T_co) -> None: ...  # E: is used in contravariant position
     else:
         member = cast(list[T_co], [])
 "#,
 );
 
 testcase!(
-    bug = "Declared variance misses conflicts between recursive type arguments",
     test_declared_variance_preserves_recursive_public_contract,
     r#"
 from typing import Generic, TypeVar
@@ -81,7 +78,7 @@ class ContraSelf(Generic[T_contra]):
     def again(self) -> 'ContraSelf[T_contra]': ...
 
 class FixedAndCov(Generic[A, B_co]):
-    def swap(self) -> 'FixedAndCov[B_co, A]': ...
+    def swap(self) -> 'FixedAndCov[B_co, A]': ...  # E: is used in invariant position
 
 class PositivePeer[T]:
     def again(self) -> 'ContraPeer[T]': ...
@@ -121,7 +118,7 @@ T = TypeVar("T", contravariant=True)
 # - U needs to has its variance inferred (to be covariant)
 # - T has its variance specified incorrectly -- but downstream logic is expected to respect it.
 class Foo[U](Generic[T]):  # E: Type parameter `T` is not included in the type parameter list
-    def m0(self) -> T: ...  # E: Type variable `T` is contravariant but is used in covariant position
+    def m0(self) -> T: ...  # E: is used in covariant position
     def m1(self) -> U: ...
 
 t_good: Foo[int, int] = Foo[int, float]()
@@ -152,7 +149,6 @@ def check(peer: Peer[object], root: Root[object], narrow: Peer[int]) -> None:
 );
 
 testcase!(
-    bug = "An object arm hides a callable when checking without data fields",
     test_variance_mixed_object_member_ownership,
     r#"
 from typing import Generic, TypeVar, cast
@@ -163,7 +159,7 @@ def flag() -> bool: ...
 class MixedObject(Generic[T_co]):
     value: T_co
     if flag():
-        def member(self, value: T_co) -> None: ...
+        def member(self, value: T_co) -> None: ...  # E: is used in contravariant position
     else:
         member = cast(object, 0)
 "#,
@@ -674,53 +670,52 @@ class Inv(Generic[T]): ...
 class CoContra(Generic[T_co, T_contra]): ...
 
 class Class1(
-    Inv[T_co]  # E: Type variable `T_co` is covariant but is used in invariant position
+    Inv[T_co]  # E: is used in invariant position
 ): ...
 class Class2(
-    Inv[T_contra]  # E: Type variable `T_contra` is contravariant but is used in invariant position
+    Inv[T_contra]  # E: is used in invariant position
 ): ...
 
 class Co_Child3(
-    Co[T_contra]  # E: Type variable `T_contra` is contravariant but is used in covariant position
+    Co[T_contra]  # E: is used in covariant position
 ): ...
 class Contra_Child3(
-    Contra[T_co]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    Contra[T_co]  # E: is used in contravariant position
 ): ...
 class Contra_Child5(
-    Contra[Co[T_co]]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    Contra[Co[T_co]]  # E: is used in contravariant position
 ): ...
 
 class CoContra_Child2(
-    CoContra[T_co, T_co]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    CoContra[T_co, T_co]  # E: is used in contravariant position
 ): ...
 class CoContra_Child3(
-    CoContra[T_contra, T_contra]  # E: Type variable `T_contra` is contravariant but is used in covariant position
+    CoContra[T_contra, T_contra]  # E: is used in covariant position
 ): ...
 class CoContra_Child5(
-    CoContra[Co[T_co], Co[T_co]]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    CoContra[Co[T_co], Co[T_co]]  # E: is used in contravariant position
 ): ...
 
 class CoToContraToContra(
-    Contra[Co[Contra[T_contra]]]  # E: Type variable `T_contra` is contravariant but is used in covariant position
+    Contra[Co[Contra[T_contra]]]  # E: is used in covariant position
 ): ...
 class ContraToContraToContra(
-    Contra[Contra[Contra[T_co]]]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    Contra[Contra[Contra[T_co]]]  # E: is used in contravariant position
 ): ...
 
 Co_TA = Co[T_co]
 Contra_TA = Contra[T_contra]
 
 class CoToContraToContra_WithTA(
-    Contra_TA[Co_TA[Contra_TA[T_contra]]]  # E: Type variable `T_contra` is contravariant but is used in covariant position
+    Contra_TA[Co_TA[Contra_TA[T_contra]]]  # E: is used in covariant position
 ): ...
 class ContraToContraToContra_WithTA(
-    Contra_TA[Contra_TA[Contra_TA[T_co]]]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    Contra_TA[Contra_TA[Contra_TA[T_co]]]  # E: is used in contravariant position
 ): ...
 "#,
 );
 
-// The error is at the base it is about. A `Generic[...]` base is not a base type, so it must not
-// shift the bases after it.
+// An explicit `Generic[...]` entry does not add variance constraints.
 testcase!(
     test_variance_enforcement_in_base_after_generic,
     r#"
@@ -733,7 +728,7 @@ class Inv(Generic[T]): ...
 
 class C(
     Generic[T_co],
-    Inv[T_co],  # E: Type variable `T_co` is covariant but is used in invariant position
+    Inv[T_co],  # E: is used in invariant position
 ): ...
 "#,
 );
@@ -754,32 +749,32 @@ class Protocol4(Protocol[T1]):  # E: Type variable `T1` in class `Protocol4` is 
     def m1(self, p0: T1) -> None: ...
 
 class Protocol5(Protocol[T1_co]):
-    def m1(self, p0: T1_co) -> None: ...  # E: Type variable `T1_co` is covariant but is used in contravariant position
+    def m1(self, p0: T1_co) -> None: ...  # E: is used in contravariant position
 
 class Protocol6(Protocol[T1]):  # E: Type variable `T1` in class `Protocol6` is declared as invariant, but could be covariant based on its usage
     def m1(self) -> T1: ...
 
 class Protocol7(Protocol[T1_contra]):
-    def m1(self) -> T1_contra: ...  # E: Type variable `T1_contra` is contravariant but is used in covariant position
+    def m1(self) -> T1_contra: ...  # E: is used in covariant position
 
-class Protocol12(Protocol[T1]):  # E: Type variable `T1` in class `Protocol12` is declared as invariant, but could be covariant based on its usage
+class Protocol12(Protocol[T1]):  # E: could be covariant
     def __init__(self, x: T1) -> None: ...
 "#,
 );
 
 testcase!(
-    test_shallow_covariant_in_param,
+    test_declared_covariant_in_parameter,
     r#"
 from typing import TypeVar, Generic
 T_co = TypeVar("T_co", covariant=True)
 
 class Foo(Generic[T_co]):
-    def f(self, x: T_co) -> None: ...  # E: Type variable `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co) -> None: ...  # E: is used in contravariant position
 "#,
 );
 
 testcase!(
-    test_shallow_receiver_not_checked,
+    test_receiver_not_checked_for_variance,
     r#"
 from typing import TypeVar, Generic
 T_co = TypeVar("T_co", covariant=True)
@@ -858,7 +853,7 @@ def check(
     consumer_bad: Consumer[float] = c_int  # E: `Consumer[int]` is not assignable to `Consumer[float]`
 
 class InvalidProducer(Protocol[T_contra]):
-    def value(self) -> T_contra: ...  # E: Type variable `T_contra` is contravariant but is used in covariant position
+    def value(self) -> T_contra: ...  # E: is used in covariant position
 "#,
 );
 
@@ -869,7 +864,7 @@ from typing import TypeVar, Generic
 T_contra = TypeVar("T_contra", contravariant=True)
 
 class Foo(Generic[T_contra]):
-    def f(self) -> T_contra: ...  # E: Type variable `T_contra` is contravariant but is used in covariant position
+    def f(self) -> T_contra: ...  # E: is used in covariant position
 "#,
 );
 
@@ -883,8 +878,8 @@ T_contra = TypeVar("T_contra", contravariant=True)
 
 class Contra(Generic[T_contra]): ...
 
-class Foo(Generic[T_co]):  
-    def f(self) -> Contra[T_co]: ...
+class Foo(Generic[T_co]):
+    def f(self) -> Contra[T_co]: ...  # E: is used in contravariant position
 "#,
 );
 
@@ -897,8 +892,8 @@ T_co = TypeVar("T_co", covariant=True)
 
 class Co(Generic[T_co]): ...
 
-class Foo(Generic[T_co]):  
-    def f(self, x: Co[T_co]) -> None: ...
+class Foo(Generic[T_co]):
+    def f(self, x: Co[T_co]) -> None: ...  # E: is used in contravariant position
 "#,
 );
 
@@ -909,8 +904,8 @@ testcase!(
 from typing import TypeVar, Generic, Callable
 T_co = TypeVar("T_co", covariant=True)
 
-class Foo(Generic[T_co]):  
-    def f(self) -> Callable[[T_co], None]: ...
+class Foo(Generic[T_co]):
+    def f(self) -> Callable[[T_co], None]: ...  # E: is used in contravariant position
 "#,
 );
 
@@ -921,8 +916,8 @@ testcase!(
 from typing import TypeVar, Generic, Callable
 T_co = TypeVar("T_co", covariant=True)
 
-class Foo(Generic[T_co]):  
-    def f(self, x: Callable[[], T_co]) -> None: ...
+class Foo(Generic[T_co]):
+    def f(self, x: Callable[[], T_co]) -> None: ...  # E: is used in contravariant position
 "#,
 );
 
@@ -934,7 +929,7 @@ from typing import TypeVar, Generic, Callable
 T_contra = TypeVar("T_contra", contravariant=True)
 
 class Foo(Generic[T_contra]):
-    def f(self) -> Callable[[Callable[[T_contra], None]], None]: ...
+    def f(self) -> Callable[[Callable[[T_contra], None]], None]: ...  # E: is used in covariant position
 "#,
 );
 
@@ -972,7 +967,7 @@ T = TypeVar("T")
 class Inv(Generic[T]): ...
 
 class Foo(
-    Inv[T_co]  # E: Type variable `T_co` is covariant but is used in invariant position
+    Inv[T_co]  # E: is used in invariant position
 ): ...
 "#,
 );
@@ -987,7 +982,7 @@ T = TypeVar("T")
 class Inv(Generic[T]): ...
 
 class Foo(
-    Inv[T_contra]  # E: Type variable `T_contra` is contravariant but is used in invariant position
+    Inv[T_contra]  # E: is used in invariant position
 ): ...
 "#,
 );
@@ -1002,7 +997,7 @@ T_contra = TypeVar("T_contra", contravariant=True)
 class Contra(Generic[T_contra]): ...
 
 class Foo(
-    Contra[T_co]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    Contra[T_co]  # E: is used in contravariant position
 ): ...
 "#,
 );
@@ -1017,7 +1012,7 @@ T_contra = TypeVar("T_contra", contravariant=True)
 class Co(Generic[T_co]): ...
 
 class Foo(
-    Co[T_contra]  # E: Type variable `T_contra` is contravariant but is used in covariant position
+    Co[T_contra]  # E: is used in covariant position
 ): ...
 "#,
 );
@@ -1034,7 +1029,7 @@ class Contra(Generic[T_contra]): ...
 
 # pyright errors and mypy does not
 class Foo(
-    Contra[Co[T_co]]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    Contra[Co[T_co]]  # E: is used in contravariant position
 ): ...
 "#,
 );
@@ -1050,7 +1045,7 @@ class Contra(Generic[T_contra]): ...
 
 # pyright errors and mypy does not
 class Foo(
-    Contra[Contra[Contra[T_co]]]  # E: Type variable `T_co` is covariant but is used in contravariant position
+    Contra[Contra[Contra[T_co]]]  # E: is used in contravariant position
 ): ...
 "#,
 );
@@ -1116,7 +1111,7 @@ T_co = TypeVar("T_co", covariant=True)
 
 class Box(Protocol[T_co]):
     def get(self) -> T_co: ...
-    def set(self, value: T_co) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
+    def set(self, value: T_co) -> None: ...  # E: is used in contravariant position
 "#,
 );
 
@@ -1131,7 +1126,7 @@ class C(Generic[T_co]):
     @overload
     def f(self, x: int) -> int: ...
     @overload
-    def f(self, x: T_co) -> str: ...  # E: `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co) -> str: ...  # E: is used in contravariant position
     def f(self, x: Any) -> Any: ...
     "#,
 );
@@ -1147,7 +1142,7 @@ class Foo(Generic[_T_co]):
     @overload
     def foo(self) -> None: ...
     @overload
-    def foo(self, instance: _T_co) -> None: ...  # E: `_T_co` is covariant but is used in contravariant position
+    def foo(self, instance: _T_co) -> None: ...  # E: is used in contravariant position
     def foo(self, instance: _T_co | None = ...) -> None: ...
     "#,
 );
@@ -1166,7 +1161,7 @@ class P(Protocol[T_co]):
     @overload
     def f(self, x: int) -> None: ...
     @overload
-    def f(self, x: T_co) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co) -> None: ...  # E: is used in contravariant position
     "#,
 );
 
@@ -1181,7 +1176,7 @@ T_co = TypeVar("T_co", covariant=True)
 
 class C(Generic[T_co]):
     @overload
-    def f(self, x: T_co) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co) -> None: ...  # E: is used in contravariant position
     @overload
     def f(self, x: int) -> None: ...
     def f(self, x: object) -> None: ...
@@ -1198,9 +1193,9 @@ T_co = TypeVar("T_co", covariant=True)
 
 class C(Generic[T_co]):
     @overload
-    def f(self, x: T_co) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co) -> None: ...  # E: is used in contravariant position
     @overload
-    def f(self, x: T_co, y: int) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co, y: int) -> None: ...  # E: is used in contravariant position
     def f(self, x: T_co, y: int = ...) -> None: ...
     "#,
 );
@@ -1218,7 +1213,7 @@ class C(Generic[T_contra]):
     @overload
     def f(self, x: T_contra) -> None: ...
     @overload
-    def f(self, x: int) -> T_contra: ...  # E: `T_contra` is contravariant but is used in covariant position
+    def f(self, x: int) -> T_contra: ...  # E: is used in covariant position
     def f(self, x: object) -> T_contra | None: ...
     "#,
 );
@@ -1237,7 +1232,7 @@ class C(Generic[T_co]):
     @overload
     def f(self, x: int) -> None: ...
     @overload
-    def f(self, x: T_co, y: U) -> U: ...  # E: `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co, y: U) -> U: ...  # E: is used in contravariant position
     def f(self, x: object, y: object = ...) -> object: ...
     "#,
 );
@@ -1260,8 +1255,6 @@ class C(Generic[T_co, T_contra]):
     "#,
 );
 
-// Regression guard: single (non-overloaded) methods still go through the
-// unchanged `visit_toplevel_callable` path and are still flagged.
 testcase!(
     test_variance_error_in_single_method,
     r#"
@@ -1270,13 +1263,12 @@ from typing import Generic, TypeVar
 T_co = TypeVar("T_co", covariant=True)
 
 class C(Generic[T_co]):
-    def f(self, x: T_co) -> None: ...  # E: `T_co` is covariant but is used in contravariant position
+    def f(self, x: T_co) -> None: ...  # E: is used in contravariant position
     "#,
 );
 
 // Check the requirements of each declared class parameter, not just direct method annotations.
 testcase!(
-    bug = "Nested annotations and data fields do not constrain declared variance",
     test_declared_variance_member_requirements,
     r#"
 from dataclasses import dataclass
@@ -1297,15 +1289,15 @@ class FieldOnly(Generic[Co]):
 
 class FieldAndMethod(Generic[Co]):
     value: Co
-    def put(self, value: tuple[Co, ...]) -> None: ...
+    def put(self, value: tuple[Co, ...]) -> None: ...  # E: is used in contravariant position
 
 class RecursiveFieldOnly(Generic[Co]):
     value: Co
-    def put(self, value: "RecursiveFieldOnly[Co]") -> None: ...
+    def get(self) -> "RecursiveFieldOnly[Co]": ...
 
 class RecursiveGrounded(Generic[Co]):
     def get(self) -> Co: ...
-    def put(self, value: "RecursiveGrounded[Co]") -> None: ...
+    def put(self, value: "RecursiveGrounded[Co]") -> None: ...  # E: is used in contravariant position
 
 class ReadOnly(Generic[Co]):
     _private: Co
@@ -1322,7 +1314,6 @@ class PrivateFieldOnly(Generic[Contra]):
 );
 
 testcase!(
-    bug = "Unused protocol parameters should not suggest covariance",
     test_declared_variance_protocol_contract,
     r#"
 from typing import Protocol, TypeVar
@@ -1334,6 +1325,7 @@ Inv = TypeVar("Inv")
 class UnusedInvariant(Protocol[Inv]): ...  # E: could be covariant
 class UnusedCovariant(Protocol[Co]): ...
 class UnusedContravariant(Protocol[Contra]): ...
+class UnusedInferred[T](Protocol): ...
 
 class Producer(Protocol[Inv]):  # E: could be covariant
     def get(self) -> Inv: ...
@@ -1343,7 +1335,7 @@ class Consumer(Protocol[Inv]):  # E: could be contravariant
 
 class ReadWrite(Protocol[Co]):
     def get(self) -> Co: ...
-    def put(self, value: Co) -> None: ...  # E: `Co` is covariant but is used in contravariant position
+    def put(self, value: Co) -> None: ...  # E: is used in contravariant position
 
 class ProtocolField(Protocol[Co]):
     value: Co
@@ -1471,7 +1463,7 @@ class Recursive[T]:
     def put(self, value: "Recursive[T]") -> None: ...
 
 class Declared(Generic[Co]):
-    def put(self, value: Recursive[Co]) -> None: ...
+    def put(self, value: Recursive[Co]) -> None: ...  # E: is used in invariant position
 
 class NominalPhantomProtocol(Protocol[Inv]):
     def get(self) -> Phantom[Inv]: ...
@@ -1592,5 +1584,36 @@ T = TypeVar("T")
 
 class Readable(Protocol[T]):  # E: could be covariant
     def get(self) -> T: ...
+"#,
+);
+
+testcase!(
+    test_nominal_closure_uses_resolved_recursive_directions,
+    r#"
+from typing import Protocol, TypeVar
+
+T = TypeVar('T')
+
+class RecursiveProducer[T]:
+    def next(self) -> "RecursiveProducer[T]": ...
+
+class Mixed[T]:
+    def get(self) -> T: ...
+    def put(self, value: RecursiveProducer[T]) -> None: ...
+
+class MixedProtocol(Protocol[T]):
+    def get(self) -> T: ...
+    def put(self, value: RecursiveProducer[T]) -> None: ...
+
+class Left[T]:
+    def right(self) -> "Right[T]": ...
+
+class Right[T]:
+    def left(self) -> Left[T]: ...
+
+def check(value: Mixed[int], left: Left[int], wide: Left[object]) -> None:
+    x: Mixed[object] = value  # E: not assignable
+    y: Left[object] = left
+    z: Left[int] = wide  # E: not assignable
 "#,
 );

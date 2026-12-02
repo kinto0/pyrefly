@@ -3866,7 +3866,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             let class_field_map = self.get_class_field_map(cls);
             self.check_consistent_override_for_class(cls, class_bases, &class_field_map, errors);
             self.check_descriptor_inheritance(cls, class_bases, errors);
-            self.check_variance_for_class(cls, class_bases, &class_field_map, errors);
+            self.check_variance_for_class(cls, errors);
+            self.check_base_variance_violations(cls, class_bases, errors);
             self.check_consistent_constructor(cls, errors);
             self.check_shape_flag_constructor_sources(cls, errors);
             self.check_named_ints_constructor_sources(cls, errors);
@@ -4275,19 +4276,14 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
     }
 
-    /// Check variance violations for a class.
-    ///
-    /// This is separate from solve_variance_binding so the downstream `KeyVariance`
-    /// answer does not pick up field dependencies only needed for diagnostics. See
-    /// `check_variance_violations` for the diagnostic traversal rules.
-    fn check_variance_for_class(
+    /// Check base-class variance violations, which have not yet moved to the shared
+    /// requirements walk in `check_variance_for_class`.
+    fn check_base_variance_violations(
         &self,
         class: &Class,
         class_bases: &ClassBases,
-        class_field_map: &SmallMap<Name, &ClassField>,
         errors: &ErrorCollector,
     ) {
-        // Get type parameters and their declared variances
         let Some(tparams) = self.get_class_tparams(class) else {
             return;
         };
@@ -4302,24 +4298,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         });
 
         if has_non_invariant_variance {
-            for violation in self.check_variance_violations(class, class_bases, class_field_map) {
+            for violation in self.check_variance_violations(class, class_bases) {
                 let message = violation.format_message();
                 self.error(errors, violation.range, ErrorKind::InvalidVariance, message);
             }
-        }
-
-        // For protocols: warn when an invariant TypeVar could be declared
-        // with a narrower variance. We only check invariant TypeVars here
-        // because wrong variance on covariant/contravariant TypeVars is
-        // already caught by InvalidVariance at the usage site.
-        let metadata = self.get_metadata_for_class(class);
-        if metadata.is_protocol()
-            && tparams
-                .as_vec()
-                .iter()
-                .any(|p| p.is_type_var() && p.variance() == PreInferenceVariance::Invariant)
-        {
-            self.advise_protocol_variance(class, tparams, errors);
         }
     }
 

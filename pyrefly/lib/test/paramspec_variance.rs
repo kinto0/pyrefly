@@ -136,7 +136,7 @@ from typing import Generic, ParamSpec
 P = ParamSpec("P", covariant=True)
 
 class A(Generic[P]):
-    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> None: ...  # E: `P` is covariant but is used in contravariant position
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> None: ...  # E: is used in contravariant position
 "#,
 );
 
@@ -148,7 +148,7 @@ from typing import Callable, Generic, ParamSpec
 P = ParamSpec("P", contravariant=True)
 
 class A(Generic[P]):
-    def accept(self, fn: Callable[P, None]) -> None: ...  # E: `P` is contravariant but is used in covariant position
+    def accept(self, fn: Callable[P, None]) -> None: ...  # E: is used in covariant position
 "#,
 );
 
@@ -160,7 +160,7 @@ from typing import Callable, Generic, ParamSpec
 P_co = ParamSpec("P_co", covariant=True)
 
 class C(Generic[P_co]):
-    def f(self) -> Callable[P_co, int]: ...  # E: `P_co` is covariant but is used in contravariant position
+    def f(self) -> Callable[P_co, int]: ...  # E: is used in contravariant position
     "#,
 );
 
@@ -179,7 +179,7 @@ class C_contra(Generic[P_contra]):
     pass
 
 class D_co(Generic[P_co]):
-    def f(self, c: C_co[P_co]):  # E: `P_co` is covariant but is used in contravariant position
+    def f(self, c: C_co[P_co]):  # E: is used in contravariant position
         pass
     def g(self, c: C_contra[P_co]):
         pass
@@ -187,7 +187,7 @@ class D_co(Generic[P_co]):
 class D_contra(Generic[P_contra]):
     def f(self, c: C_co[P_contra]):
         pass
-    def g(self, c: C_contra[P_contra]):  # E: `P_contra` is contravariant but is used in covariant position
+    def g(self, c: C_contra[P_contra]):  # E: is used in covariant position
         pass
     "#,
 );
@@ -200,13 +200,12 @@ from typing import Concatenate, Generic, ParamSpec
 P_co = ParamSpec("P_co", covariant=True)
 
 class C(Generic[P_co]):
-    def f(self, c: "C[Concatenate[int, P_co]]"): ...  # E: `P_co` is covariant but is used in contravariant position
+    def f(self, c: "C[Concatenate[int, P_co]]"): ...  # E: is used in contravariant position
     "#,
 );
 
 // A parameter list follows the enclosing ParamSpec slot's variance.
 testcase!(
-    bug = "Declared variance ignores explicit ParamSpec lists and Concatenate prefixes",
     test_deep_param_spec_argument_variance,
     r#"
 from typing import Concatenate, Generic, TypeVar
@@ -223,10 +222,10 @@ class PrefixArgument[T]:
     def get(self) -> Sink[Concatenate[T, ...]]: ...
 
 class CheckedList(Generic[Co]):
-    def get(self) -> Sink[[Co]]: ...
+    def get(self) -> Sink[[Co]]: ...  # E: is used in contravariant position
 
 class CheckedPrefix(Generic[Co]):
-    def get(self) -> Sink[Concatenate[Co, ...]]: ...
+    def get(self) -> Sink[Concatenate[Co, ...]]: ...  # E: is used in contravariant position
 
 def check(lst: ListArgument[int], obj_lst: ListArgument[object],
           pre: PrefixArgument[int], obj_pre: PrefixArgument[object]) -> None:
