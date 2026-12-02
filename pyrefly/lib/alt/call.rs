@@ -3676,6 +3676,28 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
         }
 
+        self.expand_mut(&mut callee.ty);
+        let call = CallWithTypes::new();
+        let (args, kws) = if callee.ty.is_union() {
+            // If we have a union we will distribute over it, and end up duplicating each function call.
+            (
+                callee
+                    .expr
+                    .arguments
+                    .args
+                    .map(|x| call.call_arg(&CallArg::expr_maybe_starred(x), self, errors)),
+                callee
+                    .expr
+                    .arguments
+                    .keywords
+                    .map(|x| call.call_keyword(&CallKeyword::new(x), self, errors)),
+            )
+        } else {
+            (
+                callee.expr.arguments.args.map(CallArg::expr_maybe_starred),
+                callee.expr.arguments.keywords.map(CallKeyword::new),
+            )
+        };
         let django_annotate_call =
             self.infer_django_annotate_call(&callee.ty, &callee.expr.arguments, errors);
         let polars_call =
@@ -3691,30 +3713,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     |type_info| type_info.ty().clone(),
                 )
         } else {
-            self.expand_mut(&mut callee.ty);
             self.check_unittest_mock_patch_target(&callee.ty, &callee.expr.arguments, errors);
-
-            let call = CallWithTypes::new();
-            let (args, kws) = if callee.ty.is_union() {
-                // If we have a union we will distribute over it, and end up duplicating each function call.
-                (
-                    callee
-                        .expr
-                        .arguments
-                        .args
-                        .map(|x| call.call_arg(&CallArg::expr_maybe_starred(x), self, errors)),
-                    callee
-                        .expr
-                        .arguments
-                        .keywords
-                        .map(|x| call.call_keyword(&CallKeyword::new(x), self, errors)),
-                )
-            } else {
-                (
-                    callee.expr.arguments.args.map(CallArg::expr_maybe_starred),
-                    callee.expr.arguments.keywords.map(CallKeyword::new),
-                )
-            };
 
             let result = self.distribute_over_union(&callee.ty, |ty| {
                 // NotImplemented is a singleton constant, not a callable class.
