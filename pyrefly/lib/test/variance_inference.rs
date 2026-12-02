@@ -38,7 +38,7 @@ class Recursive(Generic[Co]):
     def put(self, value: "Recursive[Co] | Recursive[object]") -> None: ...
 
 class RecursiveField(Generic[Co]):
-    value: Co
+    value: Co  # E: is used in invariant position
     def put(self, value: "RecursiveField[Co] | RecursiveField[object]") -> None: ...
 "#,
 );
@@ -55,7 +55,7 @@ class FieldOnly(Generic[T_co]):
     if flag():
         def member(self) -> T_co: ...
     else:
-        member = cast(list[T_co], [])
+        member = cast(list[T_co], [])  # E: is used in invariant position
 
 class MethodAndField(Generic[T_co]):
     if flag():
@@ -166,7 +166,6 @@ class MixedObject(Generic[T_co]):
 );
 
 testcase!(
-    bug = "Omitting a data arm can expose a callable or an inferred coefficient",
     test_variance_hidden_member_ownership,
     r#"
 from typing import Generic, TypeVar, cast
@@ -179,14 +178,14 @@ class Sink[T]:
     def put(self, value: T) -> None: ...
 
 class HiddenPeer(Generic[Co]):
-    value: Co
+    value: Co  # E: is used in invariant position
     if flag():
         def member(self, value: Sink[Co]) -> None: ...
     else:
         member = cast(object, 0)
 
 class HiddenAuto(Generic[Co, U]):
-    def wrap(self) -> "HiddenAuto[Co, Co]": ...
+    def wrap(self) -> "HiddenAuto[Co, Co]": ...  # E: is used in invariant position
     if flag():
         def member(self) -> U: ...
     else:
@@ -933,7 +932,7 @@ class Foo(Generic[T_contra]):
 "#,
 );
 
-// We skip checking fields
+// A mutable data field makes its parameter invariant, reported on the field.
 testcase!(
     test_field_covariant_in_mutable,
     r#"
@@ -941,11 +940,11 @@ from typing import TypeVar, Generic
 T_co = TypeVar("T_co", covariant=True)
 
 class Foo(Generic[T_co]):
-    x: T_co 
+    x: T_co  # E: is used in invariant position
 "#,
 );
 
-// We skip checking fields
+// A mutable data field makes its parameter invariant, reported on the field.
 testcase!(
     test_field_contravariant_in_mutable,
     r#"
@@ -953,7 +952,7 @@ from typing import TypeVar, Generic
 T_contra = TypeVar("T_contra", contravariant=True)
 
 class Foo(Generic[T_contra]):
-    x: T_contra  
+    x: T_contra  # E: is used in invariant position
 "#,
 );
 
@@ -1284,7 +1283,7 @@ class Conservative(Generic[Inv]):
 class Unused(Generic[Co]): ...
 
 class FieldOnly(Generic[Co]):
-    value: Co
+    value: Co  # E: is used in invariant position
     def get(self) -> Co: ...
 
 class FieldAndMethod(Generic[Co]):
@@ -1292,7 +1291,7 @@ class FieldAndMethod(Generic[Co]):
     def put(self, value: tuple[Co, ...]) -> None: ...  # E: is used in contravariant position
 
 class RecursiveFieldOnly(Generic[Co]):
-    value: Co
+    value: Co  # E: is used in invariant position
     def get(self) -> "RecursiveFieldOnly[Co]": ...
 
 class RecursiveGrounded(Generic[Co]):
@@ -1309,7 +1308,7 @@ class Frozen(Generic[Co]):
     value: Co
 
 class PrivateFieldOnly(Generic[Contra]):
-    _value: Contra
+    _value: Contra  # E: is used in covariant position
 "#,
 );
 
@@ -1338,7 +1337,7 @@ class ReadWrite(Protocol[Co]):
     def put(self, value: Co) -> None: ...  # E: is used in contravariant position
 
 class ProtocolField(Protocol[Co]):
-    value: Co
+    value: Co  # E: is used in invariant position
 
 class Invariant(Protocol[Inv]):
     value: Inv
@@ -1559,17 +1558,22 @@ class BothDirections(Generic[T_co]):
 "#,
 );
 
-// Data fields constrain inference but are not themselves validated at this stage.
+// Each offending field is reported on its own line, so one suppression leaves the rest.
 testcase!(
-    test_declared_variance_data_fields_unchecked,
+    test_declared_variance_reports_each_bad_field,
     r#"
 from typing import Generic, TypeVar
 
 T_co = TypeVar("T_co", covariant=True)
 
 class TwoBadFields(Generic[T_co]):
+    first: T_co  # E: is used in invariant position
+    second: T_co  # E: is used in invariant position
+
+class OneFieldIgnored(Generic[T_co]):
+    # pyrefly: ignore
     first: T_co
-    second: T_co
+    second: T_co  # E: is used in invariant position
 "#,
 );
 

@@ -979,53 +979,61 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let incompatible = |declared: Variance, required| declared.union(required) != declared;
 
         let seed = initial_inference_map(Some(tparams));
-        let retained = check_declared.then(|| {
-            let env = self.infer_variance(Some(class), class, seed.clone());
-            self.variance_requirements(Some(class), class, tparams, &env)
-        });
-        let full = advise_protocol.then(|| {
-            let env = self.infer_variance(None, class, seed);
-            self.variance_requirements(None, class, tparams, &env)
-        });
-
-        for (idx, param) in tparams.iter().enumerate() {
-            let Some(declared) = declared_variance(param) else {
-                continue;
-            };
-            let (invalid, requirement) = if can_advise(param) {
-                let Some(full) = &full else {
-                    continue;
-                };
-                let requirement = full
+        let env = self.infer_variance(None, class, seed.clone());
+        let required = self.variance_requirements(None, class, tparams, &env);
+        let invalid: Vec<_> = tparams
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, param)| {
+                let requirement = required
                     .get(param)
                     .expect("the readout includes every root parameter");
-                if requirement.variance == Variance::Invariant {
-                    continue;
-                }
-                (false, requirement)
-            } else {
-                if declared == Variance::Invariant {
-                    continue;
-                }
-                let requirement = retained
-                    .as_ref()
-                    .and_then(|required| required.get(param))
-                    .expect("the retained readout includes every explicitly variant parameter");
+                let variance = requirement.variance;
                 // Decide from the snapshot the collection classified against, so the
                 // verdict and the recorded uses cannot disagree.
-                if !requirement
+                let declared = requirement.declared;
+                let invalid = declared.is_some_and(|declared| incompatible(declared, variance));
+                // Report the established protocol advice separately from declaration validity.
+                let advice =
+                    advise_protocol && can_advise(param) && variance != Variance::Invariant;
+                (invalid || advice).then_some((idx, param, declared, variance, invalid))
+            })
+            .collect();
+        if invalid.is_empty() {
+            return;
+        }
+
+        // Removing data arms can uncover callable dependencies that were absent from the full
+        // walk. Rediscover and solve the retained surface even when the root coefficients are fixed.
+        let without_fields = invalid
+            .iter()
+            .any(|(_, _, _, _, invalid)| *invalid)
+            .then(|| {
+                let selection = Some(class);
+                let env = self.infer_variance(selection, class, seed);
+                self.variance_requirements(selection, class, tparams, &env)
+            });
+
+        for (idx, param, declared, variance, invalid) in invalid {
+            let full = required
+                .get(param)
+                .expect("the readout includes every root parameter");
+            let (kind, witnesses) = if !invalid {
+                (ErrorKind::VarianceMismatch, full)
+            } else if let Some(reduced) = &without_fields {
+                let reduced = reduced
+                    .get(param)
+                    .expect("the reduced readout has the same root parameters");
+                if reduced
                     .declared
-                    .is_some_and(|declared| incompatible(declared, requirement.variance))
+                    .is_some_and(|declared| incompatible(declared, reduced.variance))
                 {
-                    continue;
+                    (ErrorKind::InvalidVariance, reduced)
+                } else {
+                    (ErrorKind::InvalidVarianceDataField, full)
                 }
-                (true, requirement)
-            };
-            let variance = requirement.variance;
-            let kind = if invalid {
-                ErrorKind::InvalidVariance
             } else {
-                ErrorKind::VarianceMismatch
+                (ErrorKind::InvalidVariance, full)
             };
             let name = param.name();
             let name = if tparams.iter().filter(|p| p.name() == name).nth(1).is_some() {
@@ -1034,15 +1042,16 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 format!("`{name}`")
             };
             let class_name = class.name(self);
+            let declared = declared.expect("variance diagnostics check a declared parameter");
             if invalid {
                 // Report every contradicting use at its own range so that suppressing one
                 // offending site leaves the others reported.
                 assert!(
-                    !requirement.bad_uses.is_empty(),
+                    !witnesses.bad_uses.is_empty(),
                     "an invalid aggregate has at least one contradicting use"
                 );
                 let mut reported: SmallSet<TextRange> = SmallSet::new();
-                for witness in &requirement.bad_uses {
+                for witness in &witnesses.bad_uses {
                     let (range, subject) = self.variance_witness(class, &witness.source);
                     // A synthetic member has no range of its own. Fall back to the class
                     // rather than pointing at an unrelated span.
@@ -1076,7 +1085,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 "Type variable {name} in class `{class_name}` is declared as invariant, but could be {suggested} based on its usage"
             );
             let mut error = errors.error_builder(class.range(self), kind, message);
-            for witness in requirement.witnesses() {
+            for witness in witnesses.witnesses() {
                 let (range, subject) = self.variance_witness(class, &witness.source);
                 let detail = format!(
                     "{subject} uses this type variable in {} position",

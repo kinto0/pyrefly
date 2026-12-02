@@ -374,7 +374,7 @@ import types
 T_co = TypeVar("T_co", covariant=True)
 @runtime_checkable
 class Partial(Protocol[T_co]):
-    __call__: Callable[..., T_co]
+    __call__: Callable[..., T_co]  # E: is used in invariant position
     @property
     def func(self) -> Callable[..., T_co]: ...
     @property
