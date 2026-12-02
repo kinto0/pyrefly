@@ -273,7 +273,6 @@ class Outer:
 
 // A bound from the enclosing class must still constrain the descriptor's result.
 testcase!(
-    bug = "Member binding retargets a class parameter's Self bound",
     test_class_parameter_self_bound_descriptor,
     r#"
 from typing import Self
@@ -286,7 +285,7 @@ class Outer:
         attr: Desc[T] = Desc()
 
 def read() -> Outer:
-    return Outer.C.attr  # E: Returned type `T` is not assignable to declared return type `Outer`
+    return Outer.C.attr
 "#,
 );
 

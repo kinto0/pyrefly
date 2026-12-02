@@ -67,6 +67,8 @@ use crate::module::ModuleType;
 use crate::named_ints::NamedInts;
 use crate::param_spec::ParamSpec;
 use crate::quantified::Quantified;
+use crate::quantified::QuantifiedAnchor;
+use crate::quantified::QuantifiedOrigin;
 use crate::quantified::TypeVarLike;
 use crate::sentinel::Sentinel;
 use crate::series::SeriesSchema;
@@ -2173,12 +2175,24 @@ impl Type {
         });
     }
 
+    /// Bind member Self without rebinding class parameters' declaration-scoped bounds/defaults.
     pub fn subst_self_type_mut(&mut self, replacement: &Type) {
-        self.transform_mut(&mut |t| {
-            if matches!(t, Type::SelfType(_)) {
-                *t = replacement.clone();
-            }
-        })
+        match self {
+            Type::SelfType(_) => *self = replacement.clone(),
+            Type::Quantified(param)
+            | Type::QuantifiedValue(param)
+            | Type::ElementOfTypeVarTuple(param)
+            | Type::Args(param)
+            | Type::Kwargs(param)
+            | Type::ArgsValue(param)
+            | Type::KwargsValue(param)
+                if matches!(param.identity().anchor.anchor, QuantifiedAnchor::Class(_))
+                    && matches!(
+                        param.identity().origin,
+                        QuantifiedOrigin::Pep695 | QuantifiedOrigin::ScopedLegacy
+                    ) => {}
+            _ => self.recurse_mut(&mut |ty| ty.subst_self_type_mut(replacement)),
+        }
     }
 
     pub fn any(&self, mut predicate: impl FnMut(&Type) -> bool) -> bool {

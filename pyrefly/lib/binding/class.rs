@@ -491,7 +491,8 @@ impl<'a> BindingsBuilder<'a> {
         // Record the class body range for solve-time `typing.Self` resolution.
         // We use the body extent (first..last stmt) — not `x.range` — so
         // bases, decorators, and type params (which are evaluated in the
-        // enclosing scope) fall outside this entry.
+        // enclosing scope) fall outside this entry. Self in class parameter defaults
+        // therefore uses an enclosing class context, not the class being declared.
         if let (Some(first), Some(last)) = (body.first(), body.last()) {
             let body_range = first.range().cover(last.range());
             self.class_scopes
