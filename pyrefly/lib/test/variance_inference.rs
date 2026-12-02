@@ -37,7 +37,7 @@ def check_dict(value: Data[Animal]) -> Data[Cat] | Data[object]:
 django_testcase!(
     test_union_absorption_projected_row,
     r#"
-from typing import Any, Generic, TypeVar, assert_type, cast
+from typing import Generic, TypeVar, assert_type, cast
 from django.db import models
 from django.db.models.query import QuerySet
 
@@ -51,7 +51,7 @@ class Holder[T]:
         plain = cast(QuerySet[Row[T], Row[T]], object()).get()
         annotated = cast(QuerySet[Row[object], Row[object]], object()).annotate(marker=models.Value(0)).get()
         plain.marker  # E: has no attribute `marker`
-        assert_type(annotated.marker, Any)
+        assert_type(annotated.marker, int)
         if flag():
             return plain
         return annotated
