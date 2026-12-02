@@ -1345,6 +1345,20 @@ class Invariant(Protocol[Inv]):
 );
 
 testcase!(
+    bug = "An inferred unused sibling triggers protocol variance advice",
+    test_protocol_unused_inferred_sibling,
+    r#"
+from typing import Protocol, TypeVar
+
+Inv = TypeVar("Inv")
+Auto = TypeVar("Auto", infer_variance=True)
+
+class Mixed(Protocol[Inv, Auto]):  # E: `Inv` in class `Mixed` is declared as invariant, but could be covariant  # E: `Auto` in protocol `Mixed` is not actually used
+    def get(self) -> Inv: ...
+"#,
+);
+
+testcase!(
     test_declared_variance_inferred_base_requirements,
     r#"
 from typing import Generic, TypeVar
