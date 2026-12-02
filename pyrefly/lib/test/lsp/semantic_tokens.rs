@@ -3398,6 +3398,97 @@ token-type: property, token-modifiers: [readonly]
     );
 }
 
+#[test]
+fn readonly_property_access_paths_test() {
+    let code = r#"
+from collections.abc import Callable
+
+class Base:
+    @property
+    def callback(self) -> Callable[[], int]:
+        return lambda: 1
+
+    @property
+    def factory(self) -> type[int]:
+        return int
+
+    @property
+    def label(self) -> str:
+        return "base"
+
+    @property
+    def writable(self) -> int:
+        return 1
+
+    @writable.setter
+    def writable(self, value: int) -> None:
+        pass
+
+class Child(Base):
+    @Base.label.setter
+    def label(self, value: str) -> None:
+        pass
+
+    def read(self) -> None:
+        super().label
+        super().writable
+        super().callback
+
+class Field:
+    callback: Callable[[], int]
+    factory: type[int]
+
+def read(base: Base, mixed: Base | Field, child: Child) -> None:
+    base.callback
+    base.factory
+    base.label
+    mixed.callback
+    mixed.factory
+    child.label
+"#;
+    let (handles, state) =
+        mk_multi_file_state_with_env(TestEnv::new(), &[("main", code)], Require::Exports, true);
+    let legend = SemanticTokensLegends::lsp_semantic_token_legends();
+    let modifier_legend = SemanticTokensLegends::new();
+    // Callable/class-valued getters and super() retain their current highlighting gaps.
+    for (access, kind, readonly) in [
+        ("base.callback", "method", false),
+        ("base.factory", "class", false),
+        ("base.label", "property", true),
+        ("mixed.callback", "method", false),
+        ("mixed.factory", "class", false),
+        ("child.label", "property", false),
+        ("super().label", "property", false),
+        ("super().writable", "property", false),
+        ("super().callback", "method", false),
+    ] {
+        let attribute = access.rsplit('.').next().unwrap();
+        let start = code.rfind(access).unwrap() + access.len() - attribute.len();
+        let range = TextRange::at(
+            TextSize::new(start as u32),
+            TextSize::new(attribute.len() as u32),
+        );
+        let tokens = state
+            .transaction()
+            .semantic_tokens(handles.get("main").unwrap(), Some(range), None, false)
+            .unwrap();
+        assert_eq!(tokens.len(), 1, "{access}");
+        assert_eq!(
+            legend.token_types[tokens[0].token_type as usize].as_str(),
+            kind,
+            "{access}",
+        );
+        assert_eq!(
+            modifier_legend
+                .get_modifiers(tokens[0].token_modifiers_bitset)
+                .iter()
+                .any(|modifier| modifier.as_str() == "readonly"),
+            readonly,
+            "{access}",
+        );
+    }
+}
+
 // An explicit `TypeAlias` is a class, like other type aliases.
 #[test]
 fn explicit_type_alias_test() {
