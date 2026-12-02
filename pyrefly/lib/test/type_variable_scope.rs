@@ -229,63 +229,44 @@ class Legacy(Generic[T]):
 "#,
 );
 
-// Class headers use the enclosing class context, not the class being declared.
+// Keep declaration-scoped Self consistent across defaults, bounds, and access paths.
 testcase!(
-    test_class_parameter_self_default_scope,
+    test_self_scope_consistency,
     r#"
-from typing import Self, reveal_type
+from typing import Generic, Self, TypeVar, assert_type, reveal_type
 
 class Desc[R]:
     def __get__(self, obj: object, owner: type) -> R: ...
 
 class Outer:
+    # Headers use the enclosing Self. Reading an inner member must not retarget it.
     class C[T, U = Self]:
         attr: Desc[U] = Desc()
         def value(self) -> U: ...
+        # A method's own Self still follows the inner receiver.
         def clone[R = Self](self) -> R: ...
 
-reveal_type(Outer.C.attr)  # E: revealed type: Self@Outer
-reveal_type(Outer.C[int].attr)  # E: revealed type: U
-reveal_type(Outer.C[int]().attr)  # E: revealed type: Self@Outer
-reveal_type(Outer.C[int]().value())  # E: revealed type: Self@Outer
-reveal_type(Outer.C[int]().clone())  # E: revealed type: Self@Outer.C
-"#,
-);
+    class Bound[T: Self]:
+        attr: Desc[T] = Desc()
 
-testcase!(
-    test_legacy_class_parameter_self_default_scope,
-    r#"
-from typing import Generic, Self, TypeVar, assert_type
-
-class Desc[R]:
-    def __get__(self, obj: object, owner: type) -> R: ...
-
-class Outer:
-    def verify(self) -> None:
+    def verify_legacy(self) -> None:
         T = TypeVar("T")
         U = TypeVar("U", default=Self)
         class Legacy(Generic[T, U]):
             attr: Desc[U] = Desc()
         assert_type(Legacy.attr, Self)
         assert_type(Legacy[int]().attr, Self)
-"#,
-);
 
-// A bound from the enclosing class must still constrain the descriptor's result.
-testcase!(
-    test_class_parameter_self_bound_descriptor,
-    r#"
-from typing import Self
+# Class and instance reads agree on the declaration's Self; method Self is distinct.
+reveal_type(Outer.C.attr)  # E: revealed type: Self@Outer
+reveal_type(Outer.C[int].attr)  # E: revealed type: U
+reveal_type(Outer.C[int]().attr)  # E: revealed type: Self@Outer
+reveal_type(Outer.C[int]().value())  # E: revealed type: Self@Outer
+reveal_type(Outer.C[int]().clone())  # E: revealed type: Self@Outer.C
 
-class Desc[R]:
-    def __get__(self, obj: object, owner: type) -> R: ...
-
-class Outer:
-    class C[T: Self]:
-        attr: Desc[T] = Desc()
-
+# Preserve the enclosing bound so the descriptor result is assignable to Outer.
 def read() -> Outer:
-    return Outer.C.attr
+    return Outer.Bound.attr
 "#,
 );
 

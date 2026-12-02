@@ -2176,6 +2176,11 @@ impl Type {
     }
 
     /// Bind member Self without rebinding class parameters' declaration-scoped bounds/defaults.
+    ///
+    /// Class parameter metadata keeps the enclosing Self chosen at declaration, whereas a
+    /// method's Self follows its receiver. See `test_self_scope_consistency` in
+    /// `pyrefly/lib/test/type_variable_scope.rs` for Python examples of defaults, bounds, and
+    /// class/instance reads that must agree on that distinction.
     pub fn subst_self_type_mut(&mut self, replacement: &Type) {
         match self {
             Type::SelfType(_) => *self = replacement.clone(),
