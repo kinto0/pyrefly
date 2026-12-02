@@ -27,6 +27,7 @@ use crate::types::callable::Callable;
 use crate::types::callable::Params;
 use crate::types::class::Class;
 use crate::types::env::TypeEnv;
+use crate::types::function::FuncDefId;
 use crate::types::function::FuncMetadata;
 use crate::types::quantified::Quantified;
 use crate::types::tuple::Tuple;
@@ -68,7 +69,7 @@ impl VarianceMap {
 #[derive(Clone, Copy)]
 enum VarianceSource<'a> {
     Base(Option<usize>),
-    Method(&'a Name, Option<&'a FuncMetadata>),
+    Method(&'a Name, Option<&'a FuncDefId>),
     DataField(&'a Name),
 }
 
@@ -615,7 +616,16 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                     context,
                     on_edge,
                     &mut |q, state| {
-                        on_var(q, state, VarianceSource::Method(name, signature.metadata))
+                        on_var(
+                            q,
+                            state,
+                            VarianceSource::Method(
+                                name,
+                                signature
+                                    .metadata
+                                    .and_then(|metadata| metadata.kind.as_func_def_id()),
+                            ),
+                        )
                     },
                 );
             }
@@ -964,12 +974,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     ) -> Option<TextRange> {
         match source {
             VarianceSource::Base(position) => position.map(|i| self.class_base_range(class, i)),
-            VarianceSource::Method(name, metadata) => {
-                metadata.and_then(|m| self.func_def_range(m)).or_else(|| {
+            VarianceSource::Method(name, metadata) => metadata
+                .and_then(|id| self.bindings().function_def_range(id.def_index))
+                .or_else(|| {
                     self.get_class_fields(class)
                         .and_then(|fields| fields.field_decl_range(name))
-                })
-            }
+                }),
             VarianceSource::DataField(name) => self
                 .get_class_fields(class)
                 .and_then(|fields| fields.field_decl_range(name)),
