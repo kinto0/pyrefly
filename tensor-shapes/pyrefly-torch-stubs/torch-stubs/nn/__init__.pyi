@@ -300,6 +300,17 @@ class Embedding[NUM_EMB: IntVar, EMB_DIM: IntVar](Module):
         device: Any = None,
         dtype: Any = None,
     ) -> None: ...
+    @classmethod
+    def from_pretrained[N: IntVar, D: IntVar](
+        cls,
+        embeddings: Tensor[[N, D]],
+        freeze: bool = True,
+        padding_idx: int | None = None,
+        max_norm: float | None = None,
+        norm_type: float = 2.0,
+        scale_grad_by_freq: bool = False,
+        sparse: bool = False,
+    ) -> Embedding[N, D]: ...
 
     # 1D input: [T] -> [T, EMB_DIM]
     @overload
