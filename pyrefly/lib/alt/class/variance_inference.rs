@@ -667,27 +667,53 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
         &self,
         mode: VarianceMode<'_>,
         ty: &Type,
-        name: &Name,
+        member: (&Name, bool),
         context: SignatureContext,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState, VarianceSource<'_>),
     ) {
         if let Type::Union(union) = ty {
-            for arm in self.variance_union_members(mode, &union.members) {
-                self.on_member(mode, arm, name, SignatureContext::UnionArm, on_edge, on_var);
+            if member.1 {
+                for arm in self.variance_union_members(mode, &union.members) {
+                    self.on_member(
+                        mode,
+                        arm,
+                        member,
+                        SignatureContext::UnionArm,
+                        on_edge,
+                        on_var,
+                    );
+                }
+            } else {
+                // Do not let an omitted data arm absorb a callable before classifying it.
+                for arm in &union.members {
+                    self.on_member(
+                        mode,
+                        arm,
+                        member,
+                        SignatureContext::UnionArm,
+                        on_edge,
+                        on_var,
+                    );
+                }
             }
             return;
         }
         let mut signatures = ty.toplevel_callable_views().peekable();
+        let (name, include_data) = member;
         if signatures.peek().is_none() {
             // A non-callable branch is data, even when a sibling has a method signature.
-            self.on_type(
-                mode,
-                VariancePath::grounded(DirectionalVariance::Covariant),
-                ty,
-                on_edge,
-                &mut |q, state| on_var(q, state, VarianceSource::DataField(Cow::Borrowed(name))),
-            );
+            if include_data {
+                self.on_type(
+                    mode,
+                    VariancePath::grounded(DirectionalVariance::Covariant),
+                    ty,
+                    on_edge,
+                    &mut |q, state| {
+                        on_var(q, state, VarianceSource::DataField(Cow::Borrowed(name)))
+                    },
+                );
+            }
         } else {
             for signature in signatures {
                 self.on_callable(
@@ -716,7 +742,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
             self.on_member(
                 mode,
                 &getter,
-                name,
+                member,
                 SignatureContext::Member,
                 on_edge,
                 on_var,
@@ -727,6 +753,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
     fn on_class(
         &self,
         mode: VarianceMode<'_>,
+        without_data_fields: Option<&Class>,
         class: &Class,
         on_edge: &mut impl FnMut(&Class, &Quantified) -> InferenceState,
         on_var: &mut dyn FnMut(&Quantified, InferenceState, VarianceSource<'_>),
@@ -764,9 +791,18 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
 
             match field.variance_inference() {
                 ClassFieldVariance::Method(ty) | ClassFieldVariance::Property(ty) => {
-                    self.on_member(mode, ty, name, SignatureContext::Member, on_edge, on_var);
+                    self.on_member(
+                        mode,
+                        ty,
+                        (name, without_data_fields != Some(class)),
+                        SignatureContext::Member,
+                        on_edge,
+                        on_var,
+                    );
                 }
-                ClassFieldVariance::Field { ty, read_only } => {
+                ClassFieldVariance::Field { ty, read_only }
+                    if without_data_fields != Some(class) =>
+                {
                     let variance = if is_private_field(name) || read_only || field.is_final() {
                         DirectionalVariance::Covariant
                     } else {
@@ -782,6 +818,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                         },
                     );
                 }
+                ClassFieldVariance::Field { .. } => {}
             }
         }
     }
@@ -815,11 +852,16 @@ fn check_typevar(
 }
 
 impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
-    fn infer_variance(&self, class: &Class, initial: InferenceMap) -> VarianceEnv {
+    fn infer_variance(
+        &self,
+        without_data_fields: Option<&Class>,
+        class: &Class,
+        initial: InferenceMap,
+    ) -> VarianceEnv {
         let mut env = VarianceEnv::new();
         env.insert(class.dupe(), initial);
-        self.discover_variance_classes(class, &mut env);
-        self.variance_fixpoint(&mut env, VariancePhase::Structural);
+        self.discover_variance_classes(without_data_fields, class, &mut env);
+        self.variance_fixpoint(without_data_fields, &mut env, VariancePhase::Structural);
 
         // At convergence, provisional directions are real inputs to argument comparison.
         // An unanswered slot still compares invariantly when used as a nominal argument.
@@ -838,15 +880,21 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
         }
         if nominal {
-            self.variance_fixpoint(&mut env, VariancePhase::Nominal);
+            self.variance_fixpoint(without_data_fields, &mut env, VariancePhase::Nominal);
         }
         env
     }
 
     // Discover all peers before taking evidence so every recursive slot starts in the same round.
-    fn discover_variance_classes(&self, class: &Class, env: &mut VarianceEnv) {
+    fn discover_variance_classes(
+        &self,
+        without_data_fields: Option<&Class>,
+        class: &Class,
+        env: &mut VarianceEnv,
+    ) {
         self.on_class(
             VarianceMode::Infer,
+            without_data_fields,
             class,
             &mut |dependency, _| {
                 if !env.contains_key(dependency) {
@@ -855,7 +903,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     let needs_inference = !initial.is_empty();
                     env.insert(dependency.dupe(), initial);
                     if needs_inference {
-                        self.discover_variance_classes(dependency, env);
+                        self.discover_variance_classes(without_data_fields, dependency, env);
                     }
                 }
                 InferenceState::Unresolved
@@ -864,7 +912,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         );
     }
 
-    fn variance_fixpoint(&self, env: &mut VarianceEnv, phase: VariancePhase) {
+    fn variance_fixpoint(
+        &self,
+        without_data_fields: Option<&Class>,
+        env: &mut VarianceEnv,
+        phase: VariancePhase,
+    ) {
         loop {
             let mut next = VarianceEnv::with_capacity(env.len());
             for (cls, prior) in env.iter() {
@@ -876,6 +929,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     };
                     self.on_class(
                         VarianceMode::Infer,
+                        without_data_fields,
                         cls,
                         &mut on_edge,
                         &mut |q, state, _| {
@@ -940,7 +994,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let env = if initial.is_empty() {
             VarianceEnv::new()
         } else {
-            self.infer_variance(class, initial)
+            self.infer_variance(None, class, initial)
         };
         let inferred = env.get(class);
         let mut result = SmallMap::new();
@@ -959,6 +1013,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
 
     fn variance_requirements(
         &self,
+        without_data_fields: Option<&Class>,
         class: &Class,
         tparams: &TParams,
         coefficients: &VarianceEnv,
@@ -982,6 +1037,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             .collect();
         self.on_class(
             VarianceMode::Infer,
+            without_data_fields,
             class,
             &mut |dependency, param| {
                 Self::edge_variance(
@@ -1011,8 +1067,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         if !errors.is_active() {
             return;
         }
-        let env = self.infer_variance(class, initial_inference_map(Some(tparams)));
-        let required = self.variance_requirements(class, tparams, &env);
+        let env = self.infer_variance(None, class, initial_inference_map(Some(tparams)));
+        let required = self.variance_requirements(None, class, tparams, &env);
         for param in tparams.iter().filter(|p| {
             p.kind() == QuantifiedKind::TypeVar && p.variance() == PreInferenceVariance::Invariant
         }) {
