@@ -1503,3 +1503,94 @@ def widen(explicit: Explicit[int], unbound: Unbound[int]) -> None:
     b: Unbound[object] = unbound
 "#,
 );
+
+// An explicitly variant parameter is contradicted by particular uses, so each one is
+// reported where it appears rather than once on the class.
+testcase!(
+    test_declared_variance_reports_each_bad_use,
+    r#"
+from typing import Generic, TypeVar
+
+T_co = TypeVar("T_co", covariant=True)
+T_contra = TypeVar("T_contra", contravariant=True)
+
+class TwoBadMethods(Generic[T_co]):
+    def first(self, value: T_co) -> None: ...  # E: is used in contravariant position
+    def second(self, value: T_co) -> None: ...  # E: is used in contravariant position
+
+class BadReturn(Generic[T_contra]):
+    def get(self) -> T_contra: ...  # E: is used in covariant position
+"#,
+);
+
+// Suppressing one offending member must not hide an independent offending member.
+testcase!(
+    test_declared_variance_bad_use_ignore_is_per_site,
+    r#"
+from typing import Generic, TypeVar
+
+T_co = TypeVar("T_co", covariant=True)
+
+class OneIgnored(Generic[T_co]):
+    # pyrefly: ignore
+    def first(self, value: T_co) -> None: ...
+    def second(self, value: T_co) -> None: ...  # E: is used in contravariant position
+"#,
+);
+
+// Overload arms are separate definitions, so only the offending arm is reported.
+testcase!(
+    test_declared_variance_bad_use_per_overload,
+    r#"
+from typing import Generic, TypeVar, overload
+
+T_co = TypeVar("T_co", covariant=True)
+
+class Overloaded(Generic[T_co]):
+    @overload
+    def m(self, value: T_co) -> None: ...  # E: is used in contravariant position
+    @overload
+    def m(self, value: int) -> None: ...
+    def m(self, value) -> None: ...
+"#,
+);
+
+// A member that mentions the parameter in both directions is one offending use.
+testcase!(
+    test_declared_variance_bad_use_coalesces_per_member,
+    r#"
+from typing import Generic, TypeVar
+
+T_co = TypeVar("T_co", covariant=True)
+
+class BothDirections(Generic[T_co]):
+    def round_trip(self, value: T_co) -> T_co: ...  # E: is used in
+"#,
+);
+
+// Data fields constrain inference but are not themselves validated at this stage.
+testcase!(
+    test_declared_variance_data_fields_unchecked,
+    r#"
+from typing import Generic, TypeVar
+
+T_co = TypeVar("T_co", covariant=True)
+
+class TwoBadFields(Generic[T_co]):
+    first: T_co
+    second: T_co
+"#,
+);
+
+// Advice for an invariant protocol parameter stays on the class: no use contradicts it.
+testcase!(
+    test_invariant_protocol_advice_stays_on_class,
+    r#"
+from typing import Protocol, TypeVar
+
+T = TypeVar("T")
+
+class Readable(Protocol[T]):  # E: could be covariant
+    def get(self) -> T: ...
+"#,
+);

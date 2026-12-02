@@ -321,3 +321,37 @@ $ SARIF_TEST=$(dirname $TEST_PY)/test/sarif && \
 > diff -u $TMPDIR/expected.sarif $TMPDIR/actual.sarif
 [0]
 ```
+
+## Protocol variance advice includes its supporting member
+
+```scrut
+$ cat > "$TMPDIR/protocol_variance.py" <<'PY'
+> from typing import ParamSpec, Protocol, TypeVar
+> T = TypeVar("T")
+> U = TypeVar("U", infer_variance=True)
+> P = ParamSpec("P")
+>
+> class FieldAdvice(Protocol[T]):
+>     _value: T
+>
+> class MethodAdvice(Protocol[T, U]):
+>     def get(self) -> tuple[T, U]: ...
+>
+> class InferredOnly[X](Protocol):
+>     def get(self) -> X: ...
+>
+> class ParamSpecOnly(Protocol[P]):
+>     def call(self, *args: P.args, **kwargs: P.kwargs) -> None: ...
+> PY
+> $PYREFLY check --preset default --python-version 3.13 --skip-interpreter-query --output=json:"$TMPDIR/protocol_variance.json" "$TMPDIR/protocol_variance.py"
+```
+
+```scrut
+$ "$JQ" -r '.errors[] | .name, .description' "$TMPDIR/protocol_variance.json"
+variance-mismatch
+Type variable `T` in class `FieldAdvice` is declared as invariant, but could be covariant based on its usage
+  Data field `_value` uses this type variable in covariant position
+variance-mismatch
+Type variable `T` in class `MethodAdvice` is declared as invariant, but could be covariant based on its usage
+  Member `get` uses this type variable in covariant position
+```

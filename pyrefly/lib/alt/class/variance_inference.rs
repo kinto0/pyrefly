@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use std::borrow::Cow;
 use std::fmt;
 
 use dupe::Dupe;
@@ -69,11 +70,71 @@ impl VarianceMap {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, PartialEq, Eq)]
 enum VarianceSource<'a> {
     Base(Option<usize>),
-    Method(&'a Name, Option<&'a FuncDefId>),
-    DataField(&'a Name),
+    Method(Cow<'a, Name>, Option<Cow<'a, FuncDefId>>),
+    DataField(Cow<'a, Name>),
+}
+
+impl VarianceSource<'_> {
+    fn into_owned(self) -> VarianceSource<'static> {
+        match self {
+            Self::Base(position) => VarianceSource::Base(position),
+            Self::Method(name, metadata) => VarianceSource::Method(
+                Cow::Owned(name.into_owned()),
+                metadata.map(|metadata| Cow::Owned(metadata.into_owned())),
+            ),
+            Self::DataField(name) => VarianceSource::DataField(Cow::Owned(name.into_owned())),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct VarianceWitness {
+    source: VarianceSource<'static>,
+    variance: Variance,
+}
+
+struct VarianceRequirement {
+    variance: Variance,
+    covariant: Option<VarianceWitness>,
+    contravariant: Option<VarianceWitness>,
+}
+
+impl VarianceRequirement {
+    fn witnesses(&self) -> impl Iterator<Item = &VarianceWitness> {
+        self.covariant.iter().chain(
+            self.contravariant
+                .iter()
+                .filter(|witness| self.covariant.as_ref() != Some(*witness)),
+        )
+    }
+
+    fn record(&mut self, variance: Variance, source: VarianceSource<'_>) {
+        self.variance = self.variance.union(variance);
+        // Keep the first witness per direction, preferring a directional use over an invariant one.
+        let covariant = matches!(variance, Variance::Covariant | Variance::Invariant)
+            && self.covariant.as_ref().is_none_or(|site| {
+                site.variance == Variance::Invariant && variance == Variance::Covariant
+            });
+        let contravariant = matches!(variance, Variance::Contravariant | Variance::Invariant)
+            && self.contravariant.as_ref().is_none_or(|site| {
+                site.variance == Variance::Invariant && variance == Variance::Contravariant
+            });
+        if covariant || contravariant {
+            let witness = VarianceWitness {
+                variance,
+                source: source.into_owned(),
+            };
+            if covariant {
+                self.covariant = Some(witness.clone());
+            }
+            if contravariant {
+                self.contravariant = Some(witness);
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -599,7 +660,7 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                 VariancePath::grounded(DirectionalVariance::Covariant),
                 ty,
                 on_edge,
-                &mut |q, state| on_var(q, state, VarianceSource::DataField(name)),
+                &mut |q, state| on_var(q, state, VarianceSource::DataField(Cow::Borrowed(name))),
             );
         } else {
             for signature in signatures {
@@ -614,10 +675,11 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                             q,
                             state,
                             VarianceSource::Method(
-                                name,
+                                Cow::Borrowed(name),
                                 signature
                                     .metadata
-                                    .and_then(|metadata| metadata.kind.as_func_def_id()),
+                                    .and_then(|metadata| metadata.kind.as_func_def_id())
+                                    .map(Cow::Borrowed),
                             ),
                         )
                     },
@@ -689,7 +751,9 @@ impl<Ans: LookupAnswer> AnswersSolver<'_, '_, Ans> {
                         VariancePath::grounded(variance),
                         ty,
                         on_edge,
-                        &mut |q, state| on_var(q, state, VarianceSource::DataField(name)),
+                        &mut |q, state| {
+                            on_var(q, state, VarianceSource::DataField(Cow::Borrowed(name)))
+                        },
                     );
                 }
             }
@@ -872,12 +936,21 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         class: &Class,
         tparams: &TParams,
         coefficients: &VarianceEnv,
-    ) -> SmallMap<Quantified, Variance> {
+    ) -> SmallMap<Quantified, VarianceRequirement> {
         // Only inferred coefficients participate in the fixpoint. Read usage requirements once
         // against its final result so provisional directions do not become diagnostic evidence.
         let mut required: SmallMap<_, _> = tparams
             .iter()
-            .map(|param| (param.clone(), Variance::Bivariant))
+            .map(|param| {
+                (
+                    param.clone(),
+                    VarianceRequirement {
+                        variance: Variance::Bivariant,
+                        covariant: None,
+                        contravariant: None,
+                    },
+                )
+            })
             .collect();
         self.on_class(
             VarianceMode::Infer,
@@ -891,10 +964,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     VariancePhase::Nominal,
                 )
             },
-            &mut |param, state, _| {
+            &mut |param, state, source| {
                 if let Some(requirement) = required.get_mut(param) {
                     let variance = state.effective();
-                    *requirement = requirement.union(variance);
+                    requirement.record(variance, source);
                 }
             },
         );
@@ -918,17 +991,29 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             let requirement = required
                 .get(param)
                 .expect("the readout includes every root parameter");
-            let suggested = match *requirement {
+            let suggested = match requirement.variance {
                 Variance::Invariant => continue,
                 Variance::Bivariant => Variance::Covariant,
                 variance => variance,
             };
             let name = param.name();
             let class_name = class.name(self);
-            self.error(
-                errors, class.range(self), ErrorKind::VarianceMismatch,
+            let mut error = errors.error_builder(
+                class.range(self), ErrorKind::VarianceMismatch,
                 format!("Type variable `{name}` in class `{class_name}` is declared as invariant, but could be {suggested} based on its usage"),
             );
+            for witness in requirement.witnesses() {
+                let (range, subject) = self.variance_witness(class, &witness.source);
+                let detail = format!(
+                    "{subject} uses this type variable in {} position",
+                    witness.variance
+                );
+                if let Some(range) = range {
+                    error = error.with_annotation(range, detail.clone());
+                }
+                error = error.with_detail(detail);
+            }
+            error.emit();
         }
     }
 
@@ -981,7 +1066,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             let (ty, _, _) = field.for_variance_inference();
             if ty.is_toplevel_callable() {
                 let range = self
-                    .variance_source_range(class, VarianceSource::Method(name, None))
+                    .variance_source_range(class, VarianceSource::Method(Cow::Borrowed(name), None))
                     .unwrap_or_else(|| class.range(self));
                 self.check_method_shallow(ty, range, &mut violations);
             }
@@ -1004,11 +1089,11 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 .and_then(|id| self.bindings().function_def_range(id.def_index))
                 .or_else(|| {
                     self.get_class_fields(class)
-                        .and_then(|fields| fields.field_decl_range(name))
+                        .and_then(|fields| fields.field_decl_range(&name))
                 }),
             VarianceSource::DataField(name) => self
                 .get_class_fields(class)
-                .and_then(|fields| fields.field_decl_range(name)),
+                .and_then(|fields| fields.field_decl_range(&name)),
         }
     }
 
@@ -1132,6 +1217,32 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     }
                 }
             }
+        }
+    }
+
+    fn variance_witness(
+        &self,
+        class: &Class,
+        source: &VarianceSource<'_>,
+    ) -> (Option<TextRange>, String) {
+        let field_range = |name: &Name| {
+            self.get_class_fields(class)
+                .and_then(|fields| fields.field_decl_range(name))
+        };
+        match source {
+            VarianceSource::Base(position) => (
+                position.map(|i| self.class_base_range(class, i)),
+                "Base class".to_owned(),
+            ),
+            VarianceSource::Method(name, metadata) => (
+                metadata
+                    .as_deref()
+                    .filter(|func| func.cls.as_ref() == Some(class))
+                    .and_then(|func| self.bindings().function_def_range(func.def_index))
+                    .or_else(|| field_range(name)),
+                format!("Member `{name}`"),
+            ),
+            VarianceSource::DataField(name) => (field_range(name), format!("Data field `{name}`")),
         }
     }
 }
