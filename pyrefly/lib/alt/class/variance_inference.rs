@@ -112,15 +112,6 @@ enum DirectionalVariance {
 }
 
 impl DirectionalVariance {
-    /// Match generic comparison, where an answered no-evidence result is invariant consistency.
-    fn from_effective(variance: Variance) -> Self {
-        match variance {
-            Variance::Covariant => Self::Covariant,
-            Variance::Contravariant => Self::Contravariant,
-            Variance::Invariant | Variance::Bivariant => Self::Invariant,
-        }
-    }
-
     fn from_direction(variance: Variance) -> Self {
         match variance {
             Variance::Covariant => Self::Covariant,
@@ -839,9 +830,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 .unwrap_or_else(|| InferenceState::from_quantified(param));
             match phase {
                 VariancePhase::Structural => state,
-                VariancePhase::Nominal => {
-                    InferenceState::Grounded(DirectionalVariance::from_effective(state.effective()))
-                }
+                VariancePhase::Nominal => InferenceState::Grounded(
+                    state.direction().unwrap_or(DirectionalVariance::Invariant),
+                ),
             }
         };
         // Declarations attached to a type application can be stale after incremental edits.
@@ -857,18 +848,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             .iter()
             .filter(|param| param.name() == current.name())
             .map(variance)
-            .fold(InferenceState::Unresolved, |left, right| {
-                match (left, right, phase) {
-                    (
-                        InferenceState::Grounded(a),
-                        InferenceState::Grounded(b),
-                        VariancePhase::Nominal,
-                    ) => InferenceState::Grounded(DirectionalVariance::from_direction(
-                        Variance::from(a).union(b.into()),
-                    )),
-                    _ => left.merge(right),
-                }
-            })
+            .fold(InferenceState::Unresolved, InferenceState::merge)
     }
 
     fn variance_map(&self, class: &Class, infer_declared: bool) -> VarianceMap {
