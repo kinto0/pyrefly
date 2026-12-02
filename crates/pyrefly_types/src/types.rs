@@ -2307,6 +2307,24 @@ impl Type {
         }
     }
 
+    /// Deprecation applied by this decorator value. An explicit instance annotation
+    /// preserves the effect even when it no longer carries the configured message.
+    pub fn configured_deprecation(&self) -> Option<Deprecation> {
+        match self {
+            Type::CallWithMetadata(call) => match &call.metadata {
+                CallMetadata::Deprecated(deprecation) => Some(deprecation.clone()),
+                CallMetadata::Keywords(_) => None,
+            },
+            Type::ClassType(cls)
+                if cls.is(KnownClass::WarningsDeprecated)
+                    || cls.is(KnownClass::TypingExtensionsDeprecated) =>
+            {
+                Some(Deprecation::new(None))
+            }
+            _ => None,
+        }
+    }
+
     pub fn function_deprecation(&self) -> Option<&Deprecation> {
         self.toplevel_func_metadata()
             .and_then(|meta| meta.flags.deprecation.as_deref())

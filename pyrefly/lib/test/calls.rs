@@ -1886,7 +1886,6 @@ schema.update(
 
 // https://github.com/pyrefly-org/pyrefly/issues/5747
 testcase!(
-    bug = "Configured deprecated decorators lose their metadata",
     test_deprecated_reused_functions,
     r#"
 from typing import LiteralString, assert_type
@@ -1900,8 +1899,8 @@ assert_type(mark.message, LiteralString)
 deprecated(1)  # E: Argument `Literal[1]` is not assignable to parameter `message`
 
 def original(x: int) -> int: ...
-known_message = mark(original)
-assert_type(known_message(1), int)
+known_message = mark(original)  # E: Use new instead
+assert_type(known_message(1), int)  # E: Use new instead
 
 @mark
 def first(x: int) -> int: ...
@@ -1909,9 +1908,9 @@ def first(x: int) -> int: ...
 @alias
 def second(x: str) -> str: ...
 
-assert_type(first(1), int)
-assert_type(second("x"), str)
-first("x")  # E: Argument `Literal['x']` is not assignable to parameter `x` with type `int`
+assert_type(first(1), int)  # E: Use new instead
+assert_type(second("x"), str)  # E: Use new instead
+first("x")  # E: Use new instead # E: Argument `Literal['x']` is not assignable to parameter `x` with type `int`
 
 def current(x: int) -> int: ...
 assert_type(current(1), int)
@@ -1919,7 +1918,6 @@ assert_type(current(1), int)
 );
 
 testcase!(
-    bug = "Configured deprecated decorators lose their metadata",
     test_deprecated_reused_classes_and_methods,
     r#"
 from typing import assert_type
@@ -1932,7 +1930,7 @@ class Old:
     def method(self, x: int) -> int: ...
     def self_reference(self) -> "Old": ...
 
-class Child(Old): ...
+class Child(Old): ...  # E: Use new instead
 
 class Current:
     @mark
@@ -1946,17 +1944,16 @@ class Current:
     @mark
     def static_method(x: int) -> int: ...
 
-old = Old()
+old = Old()  # E: Use new instead
 assert_type(old.method(1), int)
 current = Current()
-assert_type(current.instance(1), int)
-assert_type(Current.class_method(1), int)
-assert_type(Current.static_method(1), int)
+assert_type(current.instance(1), int)  # E: Use new instead
+assert_type(Current.class_method(1), int)  # E: Use new instead
+assert_type(Current.static_method(1), int)  # E: Use new instead
 "#,
 );
 
 testcase!(
-    bug = "Configured deprecated decorators lose their metadata",
     test_deprecated_reused_imported_decorator,
     TestEnv::one(
         "decorators",
@@ -1975,13 +1972,12 @@ def old(x: int) -> int: ...
 @mark
 class Old: ...
 
-assert_type(old(1), int)
-Old()
+assert_type(old(1), int)  # E: Use new instead
+Old()  # E: Use new instead
 "#,
 );
 
 testcase!(
-    bug = "Configured deprecated decorators lose their metadata",
     test_deprecated_reused_overload,
     TestEnv::one(
         "library",
@@ -2005,12 +2001,11 @@ def choose(x: int | str) -> int | str:
 from library import choose
 from typing import assert_type
 assert_type(choose("ok"), str)
-assert_type(choose(1), int)
+assert_type(choose(1), int)  # E: Only int is deprecated
 "#,
 );
 
 testcase!(
-    bug = "Configured deprecated decorators lose their metadata",
     test_deprecated_reused_annotation_and_call,
     r#"
 from typing import LiteralString, assert_type
@@ -2027,10 +2022,10 @@ def old(x: int) -> int: ...
 def other(x: int) -> int: ...
 
 def original(x: int) -> int: ...
-wrapped = unknown_message(original)
-assert_type(old(1), int)
-assert_type(other(1), int)
-assert_type(wrapped(1), int)
+wrapped = unknown_message(original)  # E: `original` is deprecated
+assert_type(old(1), int)  # E: `old` is deprecated
+assert_type(other(1), int)  # E: `other` is deprecated
+assert_type(wrapped(1), int)  # E: `original` is deprecated
 assert_type(original(1), int)
 
 class Marker:

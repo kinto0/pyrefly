@@ -1140,7 +1140,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         {
             let decorator = Decorator {
                 ty: callee.clone(),
-                deprecation: None,
+                deprecation: callee.configured_deprecation(),
             };
             let special_decorator = self.get_special_decorator(&decorator)?;
             // Class-body property inference has its own path; factories retain their nominal result.

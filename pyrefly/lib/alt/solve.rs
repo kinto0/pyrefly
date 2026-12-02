@@ -7862,10 +7862,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let mut ty = self.expr_infer(&x.expr, errors);
         self.pin_all_placeholder_types(&mut ty, true, x.expr.range(), errors);
         self.expand_mut(&mut ty);
-        Decorator {
-            ty,
-            deprecation: x.deprecation.as_deref().cloned(),
-        }
+        let deprecation = x
+            .deprecation
+            .as_deref()
+            .cloned()
+            .or_else(|| ty.configured_deprecation());
+        Decorator { ty, deprecation }
     }
 
     pub fn solve_decorated_function(
