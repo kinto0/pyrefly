@@ -758,6 +758,15 @@ pub enum CalleeKind {
     Class(ClassKind),
 }
 
+/// A raw callable signature and the scope in which it is used.
+pub struct CallableView<'a> {
+    pub callable: &'a Callable,
+    pub binders: Option<&'a Arc<TParams>>,
+    pub metadata: Option<&'a FuncMetadata>,
+    /// The receiver is bound, but still present in the raw signature.
+    pub bound: bool,
+}
+
 /// Small helper for `transform_toplevel_callable_signatures`
 enum FunctionTransform {
     Function(Function),
@@ -2347,39 +2356,63 @@ impl Type {
             .is_some_and(|meta| meta.flags.has_final_decoration)
     }
 
-    /// Get this type's signatures with type parameters if it is a callable. Note that we do *not*
-    /// recurse into the type to find nested callable types.
-    /// Keep in sync with `Type::transform_toplevel_callable_signatures`.
+    /// Get this type's signatures with type parameters, without descending into nested types.
     pub fn toplevel_callable_signatures(
         &self,
     ) -> impl Iterator<Item = (&Callable, Option<&Arc<TParams>>)> {
-        let (one, overloads): (Option<(&Callable, Option<&Arc<TParams>>)>, &[OverloadType]) =
-            match self {
-                Type::Callable(callable) => (Some((callable, None)), &[]),
-                Type::Forall(forall) => match &forall.body {
-                    Forallable::Callable(callable) => {
-                        (Some((callable, Some(&forall.tparams))), &[])
-                    }
-                    Forallable::Function(func) => {
-                        (Some((&func.signature, Some(&forall.tparams))), &[])
-                    }
-                    _ => (None, &[]),
-                },
-                Type::Function(func) => (Some((&func.signature, None)), &[]),
-                Type::BoundMethod(bm) => match &bm.func {
-                    BoundMethodType::Function(func) => (Some((&func.signature, None)), &[]),
-                    BoundMethodType::Forall(forall) => {
-                        (Some((&forall.body.signature, Some(&forall.tparams))), &[])
-                    }
-                    BoundMethodType::Overload(overload) => (None, overload.signatures.as_ref()),
-                },
-                Type::Overload(overload) => (None, overload.signatures.as_ref()),
-                _ => (None, &[]),
-            };
-        one.into_iter().chain(overloads.iter().map(|o| match o {
-            OverloadType::Function(func) => (&func.signature, None),
-            OverloadType::Forall(forall) => (&forall.body.signature, Some(&forall.tparams)),
-        }))
+        self.toplevel_callable_views()
+            .map(|view| (view.callable, view.binders))
+    }
+
+    /// Borrow this type's signatures without descending into nested types.
+    /// Keep in sync with `Type::transform_toplevel_callable_signatures`.
+    pub fn toplevel_callable_views<'a>(&'a self) -> impl Iterator<Item = CallableView<'a>> {
+        let bare = |callable, binders| CallableView {
+            callable,
+            binders,
+            metadata: None,
+            bound: false,
+        };
+        let function = |func: &'a Function, binders, bound| CallableView {
+            callable: &func.signature,
+            binders,
+            metadata: Some(&func.metadata),
+            bound,
+        };
+        let (single, overloads, bound): (Option<_>, &[OverloadType], bool) = match self {
+            Type::Callable(callable) => (Some(bare(callable, None)), &[], false),
+            Type::Function(func) => (Some(function(func, None, false)), &[], false),
+            Type::Forall(forall) => match &forall.body {
+                Forallable::Callable(callable) => {
+                    (Some(bare(callable, Some(&forall.tparams))), &[], false)
+                }
+                Forallable::Function(func) => (
+                    Some(function(func, Some(&forall.tparams), false)),
+                    &[],
+                    false,
+                ),
+                Forallable::TypeAlias(_) => (None, &[], false),
+            },
+            Type::BoundMethod(method) => match &method.func {
+                BoundMethodType::Function(func) => (Some(function(func, None, true)), &[], true),
+                BoundMethodType::Forall(forall) => (
+                    Some(function(&forall.body, Some(&forall.tparams), true)),
+                    &[],
+                    true,
+                ),
+                BoundMethodType::Overload(overload) => (None, overload.signatures.as_ref(), true),
+            },
+            Type::Overload(overload) => (None, overload.signatures.as_ref(), false),
+            _ => (None, &[], false),
+        };
+        single
+            .into_iter()
+            .chain(overloads.iter().map(move |arm| match arm {
+                OverloadType::Function(func) => function(func, None, bound),
+                OverloadType::Forall(forall) => {
+                    function(&forall.body, Some(&forall.tparams), bound)
+                }
+            }))
     }
 
     /// Transform this type if it is a callable. Note that we do *not* recurse into the type to
