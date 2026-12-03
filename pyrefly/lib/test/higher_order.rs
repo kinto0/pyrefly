@@ -2185,7 +2185,6 @@ forward(0, keyword, data='x')
 );
 
 testcase!(
-    bug = "A contextual key prevents matching the captured ParamSpec tail",
     test_overloaded_paramspec_contextual_key,
     r#"
 from asyncio import to_thread
@@ -2203,10 +2202,37 @@ async def check(limit: int) -> None:
     standard = await to_thread(nsmallest, limit, ranked(), key=lambda item: (not item[0], item[1]))
     prefixed = forward(0, nsmallest, limit, ranked(), key=lambda item: (not item[0], item[1]))
     assert_type(standard, list[tuple[bool, str]])
-    assert_type(prefixed, list[tuple[bool, str]])  # E: assert_type(list[_S], list[tuple[bool, str]]) failed
+    assert_type(prefixed, list[tuple[bool, str]])
     assert_type(tuple(v for _, v in standard), tuple[str, ...])
-    unpacked = tuple(v for _, v in prefixed)  # E: Type `object` is not iterable
-    assert_type(unpacked, tuple[str, ...])  # E: assert_type(tuple[Unknown, ...], tuple[str, ...]) failed
+    assert_type(tuple(v for _, v in prefixed), tuple[str, ...])
+    "#,
+);
+
+testcase!(
+    test_overloaded_paramspec_discards_rejected_lambda_hint,
+    r#"
+from collections.abc import Callable, Iterable
+from typing import Any, assert_type, overload
+
+def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
+    return f(*args, **kwargs)
+
+@overload
+def choose(*, key: Callable[[int], str]) -> int: ...
+@overload
+def choose(*, key: Callable[[str], str]) -> str: ...
+def choose(*, key: Any) -> int | str: ...
+
+@overload
+def choose_from[T](*, key: Callable[[T], str], values: Iterable[T]) -> list[T]: ...
+@overload
+def choose_from(*, key: None, values: Iterable[int]) -> list[int]: ...
+def choose_from(*, key: Any, values: Any) -> Any: ...
+
+def check(values: Iterable[str]) -> None:
+    assert_type(forward(0, choose, key=lambda item: assert_type(item, str).upper()), str)
+    result = forward(0, choose_from, key=lambda item: assert_type(item, str).upper(), values=values)
+    assert_type(result, list[str])
     "#,
 );
 

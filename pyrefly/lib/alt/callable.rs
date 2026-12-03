@@ -1321,101 +1321,103 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         // Returns `Err(q)` when the Var resolved to a quantified ParamSpec `q`
         // (forwarding case), meaning the caller should validate that the
         // remaining args are `*P.args` / `**P.kwargs` and stop matching.
-        let var_to_rparams =
-            |var, positional_index: usize| -> Result<Vec<&Param>, Box<Quantified>> {
-                // The prefix is already matched. Do not replay a tail that may still contain
-                // arguments for the prefix (for example, a splat spanning its last parameter).
-                let prefix = params.items();
-                let receiver_count = usize::from(self_arg.is_some());
-                let prefix_args = prefix.len().saturating_sub(receiver_count);
-                if positional_index == prefix.len()
-                    && self.solver().var_is_quantified(var)
-                    && let Some((consumed, remaining)) = args.split_at_checked(prefix_args)
-                    && consumed.iter().all(|arg| matches!(arg, CallArg::Arg(_)))
-                    && prefix.iter().all(|param| match param {
-                        Param::PosOnly(..) => true,
-                        Param::Pos(name, ..) => keywords
-                            .iter()
-                            .all(|kw| kw.arg.is_some_and(|kw_name| kw_name.id != *name)),
-                        _ => false,
+        let var_to_rparams = |var,
+                              positional_index: usize|
+         -> Result<Vec<&Param>, Box<Quantified>> {
+            // The prefix is already matched. Do not replay a tail that may still contain
+            // arguments for the prefix (for example, a splat spanning its last parameter).
+            let prefix = params.items();
+            let receiver_count = usize::from(self_arg.is_some());
+            let prefix_args = prefix.len().saturating_sub(receiver_count);
+            if positional_index == prefix.len()
+                && self.solver().var_is_quantified(var)
+                && let Some((consumed, remaining)) = args.split_at_checked(prefix_args)
+                && consumed.iter().all(|arg| matches!(arg, CallArg::Arg(_)))
+                && prefix.iter().all(|param| match param {
+                    Param::PosOnly(..) => true,
+                    Param::Pos(name, ..) => keywords
+                        .iter()
+                        .all(|kw| kw.arg.is_some_and(|kw_name| kw_name.id != *name)),
+                    _ => false,
+                })
+                && let Some(candidates) = call_context.captured_paramspec(var)
+            {
+                let errors = self.error_collector();
+                let call = CallWithTypes::new();
+                let args = call.vec_call_arg(remaining, self, &errors);
+                let keywords = call.vec_call_keyword(keywords, self, &errors);
+                let concrete = |value: &CallValue| match value.as_type_or_expr() {
+                    TypeOrExpr::Type(ty, _) => !ty.any(|ty| {
+                        matches!(
+                            ty,
+                            Type::Any(_) | Type::Union(_) | Type::Var(_) | Type::Quantified(_)
+                        )
+                    }),
+                    TypeOrExpr::Expr(Expr::Lambda(_)) => true,
+                    TypeOrExpr::Expr(_) => false,
+                };
+                if !errors.has_hard()
+                    && args.iter().all(|arg| match arg {
+                        CallArg::Arg(value) => concrete(value),
+                        CallArg::Star(..) => false,
                     })
-                    && let Some(candidates) = call_context.captured_paramspec(var)
+                    && keywords
+                        .iter()
+                        .all(|kw| kw.arg.is_some() && concrete(&kw.value))
                 {
-                    let errors = self.error_collector();
-                    let call = CallWithTypes::new();
-                    let args = call.vec_call_arg(remaining, self, &errors);
-                    let keywords = call.vec_call_keyword(keywords, self, &errors);
-                    let concrete = |value: &CallValue| match value.as_type_or_expr() {
-                        TypeOrExpr::Type(ty, _) => !ty.any(|ty| {
-                            matches!(
-                                ty,
-                                Type::Any(_) | Type::Union(_) | Type::Var(_) | Type::Quantified(_)
-                            )
-                        }),
-                        TypeOrExpr::Expr(_) => false,
-                    };
-                    if !errors.has_hard()
-                        && args.iter().all(|arg| match arg {
-                            CallArg::Arg(value) => concrete(value),
-                            CallArg::Star(..) => false,
-                        })
-                        && keywords
-                            .iter()
-                            .all(|kw| kw.arg.is_some() && concrete(&kw.value))
-                    {
-                        for (argument, index, params) in candidates {
-                            let candidate = self.heap.mk_param_spec_value(params.clone());
-                            let snapshot = self.solver().snapshot_reachable_vars(&[&candidate]);
-                            let errors = self.error_collector();
-                            self.callable_infer_params(
-                                callable_name,
-                                &params,
-                                None,
-                                None,
-                                &mut None,
-                                &args,
-                                &keywords,
-                                arguments_range,
-                                &errors,
-                                &errors,
-                                context,
-                                &CallContext::outside(),
-                            );
-                            let matched = !errors.has_hard()
-                                && !self.solver().has_new_instantiation_errors(&snapshot);
-                            self.solver().restore_vars(snapshot);
-                            if matched && self.is_subset_eq(&candidate, &var.to_type(self.heap)) {
-                                call_context.select_paramspec_branch(argument, index);
-                                break;
-                            }
+                    for (argument, index, params) in candidates {
+                        let candidate = self.heap.mk_param_spec_value(params.clone());
+                        let errors = self.error_collector();
+                        let matched =
+                            self.probe_call_arguments(&args, &keywords, candidate.clone(), || {
+                                self.callable_infer_params(
+                                    callable_name,
+                                    &params,
+                                    None,
+                                    None,
+                                    &mut None,
+                                    &args,
+                                    &keywords,
+                                    arguments_range,
+                                    &errors,
+                                    &errors,
+                                    context,
+                                    &CallContext::outside(),
+                                );
+                                !errors.has_hard()
+                            });
+                        if matched && self.is_subset_eq(&candidate, &var.to_type(self.heap)) {
+                            call_context.select_paramspec_branch(argument, index);
+                            break;
                         }
                     }
                 }
-                let ps = match self.solver().force_var(var, self) {
-                    Type::ParamSpecValue(ps) => ps,
-                    Type::Any(_) | Type::Ellipsis => ParamList::everything(),
-                    Type::Concatenate(prefix, _) => {
-                        // TODO: handle second component of Type::Concatenate
-                        let ps = ParamList::everything();
-                        ps.prepend_types(&prefix).into_owned()
-                    }
-                    // The ParamSpec Var resolved to another quantified ParamSpec (e.g.,
-                    // one generic helper forwarding `*args: P.args, **kwargs: P.kwargs`
-                    // to another). There are no concrete parameters to contribute;
-                    // the caller must validate the forwarding pattern.
-                    Type::Quantified(q) if q.is_param_spec() => return Err(q),
-                    t => {
-                        error(
-                            call_errors,
-                            arguments_range,
-                            ErrorKind::BadArgumentType,
-                            format!("Expected `{}` to be a ParamSpec value", self.display(t)),
-                        );
-                        ParamList::everything()
-                    }
-                };
-                Ok(param_list_owner.push(ps).items().iter().rev().collect())
+            }
+            let ps = match self.solver().force_var(var, self) {
+                Type::ParamSpecValue(ps) => ps,
+                Type::Any(_) | Type::Ellipsis => ParamList::everything(),
+                Type::Concatenate(prefix, _) => {
+                    // TODO: handle second component of Type::Concatenate
+                    let ps = ParamList::everything();
+                    ps.prepend_types(&prefix).into_owned()
+                }
+                // The ParamSpec Var resolved to another quantified ParamSpec (e.g.,
+                // one generic helper forwarding `*args: P.args, **kwargs: P.kwargs`
+                // to another). There are no concrete parameters to contribute;
+                // the caller must validate the forwarding pattern.
+                Type::Quantified(q) if q.is_param_spec() => return Err(q),
+                t => {
+                    error(
+                        call_errors,
+                        arguments_range,
+                        ErrorKind::BadArgumentType,
+                        format!("Expected `{}` to be a ParamSpec value", self.display(t)),
+                    );
+                    ParamList::everything()
+                }
             };
+            Ok(param_list_owner.push(ps).items().iter().rev().collect())
+        };
         for (argument_index, (arg, is_self_arg)) in self_arg
             .iter()
             .map(|arg| (arg, true))
@@ -2141,6 +2143,20 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         || kwargs.is_none_or(|(_, ty)| ty.is_none())
                     {
                         unexpected_keyword_error(&id.id, id.range);
+                    }
+                    if let Some((NameOrigin::Param, ty @ Type::Callable(_))) = &hint
+                        && let TypeOrExpr::Expr(expr @ Expr::Lambda(_)) = kw.value.as_type_or_expr()
+                    {
+                        // Like a positional lambda, this needs the bounds from other arguments.
+                        argmap.insert(argument, (*ty).clone(), Some(id.id.clone()), None);
+                        deferred_callbacks.push((
+                            CallArgPreEval::Expr(expr, kw.value.argument_cache(), false),
+                            *ty,
+                            Some(&id.id),
+                            kw.range,
+                            argument,
+                        ));
+                        continue;
                     }
                     let tcc: &dyn Fn() -> TypeCheckContext = &|| {
                         TypeCheckContext::of_kind(if has_matching_param {

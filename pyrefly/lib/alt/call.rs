@@ -465,6 +465,23 @@ impl<T> Speculation<T> {
 }
 
 impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
+    /// Check candidate parameters without publishing the candidate's inference effects.
+    pub(super) fn probe_call_arguments(
+        &self,
+        args: &[CallArg],
+        keywords: &[CallKeyword],
+        candidate: Type,
+        check: impl FnOnce() -> bool,
+    ) -> bool {
+        let call = CallSpeculation::new(self, args, keywords, [candidate]);
+        let before = SpeculationState::capture(self, &call);
+        let _lambda_context = self.enter_lambda_binding_context([]);
+        let (matched, _) = self.trace_state().defer_traces(check);
+        let matched = matched && !self.solver().has_new_instantiation_errors(&before.vars);
+        before.restore(self);
+        matched
+    }
+
     /// Materialize traces before restoring caller-owned inference state.
     /// `f` must materialize result types that depend on the attempt's variable assignments.
     fn speculate<T>(&self, call: &CallSpeculation, f: impl FnOnce() -> T) -> Speculation<T> {
