@@ -787,17 +787,14 @@ impl Indexer<'_> {
     }
 
     /// Whether a module referenced from `handle` belongs to the project: it is under the project
-    /// root, and not in a site-packages directory there, such as a virtual environment's. An
-    /// editable install's root holds project code, not installed packages.
+    /// root, and not in an installed package there, such as one in a virtual environment.
     fn in_project(&self, module: &Module, handle: &Handle) -> bool {
         let path = module.path().as_path();
         path.starts_with(self.project_root)
             && !self
                 .transaction
                 .get_config(handle)
-                .iter()
-                .flat_map(|config| config.site_package_path_excluding_editable())
-                .any(|root| path.starts_with(root))
+                .is_some_and(|config| config.is_third_party_path(path, None))
     }
 
     /// The package of a module referenced from `handle`, whose site-packages are searched for
@@ -1113,6 +1110,11 @@ mod tests {
     }
 
     fn index(case: &str) -> Index {
+        index_with(case, |env| env)
+    }
+
+    /// Index a case, with `configure` applied to its environment.
+    fn index_with(case: &str, configure: impl FnOnce(TestEnv) -> TestEnv) -> Index {
         let snapshots = snapshots_dir();
         let input_dir = snapshots.join("input").join(case);
         // Case-local dependencies model a virtual environment inside the project root.
@@ -1141,6 +1143,7 @@ mod tests {
         let env = env
             .with_site_package_paths(vec![site_packages, snapshots.join("site-packages")])
             .with_editable_paths(vec![input_dir.clone()]);
+        let env = configure(env);
         let state = State::new(env.config_finder(), TEST_THREAD_COUNT);
         let mut transaction = state.new_transaction(Require::Exports, None);
         let scip = ScipWriter::new(
@@ -1271,6 +1274,19 @@ mod tests {
                 .iter()
                 .any(|doc| doc.contains("value: str"))
         );
+    }
+
+    #[test]
+    fn site_package_path_containing_search_path_is_project_code() {
+        // The project root is a site-package path but not an editable root. It contains the
+        // search path `src`, so its modules are still project code.
+        let input_dir = snapshots_dir().join("input").join("single_class");
+        let index = index_with("single_class", |env| {
+            env.with_editable_paths(Vec::new())
+                .with_site_package_paths(vec![input_dir.clone()])
+                .with_search_paths(vec![input_dir.join("src")])
+        });
+        assert_eq!(index.documents, self::index("single_class").documents);
     }
 
     #[test]

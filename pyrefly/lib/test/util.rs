@@ -259,6 +259,7 @@ pub struct TestEnv {
     recursion_depth_limit: Option<u32>,
     site_package_path: Vec<PathBuf>,
     editable_path: Vec<PathBuf>,
+    search_path: Vec<PathBuf>,
     implicitly_defined_attribute_error: bool,
     inactive_code_error: bool,
     invalid_format_spec_error: bool,
@@ -357,6 +358,7 @@ impl TestEnv {
             recursion_depth_limit: None,
             site_package_path: Vec::new(),
             editable_path: Vec::new(),
+            search_path: Vec::new(),
             implicitly_defined_attribute_error: false,
             inactive_code_error: false,
             invalid_format_spec_error: false,
@@ -452,6 +454,11 @@ impl TestEnv {
     /// and as an editable root.
     pub fn with_editable_paths(mut self, paths: Vec<PathBuf>) -> Self {
         self.editable_path = paths;
+        self
+    }
+
+    pub fn with_search_paths(mut self, paths: Vec<PathBuf>) -> Self {
+        self.search_path = paths;
         self
     }
 
@@ -1007,6 +1014,7 @@ impl TestEnv {
         config.python_environment.site_package_path = Some(self.site_package_path.clone());
         config.python_environment.interpreter_site_package_path = self.editable_path.clone();
         config.python_environment.interpreter_editable_path = self.editable_path.clone();
+        config.search_path_from_args = self.search_path.clone();
         config.root.check_unannotated_defs = Some(self.check_unannotated_defs);
         config.root.infer_return_types = Some(self.infer_return_types);
         config.root.class_decorator_behavior = Some(self.class_decorator_behavior);
