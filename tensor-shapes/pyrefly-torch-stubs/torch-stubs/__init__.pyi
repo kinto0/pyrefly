@@ -715,7 +715,11 @@ type _DType = dtype
 # Dtype and memory-format constants
 qint8: Any
 qint32: dtype
+per_tensor_affine: qscheme
+per_channel_affine: qscheme
 per_tensor_symmetric: qscheme
+per_channel_symmetric: qscheme
+per_channel_affine_float_qparams: qscheme
 quint8: Any
 float16: Any
 half: Any
