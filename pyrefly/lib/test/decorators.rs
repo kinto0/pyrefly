@@ -2051,6 +2051,22 @@ a <= b
 "#,
 );
 
+// The rich comparison methods that the dataclass generates count as defined for `total_ordering`.
+testcase!(
+    test_total_ordering_over_ordered_dataclass,
+    r#"
+from dataclasses import dataclass
+from functools import total_ordering
+
+@total_ordering
+@dataclass(order=True)
+class A:
+    x: int
+
+A(1) < A(2)
+"#,
+);
+
 testcase!(
     test_total_ordering_precedence,
     r#"
