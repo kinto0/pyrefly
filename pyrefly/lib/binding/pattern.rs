@@ -943,6 +943,7 @@ impl<'a> BindingsBuilder<'a> {
                 let n_subpatterns = x.patterns.len();
                 for (idx, pattern) in x.patterns.into_iter().enumerate() {
                     self.start_branch();
+                    let range = pattern.range();
                     if pattern.is_irrefutable() && idx != n_subpatterns - 1 {
                         self.error(
                             pattern.range(),
@@ -952,6 +953,9 @@ impl<'a> BindingsBuilder<'a> {
                     }
                     let new_narrow_ops =
                         self.bind_pattern(match_subject.clone(), pattern, subject_idx);
+                    // Narrow each alternative's captures before merging their bindings.
+                    self.bind_narrow_ops(&new_narrow_ops.scope, NarrowUseLocation::Span(range));
+                    self.bind_narrow_ops(&new_narrow_ops.body_only, NarrowUseLocation::Span(range));
                     if let Some(ref mut ops) = narrow_ops {
                         ops.or_all(new_narrow_ops)
                     } else {

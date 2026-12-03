@@ -8,6 +8,47 @@
 use crate::test::util::TestEnv;
 use crate::testcase;
 
+// Regression test for https://github.com/pyrefly-org/pyrefly/issues/5817.
+testcase!(
+    test_match_or_capture_narrowing,
+    r#"
+from typing import assert_type
+
+class DType: ...
+
+class Tensor:
+    dtype: DType
+
+def f(arg: object) -> None:
+    match arg:
+        case Tensor(dtype=x) | (DType() as x):
+            assert_type(x, DType)
+
+def reversed_alternatives(arg: object) -> None:
+    match arg:
+        case (DType() as x) | Tensor(dtype=x):
+            assert_type(x, DType)
+
+def different_types(arg: object) -> None:
+    match arg:
+        case Tensor(dtype=x) | (str() as x):
+            assert_type(x, DType | str)
+
+class Box:
+    value: int | str
+
+def nested_capture(arg: object) -> None:
+    match arg:
+        case Box(value=int() as x) | (str() as x):
+            assert_type(x, int | str)
+
+def guarded(arg: object) -> None:
+    match arg:
+        case Tensor(dtype=x) | (DType() as x) if isinstance(x, DType):
+            assert_type(x, DType)
+"#,
+);
+
 testcase!(
     test_double_name_match,
     r#"
