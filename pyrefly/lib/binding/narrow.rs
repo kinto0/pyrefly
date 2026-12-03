@@ -45,6 +45,7 @@ use crate::binding::binding::Binding;
 use crate::binding::binding::Key;
 use crate::binding::bindings::BindingsBuilder;
 use crate::binding::polars::PolarsMutationKind;
+use crate::binding::scope::FlowIdx;
 use crate::export::special::SpecialExport;
 use crate::module::module_info::ModuleInfo;
 use crate::types::facet::UnresolvedFacetChain;
@@ -1641,9 +1642,11 @@ impl NarrowOps {
                     match builder.scopes.binding_idx_for_name(name) {
                         // Make sure the last definition of `name` is before the narrowing
                         // operation, so we know `name` hasn't been redefined post-narrowing.
-                        Some((idx, _)) => {
+                        Some((FlowIdx::Key(idx), _)) => {
                             builder.idx_to_key(idx).range().end() <= op_range.start()
                         }
+                        // The loop the narrow is in may redefine the name.
+                        Some((FlowIdx::LoopHead(_), _)) => false,
                         None => true,
                     }
                 }

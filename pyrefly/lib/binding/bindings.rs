@@ -117,6 +117,7 @@ use crate::binding::narrow::NarrowOps;
 use crate::binding::pytest::PytestBindingInfo;
 use crate::binding::pytest::is_pytest_fixture_function;
 use crate::binding::scope::Exportable;
+use crate::binding::scope::FlowIdx;
 use crate::binding::scope::FlowStyle;
 use crate::binding::scope::MutableCaptureError;
 use crate::binding::scope::NameReadInfo;
@@ -130,6 +131,7 @@ use crate::binding::scope::is_constant_name;
 use crate::binding::shape_comments::ShapeComments;
 use crate::binding::shape_type::ShapeDeclarations;
 use crate::binding::shape_type::TypeParameterBound;
+use crate::binding::stmt::LoopMentions;
 use crate::binding::table::TableKeyed;
 use crate::config::base::InferReturnTypes;
 use crate::config::error_kind::ErrorKind;
@@ -546,6 +548,8 @@ struct DeferredBoundName {
 }
 
 pub struct BindingsBuilder<'a> {
+    /// The names the loops being bound mention (see `LoopMentions`).
+    pub(crate) loop_mentions: LoopMentions,
     pub module_info: ModuleInfo,
     /// Ranges of `Annotated` metadata, inside which bindings only report name resolution errors.
     pub(crate) annotated_metadata_ranges: Vec<TextRange>,
@@ -1138,6 +1142,7 @@ impl Bindings {
             ShapeComments::default()
         };
         let mut builder = BindingsBuilder {
+            loop_mentions: LoopMentions::default(),
             module_info: module_info.dupe(),
             annotated_metadata_ranges: Vec::new(),
             docstring_type_ranges: Vec::new(),
@@ -1927,6 +1932,7 @@ impl<'a> BindingsBuilder<'a> {
                 } else {
                     true
                 };
+                let pred_idx = self.flow_idx_key(&function_identifier.id, pred_idx);
                 (Some(pred_idx), Some(pred_function_idx), is_contiguous)
             }
             None => (None, None, true),
@@ -2313,6 +2319,10 @@ impl<'a> BindingsBuilder<'a> {
         resolved: &mut SmallMap<Idx<Key>, SpecialExport>,
     ) -> Option<SpecialExport> {
         let (idx, style) = self.scopes.binding_idx_for_name(name)?;
+        // A loop-head phi has no binding until its loop ends.
+        let FlowIdx::Key(idx) = idx else {
+            return None;
+        };
         match style {
             FlowStyle::Other
             | FlowStyle::ClassField { .. }
@@ -2513,7 +2523,7 @@ impl<'a> BindingsBuilder<'a> {
             {
                 let capture_info = self.scopes.outer_capture_info(hashed_name, inner_fn_range);
                 let idx = match capture_info.value_idx {
-                    Some(idx) => idx,
+                    Some(idx) => self.flow_idx_key(&name, idx),
                     None => {
                         let idx = self.idx_for_promise(key);
                         if let Some(module) = implicit_builtin_module {
@@ -2532,6 +2542,7 @@ impl<'a> BindingsBuilder<'a> {
                     .unwrap_or(FlowStyle::Other);
                 self.scopes.define_in_current_flow(hashed_name, idx, style);
                 if let Some(narrow_idx) = capture_info.narrow_idx
+                    && let narrow_idx = self.flow_idx_key(&name, narrow_idx)
                     && let Some((_, Some(Binding::Narrow(_, _, _)))) =
                         self.get_original_binding(narrow_idx)
                 {
@@ -2558,6 +2569,8 @@ impl<'a> BindingsBuilder<'a> {
                 self.scopes.mark_parameter_used(name.key());
                 self.scopes.mark_import_used(name.key());
                 self.scopes.mark_variable_used(name.key(), value_idx);
+                let idx = self.flow_idx_key(name.key(), idx);
+                let value_idx = value_idx.map(|value_idx| self.flow_idx_key(name.key(), value_idx));
                 if usage.checks_initialization() && initialized != InitializationStatus::Initialized
                 {
                     // When we use a variable, we mark it as initialized
@@ -2665,7 +2678,7 @@ impl<'a> BindingsBuilder<'a> {
         let mut narrow_entries = Vec::new();
         for (name, (op, range)) in negated_prev_ops.0.iter() {
             let idx = if let Some(idx) = self.scopes.current_fork_base_idx(name) {
-                idx
+                self.flow_idx_key(name, idx)
             } else if let NameLookupResult::Found { idx, .. } =
                 self.lookup_name(Hashed::new(name), &mut Usage::Inspection)
             {
@@ -3134,7 +3147,8 @@ impl<'a> BindingsBuilder<'a> {
 
     /// Returns `true` if an error was reported for this reassignment.
     fn check_for_type_alias_redefinition(&self, name: &Name, idx: Idx<Key>) -> bool {
-        let Some(prev_idx) = self.scopes.current_flow_idx(name) else {
+        // A loop-head phi has no binding until its loop ends.
+        let Some(FlowIdx::Key(prev_idx)) = self.scopes.current_flow_idx(name) else {
             return false;
         };
         if matches!(
@@ -3165,7 +3179,8 @@ impl<'a> BindingsBuilder<'a> {
     /// Returns `true` if an error was reported for this reassignment.
     fn check_for_imported_final_reassignment(&self, name: &Name, idx: Idx<Key>) -> bool {
         let prev_idx = self.scopes.current_flow_idx(name);
-        if let Some(prev_idx) = prev_idx
+        // A loop-head phi has no binding until its loop ends.
+        if let Some(FlowIdx::Key(prev_idx)) = prev_idx
             && let Some(Binding::Import(prev)) = self.idx_to_binding(prev_idx)
         {
             // Fast path: exact duplicate import needs no cross-module lookup.

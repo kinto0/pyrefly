@@ -40,6 +40,7 @@ use crate::binding::binding::LambdaKind;
 use crate::binding::bindings::BindingsBuilder;
 use crate::binding::bindings::LegacyTParamCollector;
 use crate::binding::expr::Usage;
+use crate::binding::scope::FlowIdx;
 use crate::binding::shape_comments::ShapeCommentAnnotation;
 use crate::binding::shape_comments::ShapeCommentTarget;
 use crate::binding::shape_comments::TypeComponentStep;
@@ -552,7 +553,7 @@ impl BindingsBuilder<'_> {
             return self.scopes.current_binding_is_module_binding(&name.id)
                 && matches!(
                     self.scopes.binding_idx_for_name(&name.id),
-                    Some((idx, _)) if self.binding_is_class_def(idx)
+                    Some((FlowIdx::Key(idx), _)) if self.binding_is_class_def(idx)
                 );
         }
         provenance == Some(special)

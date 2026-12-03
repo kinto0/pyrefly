@@ -5,7 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use ruff_text_size::TextSize;
+
+use crate::binding::binding::Binding;
+use crate::binding::binding::Key;
+use crate::state::require::Require;
 use crate::test::util::TestEnv;
+use crate::test::util::mk_multi_file_state;
 use crate::testcase;
 
 testcase!(
@@ -1094,5 +1100,162 @@ def f() -> int:
         while True:
             raise ValueError()
     return 1
+"#,
+);
+
+// The loop-head phis of nested loops must not forward to each other.
+testcase!(
+    test_nested_loops_assigning_in_branch_terminate,
+    r#"
+def foo(bar: list[int]) -> int:
+    for x in bar:
+        for y in (x,):
+            if y:
+                z = y
+        return z  # E: `z` may be uninitialized
+    return 0
+"#,
+);
+
+testcase!(
+    test_walrus_in_and_in_loop_is_assigned_in_body,
+    r#"
+from typing import assert_type
+
+class Foo:
+    bar: str
+
+class Baz:
+    meta: Foo | None
+
+def f(xs: list[Baz], k: int) -> str | None:
+    for c in xs:
+        if k == 1 and (m := c.meta) is not None:
+            assert_type(m.bar, str)
+            return m.bar
+    return None
+"#,
+);
+
+/// The loop-head phis a module's bindings have, as `name: binding kind`, in source order.
+fn loop_head_phis(code: &str) -> Vec<String> {
+    let (handles, state) = mk_multi_file_state(&[("main", code)], Require::Exports, true);
+    let answers = state
+        .transaction()
+        .get_answers(handles.get("main").unwrap())
+        .unwrap();
+    let bindings = answers.bindings();
+    let mut phis: Vec<(TextSize, String)> = bindings
+        .keys::<Key>()
+        .filter_map(|idx| match (bindings.idx_to_key(idx), bindings.get(idx)) {
+            (Key::Phi(phi), binding) => {
+                let kind = match binding {
+                    Binding::LoopPhi(..) => "loop phi",
+                    Binding::Forward(..) => "forward",
+                    Binding::Phi(..) => "phi",
+                    _ => "other",
+                };
+                Some((
+                    phi.1.start(),
+                    format!(
+                        "{}@{}: {kind}",
+                        phi.0,
+                        bindings.module().display_pos(phi.1.start())
+                    ),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    phis.sort();
+    phis.into_iter().map(|(_, phi)| phi).collect()
+}
+
+#[test]
+fn test_loop_head_phis_only_for_names_the_loop_uses() {
+    // `unused` is neither read nor changed in the loop, so it gets no phi; `read` is read but not
+    // changed, so its phi forwards to its value before the loop; `changed` gets a loop phi.
+    let phis = loop_head_phis(
+        r#"
+def f(xs: list[int]) -> None:
+    unused = 0
+    read = 0
+    changed = 0
+    for x in xs:
+        changed = read + x
+"#,
+    );
+    assert_eq!(phis, vec!["changed@6:5: loop phi", "read@6:5: forward"]);
+}
+
+#[test]
+fn test_loop_mentions_cover_nested_scopes() {
+    // A name read only inside a function, a lambda, a comprehension or a nested loop in the loop's
+    // body is still one the loop mentions, so it gets its phi key when the loop starts.
+    let phis = loop_head_phis(
+        r#"
+def f(xs: list[int]) -> None:
+    in_def = 0
+    in_lambda = 0
+    in_comprehension = 0
+    in_nested_loop = 0
+    for x in xs:
+        def g() -> int:
+            return in_def
+        h = lambda: in_lambda
+        ys = [in_comprehension for _ in xs]
+        for y in xs:
+            print(in_nested_loop)
+"#,
+    );
+    assert_eq!(
+        phis,
+        vec![
+            "in_comprehension@7:5: forward",
+            "in_def@7:5: forward",
+            "in_lambda@7:5: forward",
+            "in_nested_loop@7:5: forward",
+            "xs@7:5: forward",
+            "in_nested_loop@12:9: forward",
+        ]
+    );
+}
+
+// A `break` leaves a name the loop does not mention with its value entering the loop, and a narrow
+// made before the loop still holds after it.
+testcase!(
+    test_break_keeps_names_the_loop_does_not_mention,
+    r#"
+from typing import assert_type
+
+def f(xs: list[int], c: bool, maybe: int | None) -> None:
+    plain = len(xs)
+    if maybe is not None:
+        for x in xs:
+            if c:
+                break
+        assert_type(plain, int)
+        assert_type(maybe, int)
+"#,
+);
+
+// A `return` or `raise` that leaves a loop inside a `try` statement runs the `finally` body after
+// the loop, with the values of names the loop does not mention.
+testcase!(
+    test_finally_after_leaving_loop_keeps_names_the_loop_does_not_mention,
+    r#"
+from typing import assert_type
+
+def f(xs: list[int], c: bool) -> int:
+    plain = len(xs)
+    try:
+        for x in xs:
+            if c:
+                return x
+            if x:
+                raise ValueError()
+    finally:
+        assert_type(plain, int)
+    return 0
 "#,
 );

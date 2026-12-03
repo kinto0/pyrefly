@@ -767,7 +767,10 @@ impl<'a> BindingsBuilder<'a> {
             FlowStyle::Other
         };
         // Must check before bind_name updates the flow.
-        let last_value_or_narrow = self.scopes.last_value_or_narrow_for(&name.id);
+        let last_value_or_narrow = self
+            .scopes
+            .last_value_or_narrow_for(&name.id)
+            .map(|idx| self.flow_idx_key(&name.id, idx));
         let canonical_ann = self.bind_name(&name.id, scope_idx, style);
         let ann = match direct_ann {
             Some((_, idx)) => Some((AnnotationStyle::Direct, idx)),

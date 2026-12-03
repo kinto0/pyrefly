@@ -29,16 +29,20 @@ use ruff_python_ast::Identifier;
 use ruff_python_ast::Pattern;
 use ruff_python_ast::Stmt;
 use ruff_python_ast::StmtAssign;
+use ruff_python_ast::StmtFor;
 use ruff_python_ast::StmtImportFrom;
 use ruff_python_ast::StmtReturn;
+use ruff_python_ast::StmtWhile;
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::visitor::walk_expr;
+use ruff_python_ast::visitor::walk_stmt;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
 use starlark_map::small_map::SmallMap;
 use starlark_map::small_set::SmallSet;
+use starlark_map::unordered_map::UnorderedMap;
 
 use crate::binding::binding::AnnAssignHasValue;
 use crate::binding::binding::AnnotationTarget;
@@ -229,6 +233,92 @@ fn pattern_may_raise(x: &Pattern) -> bool {
         Pattern::MatchSingleton(_) => false,
         Pattern::MatchOr(x) => x.patterns.iter().any(pattern_may_raise),
         _ => true,
+    }
+}
+
+/// The names each loop mentions anywhere in its code (its body and `else`, and for a `while`
+/// loop its test): the names it may use or change at its head (see
+/// `BindingsBuilder::setup_loop`). One walk of the outermost loop finds them for every loop it
+/// contains, each loop's names joining those of the loop enclosing it.
+///
+/// The walk goes into nested scopes too. Lambdas, comprehensions and class bodies read the
+/// enclosing flow when they are bound, and a nested function's captures start from the enclosing
+/// flow at its definition, so their reads must be mentioned: `carried_phis` relies on every read
+/// in the loop's code going through a key. Names bound inside nested scopes (parameters, locals,
+/// comprehension targets, class-level names) are collected as well, which only gives a name of
+/// the enclosing scope with the same name an eager key that collapses to a `Forward`. A walrus
+/// target in a comprehension binds in the enclosing scope, so it is a real write.
+#[derive(Default)]
+pub struct LoopMentions {
+    /// The names of the loops being walked, innermost last.
+    open: Vec<SmallSet<Name>>,
+    /// The names of the loops walked, by loop range.
+    walked: UnorderedMap<TextRange, SmallSet<Name>>,
+}
+
+impl LoopMentions {
+    fn walk_loop(&mut self, range: TextRange, walk: impl FnOnce(&mut Self)) {
+        self.open.push(SmallSet::new());
+        walk(self);
+        let names = self.open.pop().unwrap();
+        if let Some(enclosing) = self.open.last_mut() {
+            enclosing.extend(names.iter().cloned());
+        }
+        self.walked.insert(range, names);
+    }
+
+    /// The names the loop `range` mentions, walking `walk_loop` for it unless the walk of an
+    /// enclosing loop already found them.
+    pub fn take(&mut self, range: TextRange, walk: impl FnOnce(&mut Self)) -> SmallSet<Name> {
+        if let Some(names) = self.walked.remove(&range) {
+            return names;
+        }
+        walk(self);
+        self.walked
+            .remove(&range)
+            .expect("walking a loop finds its names")
+    }
+
+    pub fn walk_for(&mut self, x: &StmtFor) {
+        // The header's names count for the enclosing loops, whose code contains it, but not for
+        // this loop. The iterable is evaluated once, before the first iteration, so no iteration
+        // changes what it reads. The targets are rebound at the start of every iteration, so
+        // they need no loop-head phi: the binder binds them, with every read in the header, in
+        // the flow entering the loop, before `setup_loop` opens it, and `setup_loop` leaves them
+        // out of its phis.
+        self.visit_expr(&x.target);
+        self.visit_expr(&x.iter);
+        self.walk_loop(x.range, |this| {
+            this.visit_body(&x.body);
+            this.visit_body(&x.orelse);
+        });
+    }
+
+    pub fn walk_while(&mut self, x: &StmtWhile) {
+        self.walk_loop(x.range, |this| {
+            this.visit_expr(&x.test);
+            this.visit_body(&x.body);
+            this.visit_body(&x.orelse);
+        });
+    }
+}
+
+impl<'a> Visitor<'a> for LoopMentions {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        match stmt {
+            Stmt::For(x) => self.walk_for(x),
+            Stmt::While(x) => self.walk_while(x),
+            _ => walk_stmt(self, stmt),
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Name(name) = expr
+            && let Some(names) = self.open.last_mut()
+        {
+            names.insert(name.id.clone());
+        }
+        walk_expr(self, expr);
     }
 }
 
@@ -1572,7 +1662,10 @@ impl<'a> BindingsBuilder<'a> {
                 // Note that we set up the loop *after* the header is fully bound, because the
                 // loop iterator is only evaluated once before the loop begins. But the loop header
                 // targets - which get re-bound each iteration - are excluded from the loop Phi logic.
-                self.setup_loop(x.range, &loop_header_targets);
+                let mentioned = self
+                    .loop_mentions
+                    .take(x.range, |mentions| mentions.walk_for(&x));
+                self.setup_loop(x.range, &loop_header_targets, &mentioned);
                 self.stmts(x.body, parent);
                 self.teardown_loop(
                     x.range,
@@ -1585,7 +1678,10 @@ impl<'a> BindingsBuilder<'a> {
             }
             Stmt::While(mut x) => {
                 let was_unreachable = self.scopes.is_definitely_unreachable();
-                self.setup_loop(x.range, &SmallSet::new());
+                let mentioned = self
+                    .loop_mentions
+                    .take(x.range, |mentions| mentions.walk_while(&x));
+                self.setup_loop(x.range, &SmallSet::new(), &mentioned);
                 // Note that it is important we ensure *after* we set up the loop, so that both the
                 // narrowing and type checking are aware that the test might be impacted by changes
                 // made in the loop (e.g. if we reassign the test variable).
@@ -2294,7 +2390,9 @@ impl<'a> BindingsBuilder<'a> {
                             let module_key = if m.as_str().contains('.') {
                                 None
                             } else {
-                                self.scopes.existing_module_import_at(&m.first_component())
+                                self.scopes
+                                    .existing_module_import_at(&m.first_component())
+                                    .map(|idx| self.flow_idx_key(&m.first_component(), idx))
                             };
                             self.bind_definition(
                                 &asname,
@@ -2314,6 +2412,7 @@ impl<'a> BindingsBuilder<'a> {
                             // their current binding.
                             if m.as_str().contains('.') {
                                 for (alias, alias_key) in self.scopes.module_aliases_at(root) {
+                                    let alias_key = self.flow_idx_key(&alias, alias_key);
                                     let key = self.insert_binding(
                                         Key::ModuleAlias(Box::new((alias.clone(), x.name.range))),
                                         Binding::Module(Box::new((
@@ -2326,7 +2425,10 @@ impl<'a> BindingsBuilder<'a> {
                                     self.bind_name(&alias, key, FlowStyle::ImportAs(root));
                                 }
                             }
-                            let module_key = self.scopes.existing_module_import_at(&first);
+                            let module_key = self
+                                .scopes
+                                .existing_module_import_at(&first)
+                                .map(|idx| self.flow_idx_key(&first, idx));
                             let key = self.insert_binding(
                                 Key::Import(Box::new((first.clone(), x.name.range))),
                                 Binding::Module(Box::new((

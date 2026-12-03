@@ -23,6 +23,7 @@ use crate::binding::binding::Binding;
 use crate::binding::binding::Key;
 use crate::binding::binding::KeyUndecoratedFunction;
 use crate::binding::bindings::BindingsBuilder;
+use crate::binding::scope::FlowIdx;
 use crate::binding::scope::FlowStyle;
 use crate::export::special::SpecialExport;
 
@@ -213,7 +214,8 @@ impl BindingsBuilder<'_> {
         let Some(state) = self.scopes.classmethod_receivers() else {
             return;
         };
-        let Some(mut idx) = self.scopes.current_flow_idx(name) else {
+        // A loop-head phi has no binding until its loop ends.
+        let Some(FlowIdx::Key(mut idx)) = self.scopes.current_flow_idx(name) else {
             return;
         };
         let mut functions = Vec::new();
@@ -258,7 +260,11 @@ impl BindingsBuilder<'_> {
     fn invariant_member(&self, state: &ClassmethodReceiverState, member: &Name) -> bool {
         self.scopes
             .current_flow_idx(member)
-            .and_then(|idx| self.class_function_at(idx))
+            .and_then(|idx| match idx {
+                FlowIdx::Key(idx) => self.class_function_at(idx),
+                // A loop-head phi has no binding until its loop ends.
+                FlowIdx::LoopHead(_) => None,
+            })
             .and_then(|function| state.decorators.get(&function))
             .is_some_and(|decorators| decorators.is_invariant())
     }

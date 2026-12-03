@@ -104,9 +104,9 @@ pub enum NameReadInfo {
     /// I may be "possibly uninitialized", meaning there is some upstream branching control
     /// flow such that I am not defined in at least one branch.
     Flow {
-        idx: Idx<Key>,
+        idx: FlowIdx,
         /// The most recent value binding, before any flow narrowing.
-        value_idx: Option<Idx<Key>>,
+        value_idx: Option<FlowIdx>,
         initialized: InitializationStatus,
     },
     /// The name is an anywhere-style lookup. If it came from a non-barrier scope
@@ -219,10 +219,10 @@ impl MutableCaptureError {
 pub struct OuterCaptureInfo {
     /// The flow value idx from the nearest enclosing local scope, if the
     /// variable is not reassigned after the function definition.
-    pub value_idx: Option<Idx<Key>>,
+    pub value_idx: Option<FlowIdx>,
     /// The narrow idx, if the outer scope has an active type-guard narrow
     /// and the variable is not reassigned after the function definition.
-    pub narrow_idx: Option<Idx<Key>>,
+    pub narrow_idx: Option<FlowIdx>,
 }
 
 /// A name defined in a module, which needs to be convertible to an export.
@@ -778,7 +778,7 @@ struct FlowInfo {
     /// An idx used to wrap loop Phi with our guess at the type above the loop.
     /// - Always set to our current inferred type when a flow info is created
     /// - Updated whenever we update the inferred type outside of all loops, but not inside
-    loop_prior: Idx<Key>,
+    loop_prior: FlowIdx,
 }
 
 /// `name` is initialized whenever `test` holds for `guard`, as long as `guard` still has
@@ -787,7 +787,7 @@ struct FlowInfo {
 pub struct GuardedInitialization {
     guard: Name,
     test: AtomicNarrowOp,
-    guard_value: Idx<Key>,
+    guard_value: FlowIdx,
     name: Name,
     /// Whether a narrow has guaranteed `test` on every path to this point in the flow.
     active: bool,
@@ -824,55 +824,106 @@ impl PartialEq for GuardedInitialization {
 /// (`false`).
 #[derive(Debug, Clone)]
 struct FlowValue {
-    idx: Idx<Key>,
+    idx: FlowIdx,
     style: FlowStyle,
+}
+
+/// A loop, whose head every name entering it shares (see `FlowIdx::LoopHead`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LoopHeadId(u32);
+
+/// The head of a loop: its range, and the keys of the phis made there so far, by name.
+#[derive(Debug, Clone)]
+struct LoopHead {
+    range: TextRange,
+    phis: SmallMap<Name, Idx<Key>>,
+}
+
+/// The value of a name in a flow: the key of the binding that computes it, or, for a name that
+/// entered a loop that is still open, the loop-head phi (`Key::Phi(name, loop range)`), which
+/// joins the value entering the loop with the values its iterations leave. The phi's key is made
+/// only when something uses the value (`BindingsBuilder::flow_idx_key`), and bound when the loop
+/// ends, so a name the loop body neither uses nor changes costs no key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FlowIdx {
+    Key(Idx<Key>),
+    LoopHead(LoopHeadId),
+}
+
+impl FlowIdx {
+    /// The key of a value that cannot be a loop head: a flow has a loop-head value only while
+    /// its loop is open, so the flows that outlive binding have none.
+    pub fn after_loops(self) -> Idx<Key> {
+        match self {
+            Self::Key(idx) => idx,
+            Self::LoopHead(_) => unreachable!("a loop-head value outlived its loop"),
+        }
+    }
 }
 
 /// The most recent narrow for a name.
 #[derive(Debug, Clone)]
 struct FlowNarrow {
-    idx: Idx<Key>,
+    idx: FlowIdx,
 }
 
 impl FlowInfo {
     fn new_value(idx: Idx<Key>, style: FlowStyle) -> Self {
         Self {
-            value: Some(FlowValue { idx, style }),
+            value: Some(FlowValue {
+                idx: FlowIdx::Key(idx),
+                style,
+            }),
             narrow: None,
             narrow_depth: 0,
-            loop_prior: idx,
+            loop_prior: FlowIdx::Key(idx),
         }
     }
 
     fn new_narrow(idx: Idx<Key>) -> Self {
         Self {
             value: None,
-            narrow: Some(FlowNarrow { idx }),
+            narrow: Some(FlowNarrow {
+                idx: FlowIdx::Key(idx),
+            }),
             narrow_depth: 1,
-            loop_prior: idx,
+            loop_prior: FlowIdx::Key(idx),
         }
     }
 
     fn updated_value(&self, idx: Idx<Key>, style: FlowStyle, in_loop: bool) -> Self {
         Self {
-            value: Some(FlowValue { idx, style }),
+            value: Some(FlowValue {
+                idx: FlowIdx::Key(idx),
+                style,
+            }),
             // Note that any existing narrow is wiped when a new value is bound.
             narrow: None,
             narrow_depth: 0,
-            loop_prior: if in_loop { self.loop_prior } else { idx },
+            loop_prior: if in_loop {
+                self.loop_prior
+            } else {
+                FlowIdx::Key(idx)
+            },
         }
     }
 
     fn updated_narrow(&self, idx: Idx<Key>, in_loop: bool) -> Self {
         Self {
             value: self.value.clone(),
-            narrow: Some(FlowNarrow { idx }),
+            narrow: Some(FlowNarrow {
+                idx: FlowIdx::Key(idx),
+            }),
             narrow_depth: self.narrow_depth.saturating_add(1),
-            loop_prior: if in_loop { self.loop_prior } else { idx },
+            loop_prior: if in_loop {
+                self.loop_prior
+            } else {
+                FlowIdx::Key(idx)
+            },
         }
     }
 
-    fn idx(&self) -> Idx<Key> {
+    fn idx(&self) -> FlowIdx {
         // When the narrow depth limit is exceeded, return the base value instead
         // of the narrow chain to break recursion in the solver.
         if self.narrow_depth >= MAX_FLOW_NARROW_DEPTH
@@ -1464,6 +1515,8 @@ pub enum LoopExit {
 #[derive(Clone, Debug)]
 struct Loop {
     base: Flow,
+    /// The head every name entering the loop shares (see `FlowIdx::LoopHead`).
+    head: LoopHeadId,
     exits: Vec<(LoopExit, Flow)>,
     /// For PEP 765: The depth of finally-blocks that this loop was created in
     finally_depth: usize,
@@ -1471,7 +1524,9 @@ struct Loop {
     /// stays inside them and leaves the others.
     finally_exits_depth: usize,
     /// Phi keys that this loop's back edge can reach: its own loop-head phis, and the phis of
-    /// nested loops whose entering value is one of them.
+    /// nested loops whose entering value is one of them. A loop-head value without a key is
+    /// never among them: the loop's code does not mention its name, so neither does the code of
+    /// any loop it encloses, which is all a read in these loops can be.
     carried_phis: SmallSet<Idx<Key>>,
     /// Names read through a key in `carried_phis`. A plain assignment to one of them inside
     /// this loop may be read on the next iteration.
@@ -1481,12 +1536,14 @@ struct Loop {
 impl Loop {
     pub fn new(
         base: Flow,
+        head: LoopHeadId,
         finally_depth: usize,
         finally_exits_depth: usize,
         carried_phis: SmallSet<Idx<Key>>,
     ) -> Self {
         Self {
             base,
+            head,
             exits: Default::default(),
             finally_depth,
             finally_exits_depth,
@@ -1875,7 +1932,7 @@ impl ScopeTreeNode {
         if flow_barrier < FlowBarrier::BlockFlow {
             for info in self.scope.flow.info.values() {
                 if let Some(value) = info.value() {
-                    visitor(value.idx);
+                    visitor(value.idx.after_loops());
                 }
             }
         }
@@ -1929,6 +1986,10 @@ pub struct Scopes {
     /// True when the module is a stub (`.pyi`).
     is_interface: bool,
     unset_nodes: UnsetNodes,
+    /// Each loop's head (see `FlowIdx::LoopHead`).
+    loop_heads: Vec<LoopHead>,
+    /// The head of the loop being torn down, for the merge at its head.
+    closing_loop_head: Option<LoopHeadId>,
 }
 
 impl Scopes {
@@ -1942,11 +2003,21 @@ impl Scopes {
             keep_scope_tree,
             is_interface,
             unset_nodes: UnsetNodes::default(),
+            loop_heads: Vec::new(),
+            closing_loop_head: None,
         }
     }
 
     fn current(&self) -> &Scope {
         &self.scopes.last().scope
+    }
+
+    fn new_loop_head(&mut self, range: TextRange) -> LoopHeadId {
+        self.loop_heads.push(LoopHead {
+            range,
+            phis: SmallMap::new(),
+        });
+        LoopHeadId((self.loop_heads.len() - 1) as u32)
     }
 
     pub fn clone_current_flow(&self) -> Flow {
@@ -2378,7 +2449,7 @@ impl Scopes {
     pub fn function_predecessor_indices(
         &self,
         name: &Name,
-    ) -> Option<(Idx<Key>, Idx<KeyDecoratedFunction>)> {
+    ) -> Option<(FlowIdx, Idx<KeyDecoratedFunction>)> {
         self.function_predecessor_info(name)
             .map(|(key, func, _)| (key, func))
     }
@@ -2386,7 +2457,7 @@ impl Scopes {
     pub fn function_predecessor_info(
         &self,
         name: &Name,
-    ) -> Option<(Idx<Key>, Idx<KeyDecoratedFunction>, bool)> {
+    ) -> Option<(FlowIdx, Idx<KeyDecoratedFunction>, bool)> {
         if let Some(value) = self.current().flow.get_value(name)
             && let FlowStyle::FunctionDef {
                 function_idx: fidx,
@@ -3179,7 +3250,7 @@ impl Scopes {
             .collect()
     }
 
-    pub fn get_current_flow_idx(&self, name: &Name) -> Option<Idx<Key>> {
+    pub fn get_current_flow_idx(&self, name: &Name) -> Option<FlowIdx> {
         self.current().flow.get_value(name).map(|v| v.idx)
     }
 
@@ -3249,7 +3320,7 @@ impl Scopes {
     ///
     /// Returns `None` if there is no current flow (which may mean the
     /// name is uninitialized in the current scope, or is not in scope at all).
-    pub fn current_flow_idx(&self, name: &Name) -> Option<Idx<Key>> {
+    pub fn current_flow_idx(&self, name: &Name) -> Option<FlowIdx> {
         Some(self.current().flow.get_info(name)?.value()?.idx)
     }
 
@@ -3261,7 +3332,7 @@ impl Scopes {
     /// the enclosing context in which the if/elif statement appears.
     ///
     /// Returns `None` if there is no active fork or the name is not in the base flow.
-    pub fn current_fork_base_idx(&self, name: &Name) -> Option<Idx<Key>> {
+    pub fn current_fork_base_idx(&self, name: &Name) -> Option<FlowIdx> {
         Some(self.current().forks.last()?.base.get_info(name)?.idx())
     }
 
@@ -3390,7 +3461,7 @@ impl Scopes {
 
     /// Return the current binding index and flow style for `name`, if it exists
     /// in any enclosing scope.
-    pub fn binding_idx_for_name(&self, name: &Name) -> Option<(Idx<Key>, FlowStyle)> {
+    pub fn binding_idx_for_name(&self, name: &Name) -> Option<(FlowIdx, FlowStyle)> {
         let info = self.get_flow_info(name)?;
         let value = info.value()?;
         Some((value.idx, value.style.clone()))
@@ -3702,13 +3773,13 @@ impl Scopes {
     }
 
     /// `value_idx` is the value the read resolved to in the current flow, if any.
-    pub fn mark_variable_used(&mut self, name: &Name, value_idx: Option<Idx<Key>>) {
+    pub fn mark_variable_used(&mut self, name: &Name, value_idx: Option<FlowIdx>) {
         for scope in self.iter_rev_mut() {
             if let Some(info) = scope.variables.get_mut(name) {
                 info.used = true;
                 break;
             }
-            if let Some(idx) = value_idx {
+            if let Some(FlowIdx::Key(idx)) = value_idx {
                 for active in scope.loops.iter_mut() {
                     if active.carried_phis.contains(&idx) {
                         active.carried_reads.insert(name.clone());
@@ -4154,7 +4225,7 @@ impl Scopes {
                             may_be_abstract,
                             ..
                         } => ClassFieldDefinition::MethodLike {
-                            definition: value.idx,
+                            definition: value.idx.after_loops(),
                             has_return_annotation: *has_return_annotation,
                             may_be_abstract: *may_be_abstract,
                             annotation: static_info.annotation(),
@@ -4170,7 +4241,7 @@ impl Scopes {
                         // rebound names to nested-class semantics.)
                         FlowStyle::ClassDef { pristine: true, .. } => {
                             ClassFieldDefinition::NestedClass {
-                                definition: value.idx,
+                                definition: value.idx.after_loops(),
                             }
                         }
                         FlowStyle::ClassField {
@@ -4215,7 +4286,7 @@ impl Scopes {
                             None => ClassFieldDefinition::DeclaredWithoutAnnotation,
                         },
                         _ => ClassFieldDefinition::DefinedWithoutAssign {
-                            definition: value.idx,
+                            definition: value.idx.after_loops(),
                             annotation: static_info.annotation(),
                         },
                     };
@@ -4409,7 +4480,7 @@ impl Scopes {
     /// Used when binding imports, because the semantics of multiple imports from
     /// the same root (like `import foo.bar; import foo.baz`) are that the sub-modules
     /// will be added as attributes of `foo`.
-    pub fn existing_module_import_at(&self, module_name: &Name) -> Option<Idx<Key>> {
+    pub fn existing_module_import_at(&self, module_name: &Name) -> Option<FlowIdx> {
         match self.current().flow.get_value(module_name) {
             Some(value) if matches!(value.style, FlowStyle::MergeableImport(..)) => Some(value.idx),
             _ => None,
@@ -4421,7 +4492,7 @@ impl Scopes {
     ///
     /// Used when binding `import foo.bar`, which also makes `bar` available as an
     /// attribute of every alias of `foo`.
-    pub fn module_aliases_at(&self, module: ModuleName) -> Vec<(Name, Idx<Key>)> {
+    pub fn module_aliases_at(&self, module: ModuleName) -> Vec<(Name, FlowIdx)> {
         let scope = self.current();
         scope
             .flow
@@ -4743,7 +4814,7 @@ impl Scopes {
         }
     }
 
-    pub fn last_value_or_narrow_for(&self, name: &Name) -> Option<Idx<Key>> {
+    pub fn last_value_or_narrow_for(&self, name: &Name) -> Option<FlowIdx> {
         let flow = self.get_flow_info(name)?;
         if flow.narrow.is_some() {
             flow.narrow.as_ref().map(|narrow| narrow.idx)
@@ -4782,9 +4853,9 @@ impl ScopeTrace {
             let exportable = match scope.flow.get_value_hashed(name) {
                 Some(FlowValue { idx: key, .. }) => {
                     if let Some(ann) = static_info.annotation() {
-                        Exportable::Initialized(*key, Some(ann))
+                        Exportable::Initialized(key.after_loops(), Some(ann))
                     } else {
-                        Exportable::Initialized(*key, None)
+                        Exportable::Initialized(key.after_loops(), None)
                     }
                 }
                 None => Exportable::Uninitialized(static_info.as_key(name.into_key())),
@@ -4943,11 +5014,70 @@ struct MergeItem {
 /// single branch. Without a promise nothing can refer to the phi, so a merge
 /// that collapses to a single branch introduces no key at all.
 struct PhiKey {
-    key: Key,
+    /// The range of the merge, which with the name makes the phi's key (`Key::Phi`).
+    range: TextRange,
     promised: Option<Idx<Key>>,
+    /// For the merge at a loop's head, that head, whose value (`FlowIdx::LoopHead`) is the phi
+    /// itself.
+    loop_head: Option<LoopHeadId>,
+}
+
+impl PhiKey {
+    fn is_phi(&self, idx: FlowIdx) -> bool {
+        Some(idx) == self.loop_head.map(FlowIdx::LoopHead)
+            || Some(idx) == self.promised.map(FlowIdx::Key)
+    }
 }
 
 impl<'a> BindingsBuilder<'a> {
+    /// Whether a name's value in a flow is the binding `idx`.
+    pub fn flow_idx_is(&self, name: &Name, flow_idx: FlowIdx, idx: Idx<Key>) -> bool {
+        match flow_idx {
+            FlowIdx::Key(flow_idx) => flow_idx == idx,
+            FlowIdx::LoopHead(head) => {
+                self.scopes.loop_heads[head.0 as usize].phis.get(name) == Some(&idx)
+            }
+        }
+    }
+
+    /// The key of a name's value in a flow, making the key of a loop-head phi the first time it
+    /// is needed.
+    pub fn flow_idx_key(&mut self, name: &Name, idx: FlowIdx) -> Idx<Key> {
+        match idx {
+            FlowIdx::Key(idx) => idx,
+            FlowIdx::LoopHead(head) => self.loop_head_phi(name, head),
+        }
+    }
+
+    /// Replace the loop head `head` as a value or narrow in `flow` with the head's phi keys.
+    fn key_loop_head_values(&mut self, flow: &mut Flow, head: LoopHeadId) {
+        for (name, info) in flow.info.iter_mut() {
+            let idxs = info
+                .value
+                .iter_mut()
+                .map(|value| &mut value.idx)
+                .chain(info.narrow.iter_mut().map(|narrow| &mut narrow.idx));
+            for idx in idxs {
+                if *idx == FlowIdx::LoopHead(head) {
+                    *idx = FlowIdx::Key(self.loop_head_phi(name, head));
+                }
+            }
+        }
+    }
+
+    /// The key of a name's phi at a loop's head, made the first time it is needed.
+    fn loop_head_phi(&mut self, name: &Name, head: LoopHeadId) -> Idx<Key> {
+        let loop_head = &self.scopes.loop_heads[head.0 as usize];
+        if let Some(idx) = loop_head.phis.get(name) {
+            return *idx;
+        }
+        let idx = self.idx_for_promise(Key::Phi(Box::new((name.clone(), loop_head.range))));
+        self.scopes.loop_heads[head.0 as usize]
+            .phis
+            .insert(name.clone(), idx);
+        idx
+    }
+
     /// Join only new plain narrows of unchanged local values with the suppression baseline.
     /// Assignments, facets, initialization, and continuation state are left untouched.
     pub fn merge_with_narrows(
@@ -4988,21 +5118,30 @@ impl<'a> BindingsBuilder<'a> {
                 }
                 let after = self.scopes.current().flow.info.get(name)?;
                 let (before_value, after_value) = (before.value()?, after.value()?);
+                // A loop-head value is a phi, not a parameter or an assignment.
+                let (
+                    FlowIdx::Key(before_idx),
+                    FlowIdx::Key(after_idx),
+                    FlowIdx::Key(before_value_idx),
+                ) = (before.idx(), after.idx(), before_value.idx)
+                else {
+                    return None;
+                };
                 if before_value.idx != after_value.idx
                     || before_value.style != after_value.style
                     || before.initialized() != InitializationStatus::Initialized
                     || after.initialized() != InitializationStatus::Initialized
                     || !matches!(
-                        self.idx_to_binding(before_value.idx),
+                        self.idx_to_binding(before_value_idx),
                         Some(Binding::FunctionParameter(_) | Binding::NameAssign(_))
                     )
-                    || before.idx() == after.idx()
-                    || !plain_chain(before.idx(), before_value.idx)
-                    || !plain_chain(after.idx(), before_value.idx)
+                    || before_idx == after_idx
+                    || !plain_chain(before_idx, before_value_idx)
+                    || !plain_chain(after_idx, before_value_idx)
                 {
                     return None;
                 }
-                Some((name.clone(), before.idx(), after.idx(), before_value.idx))
+                Some((name.clone(), before_idx, after_idx, before_value_idx))
             })
             .collect();
         if candidates.is_empty() {
@@ -5016,61 +5155,81 @@ impl<'a> BindingsBuilder<'a> {
             // Only this boundary creates ordinary name Phi keys at the with-statement range.
             // Nested if/try/loop merges use their own distinct statement ranges.
             let merged = self.merge_idxs(
-                [before, after].into_iter().collect(),
+                &name,
+                [FlowIdx::Key(before), FlowIdx::Key(after)]
+                    .into_iter()
+                    .collect(),
                 PhiKey {
-                    key: Key::Phi(Box::new((name.clone(), range))),
+                    range,
                     promised: None,
+                    loop_head: None,
                 },
                 None,
-                JoinStyle::NarrowOf(value),
+                JoinStyle::NarrowOf(FlowIdx::Key(value)),
                 vec![
-                    BranchInfo {
-                        value_key: after,
-                        termination_key: None,
-                    },
-                    BranchInfo {
-                        value_key: before,
-                        termination_key: Some(suppresses),
-                    },
+                    (FlowIdx::Key(after), None),
+                    (FlowIdx::Key(before), Some(suppresses)),
                 ],
             );
+            let merged = self.flow_idx_key(&name, merged);
             self.scopes
                 .narrow_in_current_flow(Hashed::new(&name), merged);
         }
     }
 
-    /// The idx holding the merged type, given the idxs of the branch types.
+    /// The idx holding the merged type, given the idxs of the branch types and, for each branch,
+    /// its idx and termination key.
     fn merge_idxs(
         &mut self,
-        branch_idxs: SmallSet<Idx<Key>>,
+        name: &Name,
+        branch_idxs: SmallSet<FlowIdx>,
         phi_key: PhiKey,
-        loop_prior: Option<Idx<Key>>,
-        join_style: JoinStyle<Idx<Key>>,
-        branch_infos: Vec<BranchInfo>,
-    ) -> Idx<Key> {
+        loop_prior: Option<FlowIdx>,
+        join_style: JoinStyle<FlowIdx>,
+        branch_infos: Vec<(FlowIdx, Option<Idx<Key>>)>,
+    ) -> FlowIdx {
         if branch_idxs.len() == 1 {
             // We hit this case if any of these are true:
             // - the name was defined in the base flow and no branch modified it
             // - we're in a loop and there were only narrows
             // - the name was defined in only one branch
             // In all three cases the merged flow is just the one idx, so the phi is
-            // needed only to honour a promise the loop setup already made.
+            // needed only to honour a promise something in the loop already made.
             let idx = *branch_idxs.first().unwrap();
             if let Some(phi_idx) = phi_key.promised {
+                let idx = self.flow_idx_key(name, idx);
                 self.insert_binding_idx(phi_idx, Binding::Forward(idx));
             }
             idx
         } else {
-            let phi_idx = match phi_key.promised {
-                Some(phi_idx) => phi_idx,
-                None => self.idx_for_promise(phi_key.key),
+            let phi_idx = match (phi_key.promised, phi_key.loop_head) {
+                (Some(phi_idx), _) => phi_idx,
+                (None, Some(head)) => self.loop_head_phi(name, head),
+                (None, None) => {
+                    self.idx_for_promise(Key::Phi(Box::new((name.clone(), phi_key.range))))
+                }
             };
             let binding = match loop_prior {
-                Some(loop_prior) => Binding::LoopPhi(Box::new((loop_prior, branch_idxs))),
-                None => Binding::Phi(join_style, branch_infos.into_boxed_slice()),
+                Some(loop_prior) => Binding::LoopPhi(Box::new((
+                    self.flow_idx_key(name, loop_prior),
+                    branch_idxs
+                        .into_iter()
+                        .map(|idx| self.flow_idx_key(name, idx))
+                        .collect(),
+                ))),
+                None => Binding::Phi(
+                    join_style.map(|idx| self.flow_idx_key(name, *idx)),
+                    branch_infos
+                        .into_iter()
+                        .map(|(idx, termination_key)| BranchInfo {
+                            value_key: self.flow_idx_key(name, idx),
+                            termination_key,
+                        })
+                        .collect(),
+                ),
             };
             self.insert_binding_idx(phi_idx, binding);
-            phi_idx
+            FlowIdx::Key(phi_idx)
         }
     }
 
@@ -5087,13 +5246,12 @@ impl<'a> BindingsBuilder<'a> {
     /// merged phi is the new default used for downstream loops.
     fn merged_flow_info(
         &mut self,
+        name: &Name,
         merge_item: MergeItem,
         phi_key: PhiKey,
         merge_style: MergeStyle,
         n_branches: usize,
     ) -> FlowInfo {
-        // Only a promised phi can already appear in a branch's flow.
-        let phi_idx = phi_key.promised;
         let base_idx = merge_item.base.as_ref().map(|base| base.idx());
         let mut merge_branches = merge_item.branches;
         // Track if base has a value for this name (for LoopDefinitelyRuns init check)
@@ -5113,14 +5271,12 @@ impl<'a> BindingsBuilder<'a> {
         } else {
             (None, false)
         };
-        let merged_loop_prior = {
-            let contained_in_loop = self.scopes.loop_depth() > 0;
-            move |merged_idx| {
-                if contained_in_loop && let Some(prior) = loop_prior {
-                    prior
-                } else {
-                    merged_idx
-                }
+        let contained_in_loop = self.scopes.loop_depth() > 0;
+        let merged_loop_prior = |merged_idx| {
+            if contained_in_loop && let Some(prior) = loop_prior {
+                prior
+            } else {
+                merged_idx
             }
         };
         // Collect the idxs.
@@ -5145,7 +5301,7 @@ impl<'a> BindingsBuilder<'a> {
         let mut styles = Vec::with_capacity(merge_branches.len());
         // For each distinct value and style, the value, the position of its style, and the
         // termination keys of the branches that carry it, or `None` once one of them has no key.
-        let mut styled_values: Vec<(Idx<Key>, usize, Option<Vec<Idx<Key>>>)> =
+        let mut styled_values: Vec<(FlowIdx, usize, Option<Vec<Idx<Key>>>)> =
             Vec::with_capacity(merge_branches.len());
         let n_merge_branches = merge_branches.len();
         let mut n_values = 0;
@@ -5194,11 +5350,8 @@ impl<'a> BindingsBuilder<'a> {
             // a narrow if one exists, otherwise the value. Each branch may have a
             // termination key, which potentially causes us to ignore it in the Phi based
             // on Never/NoReturn type information.
-            if Some(branch_idx) != phi_idx {
-                branch_infos.push(BranchInfo {
-                    value_key: branch_idx,
-                    termination_key: merge_branch.termination_key,
-                });
+            if !phi_key.is_phi(branch_idx) {
+                branch_infos.push((branch_idx, merge_branch.termination_key));
             }
 
             if let Some(v) = flow_info.value {
@@ -5207,7 +5360,7 @@ impl<'a> BindingsBuilder<'a> {
                 if defines {
                     n_values += 1;
                 }
-                if Some(v.idx) == phi_idx {
+                if phi_key.is_phi(v.idx) {
                     continue;
                 }
                 value_idxs.insert(v.idx);
@@ -5297,6 +5450,7 @@ impl<'a> BindingsBuilder<'a> {
             // a local if the code we're analyzing is buggy)
             0 => {
                 let merged_idx = self.merge_idxs(
+                    name,
                     branch_idxs,
                     phi_key,
                     loop_prior,
@@ -5315,6 +5469,7 @@ impl<'a> BindingsBuilder<'a> {
             // value, and the value should continue to point at upstream.
             1 => {
                 let merged_idx = self.merge_idxs(
+                    name,
                     branch_idxs,
                     phi_key,
                     loop_prior,
@@ -5336,6 +5491,7 @@ impl<'a> BindingsBuilder<'a> {
             // but it is not reducible to just narrows).
             _ => {
                 let merged_idx = self.merge_idxs(
+                    name,
                     branch_idxs,
                     phi_key,
                     loop_prior,
@@ -5550,13 +5706,26 @@ impl<'a> BindingsBuilder<'a> {
 
         // For each name and merge item, produce the merged FlowInfo for our new Flow
         let mut merged_flow_infos = SmallMap::with_capacity(merge_items.len());
+        let loop_head = if merge_style.is_loop() {
+            self.scopes.closing_loop_head.take()
+        } else {
+            None
+        };
         for (name, merge_item) in merge_items.into_iter_hashed() {
-            let key = Key::Phi(Box::new((name.key().clone(), range)));
+            // Only a loop's head promises phi keys, so only the merge there can find one.
+            let promised = loop_head.and_then(|head| {
+                self.scopes.loop_heads[head.0 as usize]
+                    .phis
+                    .get(name.key())
+                    .copied()
+            });
             let phi_key = PhiKey {
-                promised: self.promised_idx(&key),
-                key,
+                range,
+                promised,
+                loop_head,
             };
-            let flow_info = self.merged_flow_info(merge_item, phi_key, merge_style, n_branches);
+            let flow_info =
+                self.merged_flow_info(name.key(), merge_item, phi_key, merge_style, n_branches);
             merged_flow_infos.insert_hashed(name, flow_info);
         }
 
@@ -5581,9 +5750,11 @@ impl<'a> BindingsBuilder<'a> {
         mut flow: Flow,
         range: TextRange,
         exclude_names: &SmallSet<Name>,
-    ) -> (Flow, SmallSet<Idx<Key>>) {
+        mentioned: &SmallSet<Name>,
+    ) -> (Flow, LoopHeadId, SmallSet<Idx<Key>>) {
         // Sequential facts do not establish invariants across loop backedges.
         flow.excluded_none_pairs = ExcludedNonePairs::default();
+        let head = self.scopes.new_loop_head(range);
         let mut phis = SmallSet::new();
         flow.guarded_initializations.clear();
         for (name, info) in flow.info.iter_mut() {
@@ -5612,34 +5783,45 @@ impl<'a> BindingsBuilder<'a> {
             if stable_import {
                 continue;
             }
-            // We are promising to insert a binding for this key when we merge the flow
-            let phi_idx = self.idx_for_promise(Key::Phi(Box::new((name.clone(), range))));
-            // An enclosing loop's back edge also reaches this phi when it reaches the value
-            // entering this loop.
-            if let Some(value) = &info.value {
-                for enclosing in self.scopes.current_mut().loops.iter_mut() {
-                    if enclosing.carried_phis.contains(&value.idx) {
-                        enclosing.carried_phis.insert(phi_idx);
+            // The name's value is now the loop-head phi, bound when the loop ends. A name the loop
+            // mentions gets its key now; any other name only if something uses its value, which
+            // the loop's code can only do implicitly.
+            let phi = if mentioned.contains(name) {
+                let phi_idx = self.loop_head_phi(name, head);
+                // An enclosing loop's back edge also reaches this phi when it reaches the value
+                // entering this loop.
+                if let Some(FlowValue {
+                    idx: FlowIdx::Key(value),
+                    ..
+                }) = &info.value
+                {
+                    for enclosing in self.scopes.current_mut().loops.iter_mut() {
+                        if enclosing.carried_phis.contains(value) {
+                            enclosing.carried_phis.insert(phi_idx);
+                        }
                     }
                 }
-            }
-            phis.insert(phi_idx);
+                phis.insert(phi_idx);
+                FlowIdx::Key(phi_idx)
+            } else {
+                FlowIdx::LoopHead(head)
+            };
             match &mut info.value {
                 Some(value) => {
-                    value.idx = phi_idx;
+                    value.idx = phi;
                 }
                 None => {
                     // Because we don't yet know whether the name might be assigned, we have to
                     // treat the phi as a value rather than a narrow here.
                     info.value = Some(FlowValue {
-                        idx: phi_idx,
+                        idx: phi,
                         style: FlowStyle::LoopRecursion,
                     });
                     info.narrow = None;
                 }
             }
         }
-        (flow, phis)
+        (flow, head, phis)
     }
 
     /// Set up a loop: preserve the base flow and push the loop to the current
@@ -5648,17 +5830,24 @@ impl<'a> BindingsBuilder<'a> {
     ///
     /// Names in `loop_header_targets` will not get phi keys - this is used for loop
     /// variables that are unconditionally reassigned in `for` loop headers
-    pub fn setup_loop(&mut self, range: TextRange, loop_header_targets: &SmallSet<Name>) {
+    pub fn setup_loop(
+        &mut self,
+        range: TextRange,
+        loop_header_targets: &SmallSet<Name>,
+        mentioned: &SmallSet<Name>,
+    ) {
         let finally_depth = self.scopes.finally_depth();
         let finally_exits_depth = self.scopes.current().finally_exits.len();
         let mut base = mem::take(&mut self.scopes.current_mut().flow);
         base.guarded_initializations.clear();
         // To account for possible assignments to existing names in a loop, we
         // speculatively insert phi keys upfront.
-        let (flow, phis) = self.insert_phi_keys(base.clone(), range, loop_header_targets);
+        let (flow, head, phis) =
+            self.insert_phi_keys(base.clone(), range, loop_header_targets, mentioned);
         self.scopes.current_mut().flow = flow;
         self.scopes.current_mut().loops.push(Loop::new(
             base,
+            head,
             finally_depth,
             finally_exits_depth,
             phis,
@@ -5683,6 +5872,24 @@ impl<'a> BindingsBuilder<'a> {
                 LoopExit::Break => Either::Left(flow),
                 LoopExit::Continue => Either::Right(flow),
             });
+        // A `break` leaves with the names' values at the head, which the merge at the head binds
+        // only for the phis something has used; the others need theirs too. So does a flow that
+        // left the loop for a `finally` body outside it.
+        let breaks: Vec<Flow> = breaks
+            .into_iter()
+            .map(|mut flow| {
+                self.key_loop_head_values(&mut flow, finished_loop.head);
+                flow
+            })
+            .collect();
+        let mut finally_exits = mem::take(&mut self.scopes.current_mut().finally_exits);
+        for exit in finally_exits[..finished_loop.finally_exits_depth]
+            .iter_mut()
+            .flat_map(|exits| exits.exits.iter_mut())
+        {
+            self.key_loop_head_values(&mut exit.flow, finished_loop.head);
+        }
+        self.scopes.current_mut().finally_exits = finally_exits;
         let base_if_breaks = if breaks.is_empty() {
             None
         } else {
@@ -5697,6 +5904,7 @@ impl<'a> BindingsBuilder<'a> {
         } else {
             MergeStyle::Loop
         };
+        self.scopes.closing_loop_head = Some(finished_loop.head);
         self.merge_flow(finished_loop.base, other_exits, range, merge_style);
         // When control falls off the end of a loop (either the `while` test fails or the loop
         // finishes), we're at the loopback flow but the test (if there is one) is negated.
@@ -5935,10 +6143,11 @@ impl<'a> BindingsBuilder<'a> {
                 let attributes = writes.facets.get(&name).expect(
                     "a changed name that the `finally` body does not assign has facet writes",
                 );
+                let normal_idx = self.flow_idx_key(&name, normal_info.idx());
                 let idx = self.insert_binding(
                     Key::FinallyFacets(Box::new((name.clone(), range))),
                     Binding::ClearFacets(Box::new((
-                        normal_info.idx(),
+                        normal_idx,
                         attributes
                             .as_ref()
                             .map(|attributes| attributes.iter().cloned().collect()),
@@ -6038,16 +6247,24 @@ mod tests {
         let inside = original
             .updated_narrow(body, true)
             .updated_narrow(merged, true);
-        assert_eq!(inside.value().expect("initialized value").idx, value);
         assert_eq!(
-            inside.loop_prior, entry,
+            inside.value().expect("initialized value").idx,
+            FlowIdx::Key(value)
+        );
+        assert_eq!(
+            inside.loop_prior,
+            FlowIdx::Key(entry),
             "loop body must retain its entry prior"
         );
         assert_eq!(inside.narrow_depth, 3);
         let outside = original.updated_narrow(merged, false);
-        assert_eq!(outside.value().expect("initialized value").idx, value);
         assert_eq!(
-            outside.loop_prior, merged,
+            outside.value().expect("initialized value").idx,
+            FlowIdx::Key(value)
+        );
+        assert_eq!(
+            outside.loop_prior,
+            FlowIdx::Key(merged),
             "a following loop must use the merged view"
         );
         assert_eq!(outside.narrow_depth, 2);

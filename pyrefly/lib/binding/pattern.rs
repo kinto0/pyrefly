@@ -215,7 +215,7 @@ impl<'a> BindingsBuilder<'a> {
                     && self
                         .scopes
                         .binding_idx_for_name(subject.name())
-                        .is_some_and(|(idx, _)| idx == *value_idx)
+                        .is_some_and(|(idx, _)| self.flow_idx_is(subject.name(), idx, *value_idx))
                 {
                     let op = NarrowOp::Atomic(
                         None,
@@ -400,7 +400,9 @@ impl<'a> BindingsBuilder<'a> {
                                         && self
                                             .scopes
                                             .binding_idx_for_name(subject.name())
-                                            .is_some_and(|(idx, _)| idx == *value_idx)
+                                            .is_some_and(|(idx, _)| {
+                                                self.flow_idx_is(subject.name(), idx, *value_idx)
+                                            })
                                         && let Some(op) = alias_op.rebase_onto_subject(
                                             &NarrowingSubject::Name(alias_name.clone()).with_facet(
                                                 UnresolvedFacetKind::Index(index as i64),
@@ -641,7 +643,9 @@ impl<'a> BindingsBuilder<'a> {
                                                 if self
                                                     .scopes
                                                     .binding_idx_for_name(s.name())
-                                                    .is_some_and(|(idx, _)| idx == *value_idx) =>
+                                                    .is_some_and(|(idx, _)| {
+                                                        self.flow_idx_is(s.name(), idx, *value_idx)
+                                                    }) =>
                                             {
                                                 MatchSubject::Single(s.clone())
                                             }

@@ -62,6 +62,7 @@ use crate::binding::bindings::NameLookupResult;
 use crate::binding::narrow::AtomicNarrowOp;
 use crate::binding::narrow::NarrowOps;
 use crate::binding::narrow::NarrowSource;
+use crate::binding::scope::FlowIdx;
 use crate::binding::scope::FlowStyle;
 use crate::binding::scope::Scope;
 use crate::binding::scope::TerminationKind;
@@ -873,7 +874,7 @@ impl<'a> BindingsBuilder<'a> {
                     }
                 } else if matches!(self.annotation_evaluation(), Evaluation::Postponed)
                     && let Expr::Name(name) = &**value
-                    && let Some((class_object_idx, FlowStyle::ClassDef { .. })) =
+                    && let Some((FlowIdx::Key(class_object_idx), FlowStyle::ClassDef { .. })) =
                         self.scopes.binding_idx_for_name(&name.id)
                     && self.class_object_is_generic(class_object_idx)
                     && !matches!(
@@ -1202,6 +1203,7 @@ impl<'a> BindingsBuilder<'a> {
                     && let Expr::Name(name) = &*x.target
                     && let Some(idx) = self.scopes.get_current_flow_idx(&name.id)
                 {
+                    let idx = self.flow_idx_key(&name.id, idx);
                     self.bind_name_in_enclosing_non_comprehension_scope(&name.id, idx);
                 }
             }

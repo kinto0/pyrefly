@@ -30,6 +30,7 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::hint::black_box;
+use std::iter;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -1216,6 +1217,76 @@ fn suggestion_nested(c: &mut Criterion) {
     group.finish();
 }
 
+/// A function with `names` locals and a long body of the given statements, for the cost of
+/// following names through merges.
+fn long_function(names: usize, body: impl Iterator<Item = String>) -> String {
+    let mut source = String::from("def f(c: int, n: int) -> int:\n");
+    for i in 0..names {
+        let _ = writeln!(source, "    v{i} = {i}");
+    }
+    for statement in body {
+        source.push_str(&statement);
+    }
+    source.push_str("    return v0\n");
+    source
+}
+
+fn flow_merges(c: &mut Criterion) {
+    let cases = [
+        (
+            "many_loops_2k",
+            long_function(
+                100,
+                (0..2000).map(|k| {
+                    format!(
+                        "    for i in range(n):\n        v{} = v{} + 1\n",
+                        k % 100,
+                        (k * 3) % 100
+                    )
+                }),
+            ),
+        ),
+        (
+            "nested_branches_and_loops_100",
+            long_function(50, {
+                let mut indent = String::from("    ");
+                (0..100).map(move |k| {
+                    let header = if k % 2 == 0 {
+                        "if c:".to_owned()
+                    } else {
+                        format!("for i{k} in range(n):")
+                    };
+                    let statement = format!("{indent}{header}\n{indent}    v{} = {k}\n", k % 50);
+                    indent.push_str("    ");
+                    statement
+                })
+            }),
+        ),
+        (
+            "many_loops_in_one_loop_10k",
+            long_function(
+                100,
+                iter::once("    for j in range(n):\n".to_owned()).chain(
+                    (0..10000).map(|_| "        for i in range(n):\n            pass\n".to_owned()),
+                ),
+            ),
+        ),
+    ];
+    let mut group = c.benchmark_group("flow_merges");
+    for (name, source) in cases {
+        let code = Arc::new(FileContents::from_source(source));
+        assert_eq!(
+            check_module(code.dupe(), "bench", BENCH_FILE),
+            0,
+            "benchmark `flow_merges/{name}` produced errors"
+        );
+        group.bench_function(name, |b| {
+            b.iter(|| check_module(code.dupe(), "bench", BENCH_FILE))
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
     attribute_initialization,
@@ -1245,5 +1316,6 @@ criterion_group!(
     suggestion_real,
     suggestion_nested,
     suggestion_discarded_errors,
+    flow_merges,
 );
 criterion_main!(benches);
