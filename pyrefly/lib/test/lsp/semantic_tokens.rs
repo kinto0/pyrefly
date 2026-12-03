@@ -2726,7 +2726,7 @@ line: 5, column: 19, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 6, column: 5, length: 1, text: p
-token-type: property
+token-type: property, token-modifiers: [decorator]
 
 line: 6, column: 7, length: 6, text: setter
 token-type: method, token-modifiers: [decorator]
@@ -2934,7 +2934,7 @@ line: 4, column: 19, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 5, length: 1, text: p
-token-type: property
+token-type: property, token-modifiers: [decorator]
 
 line: 5, column: 7, length: 6, text: setter
 token-type: method, token-modifiers: [decorator]
@@ -3054,7 +3054,7 @@ line: 11, column: 22, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 14, column: 5, length: 4, text: size
-token-type: property
+token-type: property, token-modifiers: [decorator]
 
 line: 14, column: 10, length: 6, text: setter
 token-type: method, token-modifiers: [decorator]
@@ -3194,7 +3194,7 @@ line: 3, column: 23, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 7, column: 9, length: 5, text: value
-token-type: property
+token-type: property, token-modifiers: [decorator]
 
 line: 7, column: 15, length: 6, text: setter
 token-type: method, token-modifiers: [decorator]
@@ -3298,10 +3298,10 @@ line: 11, column: 15, length: 3, text: Box
 token-type: class
 
 line: 12, column: 5, length: 3, text: Box
-token-type: class
+token-type: class, token-modifiers: [decorator]
 
 line: 12, column: 9, length: 5, text: label
-token-type: method
+token-type: method, token-modifiers: [decorator]
 
 line: 12, column: 15, length: 6, text: setter
 token-type: method, token-modifiers: [decorator]
@@ -3331,7 +3331,7 @@ line: 18, column: 6, length: 6, text: Cached
 token-type: class, token-modifiers: [declaration]
 
 line: 19, column: 5, length: 9, text: functools
-token-type: namespace
+token-type: namespace, token-modifiers: [decorator]
 
 line: 19, column: 15, length: 15, text: cached_property
 token-type: class, token-modifiers: [decorator]
@@ -4477,7 +4477,7 @@ line: 5, column: 5, length: 12, text: staticmethod
 token-type: class, token-modifiers: [decorator, defaultLibrary]
 
 line: 6, column: 5, length: 9, text: functools
-token-type: namespace
+token-type: namespace, token-modifiers: [decorator]
 
 line: 6, column: 15, length: 5, text: cache
 token-type: function, token-modifiers: [decorator]
@@ -4712,7 +4712,7 @@ token-type: variable, token-modifiers: [declaration]
     );
 }
 
-// BUG: Every name in a dotted decorator should have the `decorator` modifier, not only the last.
+// Every name in a dotted decorator has the `decorator` modifier.
 #[test]
 fn dotted_decorator_test() {
     let code = r#"
@@ -4751,7 +4751,7 @@ line: 4, column: 19, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 5, length: 1, text: p
-token-type: property
+token-type: property, token-modifiers: [decorator]
 
 line: 5, column: 7, length: 6, text: setter
 token-type: method, token-modifiers: [decorator]
@@ -4775,13 +4775,13 @@ line: 7, column: 10, length: 4, text: deco
 token-type: parameter, token-modifiers: [declaration]
 
 line: 8, column: 5, length: 4, text: deco
-token-type: parameter
+token-type: parameter, token-modifiers: [decorator]
 
 line: 9, column: 8, length: 1, text: h
 token-type: function, token-modifiers: [declaration]
 
 line: 10, column: 1, length: 9, text: functools
-token-type: namespace
+token-type: namespace, token-modifiers: [decorator]
 
 line: 10, column: 11, length: 5, text: cache
 token-type: function, token-modifiers: [decorator]

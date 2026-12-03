@@ -874,22 +874,20 @@ impl<'a> SemanticTokenBuilder<'a> {
         }
     }
 
-    /// Record the name that a decorator calls: the last name of the decorator expression, or of
-    /// its callee when the decorator is a call.
+    /// Record the names that a decorator calls: every name of the dotted decorator expression, or
+    /// of its callee when the decorator is a call.
     fn record_decorator_names(&mut self, decorators: &[Decorator]) {
         for decorator in decorators {
-            let expr = match &decorator.expression {
+            let mut expr = match &decorator.expression {
                 Expr::Call(call) => call.func.as_ref(),
                 expr => expr,
             };
-            match expr {
-                Expr::Name(name) => {
-                    self.decorator_names.insert(name.range);
-                }
-                Expr::Attribute(attr) => {
-                    self.decorator_names.insert(attr.attr.range);
-                }
-                _ => {}
+            while let Expr::Attribute(attr) = expr {
+                self.decorator_names.insert(attr.attr.range);
+                expr = &attr.value;
+            }
+            if let Expr::Name(name) = expr {
+                self.decorator_names.insert(name.range);
             }
         }
     }
