@@ -1,7 +1,6 @@
 # Partial stub compatibility
 
-This pilot compares selected symbols in upstream typing and an installed
-partial overlay. It uses Pyrefly's resolved callable inventory instead of
+Audit each module a partial overlay replaces, or compare selected signatures. It uses Pyrefly's resolved callable inventory instead of
 reading or importing the libraries itself. Use a Pyrefly build with
 `query api`.
 
@@ -13,10 +12,19 @@ From the Pyrefly repository root:
 python3.12 tensor-shapes/tools/stub_compat.py \
   --pyrefly /path/to/pyrefly --python-version 3.12 \
   --upstream-site "$BASE" --overlay-site "$OVERLAY" \
-  --targets tensor-shapes/tools/numpy_probes.toml --output /tmp/numpy-compat.json
+  --module numpy --module numpy.linalg --module numpy.random \
+  --output /tmp/numpy-compat.json
 ```
 
-A `[[target]]` names a module and a symbol such as `sum` or `ndarray.reshape`
+Each module report separates missing definitions, missing re-exports, names
+that are still accessible but no longer public, and losses from `import *`.
+Reports include the resolved paths (including upstream fallback) and a small
+repro plus diagnostics for each candidate. An unresolved `__all__` is not
+scored for wildcard losses. Module mode does not enumerate class members or
+compare every signature.
+
+Use `--targets tensor-shapes/tools/numpy_probes.toml` with or without `--module`
+for focused signature comparisons. A `[[target]]` names a module and a symbol such as `sum` or `ndarray.reshape`
 (an instance member). An optional `[[probe]]` provides typed Python source and
 one `# witness` line. Use ordinary types or shape-gradual inputs and retain
 non-shape information such as dtype. The checker type-checks, but does not run,
@@ -33,9 +41,8 @@ per symbol:
   not count as proof. This includes many overloaded, generic, and shape-aware
   signatures in this pilot.
 
-The pilot is not an exhaustive export scan or a shape correctness check. It
-fails if either run resolves an explicitly selected module outside the expected
-package directory. It is a report, not a CI gate.
+Neither mode checks shape correctness. Module mode allows upstream fallback;
+selected-symbol mode requires an overlay. The tool is a report, not a CI gate.
 
 To run the unit tests and the live synthetic-package test outside Buck:
 

@@ -29,6 +29,7 @@ use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
 use serde::Serialize;
 
+use crate::export::exports::ExportLocation;
 use crate::state::state::Transaction;
 
 #[derive(Serialize)]
@@ -36,6 +37,61 @@ pub(super) struct ApiResult {
     schema_version: u32,
     imports: BTreeMap<String, Option<PathBuf>>,
     symbols: BTreeMap<String, Symbol>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exports: Option<BTreeMap<String, Option<ModuleExports>>>,
+}
+
+#[derive(Serialize)]
+struct ModuleExports {
+    direct: BTreeMap<String, DirectExport>,
+    wildcard: Vec<String>,
+    wildcard_complete: bool,
+}
+
+#[derive(Serialize)]
+struct DirectExport {
+    public: bool,
+    from_module: Option<String>,
+    from_name: Option<String>,
+}
+
+fn module_exports(transaction: &Transaction, handle: &Handle) -> Option<ModuleExports> {
+    let load = transaction.get_load(handle)?;
+    if !load.load_errors.is_empty() {
+        return None;
+    }
+    let exports = transaction.get_exports_data(handle);
+    let wildcard = transaction.get_wildcard_exports(handle);
+    let direct = transaction
+        .get_exports(handle)
+        .iter()
+        .map(|(name, export)| {
+            let (from_module, from_name) = match export {
+                ExportLocation::ThisModule(_) => (None, None),
+                ExportLocation::OtherModule(module, name) => (
+                    Some(module.to_string()),
+                    name.as_ref().map(ToString::to_string),
+                ),
+            };
+            let public = (!name.as_str().starts_with('_') || wildcard.contains(name))
+                && !exports.is_implicit_reexport(name);
+            (
+                name.to_string(),
+                DirectExport {
+                    public,
+                    from_module,
+                    from_name,
+                },
+            )
+        })
+        .collect();
+    let mut names: Vec<_> = wildcard.iter().map(ToString::to_string).collect();
+    names.sort_unstable();
+    Some(ModuleExports {
+        direct,
+        wildcard: names,
+        wildcard_complete: exports.unresolvable_dunder_all_range().is_none(),
+    })
 }
 
 #[derive(Serialize)]
@@ -231,7 +287,11 @@ fn symbol(transaction: &Transaction, handle: &Handle, ty: Option<Type>) -> Symbo
 
 /// Read regular imports and single-name top-level assignments from the checker's AST.
 /// Expressions are solved by the normal checker; no source is executed or reparsed.
-pub(super) fn collect(transaction: &Transaction, handle: &Handle) -> anyhow::Result<ApiResult> {
+pub(super) fn collect(
+    transaction: &Transaction,
+    handle: &Handle,
+    include_exports: bool,
+) -> anyhow::Result<ApiResult> {
     let ast = transaction
         .get_ast(handle)
         .context("API probe AST is unavailable")?;
@@ -249,6 +309,7 @@ pub(super) fn collect(transaction: &Transaction, handle: &Handle) -> anyhow::Res
         schema_version: 1,
         imports: BTreeMap::new(),
         symbols: BTreeMap::new(),
+        exports: include_exports.then(BTreeMap::new),
     };
     for stmt in &ast.body {
         match stmt {
@@ -265,18 +326,22 @@ pub(super) fn collect(transaction: &Transaction, handle: &Handle) -> anyhow::Res
                             .expect("an import has a module name")
                     };
                     let name = alias.asname.as_ref().map_or(module, |name| name.as_str());
-                    let imported =
-                        transaction.import_handle(handle, ModuleName::from_str(module), None);
-                    let path =
-                        imported
-                            .finding()
-                            .and_then(|handle| match handle.path().details() {
-                                ModulePathDetails::FileSystem(path)
-                                | ModulePathDetails::Namespace(path) => {
-                                    Some(path.as_path().absolutize())
-                                }
-                                _ => None,
-                            });
+                    let imported = transaction
+                        .import_handle(handle, ModuleName::from_str(module), None)
+                        .finding();
+                    if let Some(exports) = &mut result.exports {
+                        exports.insert(
+                            name.to_owned(),
+                            imported
+                                .as_ref()
+                                .and_then(|handle| module_exports(transaction, handle)),
+                        );
+                    }
+                    let path = imported.and_then(|handle| match handle.path().details() {
+                        ModulePathDetails::FileSystem(path)
+                        | ModulePathDetails::Namespace(path) => Some(path.as_path().absolutize()),
+                        _ => None,
+                    });
                     ensure!(
                         result.imports.insert(name.to_owned(), path).is_none(),
                         "duplicate import alias `{name}`"
@@ -509,12 +574,16 @@ def alias(x: Alias) -> None: ...
              api_direct = _api.direct_only\n\
              api_star = _explicit\n\
              api_hidden = direct_only\n",
-            &[],
+            &["--exports"],
         )
         .unwrap();
         assert_eq!(result["symbols"]["api_direct"]["type"], "bytes");
         assert_ne!(result["symbols"]["api_star"]["kind"], "unresolved");
         assert_eq!(result["symbols"]["api_hidden"]["kind"], "unresolved");
+        let exports = &result["exports"]["_api"];
+        assert_eq!(exports["wildcard"], json!(["_explicit", "exposed"]));
+        assert_eq!(exports["direct"]["direct_only"]["public"], true);
+        assert_eq!(exports["direct"]["exposed"]["from_module"], "builtins");
     }
 
     #[test]

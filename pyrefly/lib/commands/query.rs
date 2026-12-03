@@ -100,6 +100,9 @@ enum Query {
     Api {
         /// Python probe file. Expressions are analyzed, not executed.
         file: PathBuf,
+        /// Include direct and wildcard exports of the probe's imports.
+        #[arg(long)]
+        exports: bool,
     },
 }
 
@@ -176,7 +179,7 @@ impl QueryArgs {
     ) -> anyhow::Result<Value> {
         self.config_override.validate()?;
         let (file, lsp_position) = match &self.query {
-            Query::Api { file } => (file, None),
+            Query::Api { file, .. } => (file, None),
             Query::Hover(position)
             | Query::CallHierarchy(position)
             | Query::FindReferences { position, .. } => {
@@ -253,10 +256,11 @@ impl QueryArgs {
             module.notebook().is_none(),
             "notebook query targets are not supported"
         );
-        if matches!(self.query, Query::Api { .. }) {
+        if let Query::Api { exports, .. } = self.query {
             return Ok(serde_json::to_value(api::collect(
                 transaction.as_ref(),
                 &target,
+                exports,
             )?)?);
         }
         let position = module

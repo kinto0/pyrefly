@@ -14,10 +14,11 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import cast, TypedDict
+from typing import cast, NotRequired, TypedDict
 
 from resolved_compat import (
     ordinary_contract,
@@ -33,6 +34,7 @@ class Inventory(TypedDict):
     schema_version: int
     imports: dict[str, str | None]
     symbols: dict[str, Symbol]
+    exports: NotRequired[dict[str, ModuleExports | None]]
 
 
 class Diagnostic(TypedDict):
@@ -41,6 +43,38 @@ class Diagnostic(TypedDict):
     name: str
     severity: str
     description: str
+
+
+class Export(TypedDict):
+    public: bool
+    from_module: str | None
+    from_name: str | None
+
+
+class ModuleExports(TypedDict):
+    direct: dict[str, Export]
+    wildcard: list[str]
+    wildcard_complete: bool
+
+
+class ExportGap(TypedDict):
+    name: str
+    kind: str
+    upstream_export: Export
+    source: str
+    upstream_diagnostics: NotRequired[list[Diagnostic]]
+    overlay_diagnostics: NotRequired[list[Diagnostic]]
+    verdict: NotRequired[Verdict]
+
+
+class ModuleAudit(TypedDict):
+    upstream_origin: str
+    overlay_origin: str
+    uses_upstream_fallback: bool
+    upstream_public_names: int
+    upstream_wildcard_names: int
+    wildcard_complete: bool
+    gaps: list[ExportGap]
 
 
 @dataclass(frozen=True)
@@ -129,8 +163,12 @@ def inventory_source(module: str, targets: list[Target]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def inventory(pyrefly: str, env: Environment, source: Path, config: Path) -> Inventory:
+def inventory(
+    pyrefly: str, env: Environment, source: Path, config: Path, *, exports: bool = False
+) -> Inventory:
     command = [pyrefly, "query", "api", str(source), *config_args(env, config)]
+    if exports:
+        command.append("--exports")
     payload = run_json(command, source.parent)
     if not isinstance(payload, dict) or payload.get("schema_version") != 1:
         raise ValueError(
@@ -321,15 +359,130 @@ def evaluate(
         )
 
 
+def export_gap_evidence(
+    module: str, upstream: ModuleExports, overlay: ModuleExports
+) -> list[ExportGap]:
+    """Find losses in the checker-provided surfaces without interpreting types."""
+    old, new = upstream["direct"], overlay["direct"]
+    gaps: list[ExportGap] = []
+    for name, origin in sorted(old.items()):
+        if not origin["public"]:
+            continue
+        if name not in new:
+            kind = (
+                "missing-name" if origin["from_module"] is None else "missing-reexport"
+            )
+        elif not new[name]["public"]:
+            kind = "no-longer-public"
+        else:
+            continue
+        gaps.append(
+            {
+                "name": name,
+                "kind": kind,
+                "upstream_export": origin,
+                "source": (
+                    f"from {module} import {name}\n"
+                    if kind == "no-longer-public"
+                    else f"import {module} as _api\n_api.{name}\n"
+                ),
+            }
+        )
+    if upstream["wildcard_complete"] and overlay["wildcard_complete"]:
+        for name in sorted(set(upstream["wildcard"]) - set(overlay["wildcard"])):
+            if name in old:
+                gaps.append(
+                    {
+                        "name": name,
+                        "kind": "missing-wildcard-export",
+                        "upstream_export": old[name],
+                        "source": f"from {module} import *\n{name}\n",
+                    }
+                )
+    return gaps
+
+
+def audit_module(
+    pyrefly: str, envs: tuple[Environment, Environment], module: str, config: Path
+) -> ModuleAudit:
+    Target(module, "placeholder").setup()  # Validate before embedding in source.
+    source = config.parent / "exports.py"
+    source.write_text(f"import {module} as _api\n", encoding="utf-8")
+    upstream, overlay = (
+        inventory(pyrefly, env, source, config, exports=True) for env in envs
+    )
+    old_origin = validate_origin(upstream, envs[0], "upstream")
+    new_origin = overlay["imports"].get("_api")
+    fallback = (
+        new_origin is not None
+        and Path(new_origin).resolve() == Path(old_origin).resolve()
+    )
+    if new_origin is None or not fallback:
+        new_origin = validate_origin(overlay, envs[1], "overlay")
+    old_exports, new_exports = upstream["exports"]["_api"], overlay["exports"]["_api"]
+    if old_exports is None or new_exports is None:
+        raise ValueError(f"{module}: Pyrefly could not inventory both export surfaces")
+    gaps = export_gap_evidence(module, old_exports, new_exports)
+    paths = []
+    for i, gap in enumerate(gaps):
+        path = config.parent / f"export_gap_{i}.py"
+        path.write_text(gap["source"], encoding="utf-8")
+        paths.append(path)
+    base, shaped = (check_probes(pyrefly, env, paths, config) for env in envs)
+    for gap, before, after in zip(gaps, base, shaped, strict=True):
+        gap["upstream_diagnostics"] = before
+        gap["overlay_diagnostics"] = after
+        old_errors = {d["name"] for d in before if d["severity"] == "error"}
+        new_errors = {d["name"] for d in after if d["severity"] == "error"}
+        # A binding that is still available as an implicit import has lost its
+        # public contract even if the current checker permits the import.
+        expected = (
+            {"unknown-name"}
+            if gap["kind"] == "missing-wildcard-export"
+            else {
+                "missing-import",
+                "missing-attribute",
+                "missing-module-attribute",
+                "implicit-import",
+                "implicit-reexport",
+            }
+        )
+        lost_public = gap["kind"] == "no-longer-public" and not new_errors
+        gap["verdict"] = (
+            "bad"
+            if not old_errors
+            and (lost_public or bool(new_errors) and new_errors <= expected)
+            else "ambiguous"
+        )
+    return {
+        "upstream_origin": old_origin,
+        "overlay_origin": new_origin,
+        "uses_upstream_fallback": fallback,
+        "upstream_public_names": sum(
+            e["public"] for e in old_exports["direct"].values()
+        ),
+        "upstream_wildcard_names": len(old_exports["wildcard"]),
+        "wildcard_complete": old_exports["wildcard_complete"]
+        and new_exports["wildcard_complete"],
+        "gaps": gaps,
+    }
+
+
 def compare(
     pyrefly: str,
     envs: tuple[Environment, Environment],
     targets: list[Target],
     curated: list[Probe],
     tmp: Path,
+    *,
+    modules: Sequence[str] = (),
 ) -> dict[str, object]:
     config = tmp / "pyrefly.toml"
     config.touch()
+    audits = {
+        module: audit_module(pyrefly, envs, module, config)
+        for module in dict.fromkeys(modules)
+    }
     findings = {target: Finding() for target in targets}
     all_probes = []
     origins = {}
@@ -359,6 +512,13 @@ def compare(
     return {
         "schema_version": 1,
         "origins": origins,
+        "module_outcomes": {
+            module: dict(
+                Counter(gap.get("verdict", "ambiguous") for gap in audit["gaps"])
+            )
+            for module, audit in audits.items()
+        },
+        "modules": audits,
         "outcomes": dict(Counter(f.verdict for f in findings.values())),
         "symbols": {
             target.id: {
@@ -400,7 +560,13 @@ def main() -> int:
     parser.add_argument("--python-version", required=True)
     parser.add_argument("--upstream-site", type=Path, required=True)
     parser.add_argument("--overlay-site", type=Path, required=True)
-    parser.add_argument("--targets", type=Path, required=True)
+    parser.add_argument("--targets", type=Path)
+    parser.add_argument(
+        "--module",
+        action="append",
+        default=[],
+        help="audit a module's public names and re-exports; repeat to audit several",
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -412,12 +578,21 @@ def main() -> int:
             (args.overlay_site, args.upstream_site),
             args.overlay_site,
         )
-        targets, probes = load_targets(args.targets)
-        if not targets:
-            raise ValueError("No targets to compare")
+        targets, probes = (
+            load_targets(args.targets) if args.targets is not None else ([], [])
+        )
+        if not targets and not args.module:
+            raise ValueError("Specify --module or --targets")
         pyrefly = str(args.pyrefly.resolve(strict=True))
         with TemporaryDirectory(prefix="stub-compat-") as tmp:
-            report = compare(pyrefly, (baseline, overlay), targets, probes, Path(tmp))
+            report = compare(
+                pyrefly,
+                (baseline, overlay),
+                targets,
+                probes,
+                Path(tmp),
+                modules=args.module,
+            )
         report["pyrefly"] = subprocess.check_output(
             [pyrefly, "--version"], text=True, timeout=15
         ).strip()
@@ -425,7 +600,15 @@ def main() -> int:
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(2, f"stub_compat: {exc}\n")
-    print(json.dumps(report["outcomes"], sort_keys=True), file=sys.stderr)
+    summary = (
+        report["outcomes"]
+        if not args.module
+        else {
+            "modules": report["module_outcomes"],
+            "selected_symbols": report["outcomes"],
+        }
+    )
+    print(json.dumps(summary, sort_keys=True), file=sys.stderr)
     return 0
 
 
