@@ -54,7 +54,6 @@ use starlark_map::small_map::SmallMap;
 use starlark_map::small_set::SmallSet;
 
 use crate::alt::answers::LookupAnswer;
-use crate::alt::answers::LookupModule;
 use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::attr::AttrNarrowing;
 use crate::alt::attr::AttrSetter;
@@ -75,7 +74,6 @@ use crate::binding::binding::ClassFieldDefinition;
 use crate::binding::binding::ExprOrBinding;
 use crate::binding::binding::KeyAnnotation;
 use crate::binding::binding::KeyClassField;
-use crate::binding::binding::KeyClassSynthesizedFields;
 use crate::binding::binding::MethodSelfKind;
 use crate::binding::binding::MethodThatSetsAttr;
 use crate::config::error_kind::ErrorKind;
@@ -88,7 +86,6 @@ use crate::error::signature_diff::SignatureFailure;
 use crate::error::signature_diff::render_signature_diff;
 use crate::solver::solver::CallableSubsetError;
 use crate::solver::solver::SubsetError;
-use crate::state::state::ModuleDep;
 use crate::types::annotation::Annotation;
 use crate::types::annotation::Qualifier;
 use crate::types::callable::Param;
@@ -5769,22 +5766,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
         })
         .filter(|field| !field.value.is_init_var())
-    }
-
-    pub(crate) fn get_synthesized_field_from_current_class_only(
-        &self,
-        cls: &Class,
-        name: &Name,
-    ) -> Option<&ClassField> {
-        // Register a dependency on just this field (`ModuleDep::SynthesizedField`) rather than on
-        // all the synthesized fields of the class. That is sound because only the field `name` is
-        // returned.
-        let fields = self.get_from_module_with_dep(
-            LookupModule::Exact(cls.module_key()),
-            &KeyClassSynthesizedFields(cls.index()),
-            || ModuleDep::SynthesizedField(cls.index(), name.clone()),
-        )?;
-        Some(fields.get(name)?.inner.as_ref())
     }
 
     /// This function does not return fields defined in parent classes

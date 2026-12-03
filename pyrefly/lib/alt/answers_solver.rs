@@ -73,6 +73,7 @@ use crate::alt::answers::Solutions;
 use crate::alt::answers::SolutionsEntry;
 use crate::alt::answers::SolutionsTable;
 use crate::alt::answers::TraceSideEffects;
+use crate::alt::class::class_field::ClassField;
 use crate::alt::traits::Solve;
 use crate::alt::traits::SolveResult;
 use crate::alt::types::class_metadata::DjangoReverseRelationIndex;
@@ -80,6 +81,7 @@ use crate::binding::binding::AnyIdx;
 use crate::binding::binding::Binding;
 use crate::binding::binding::Exported;
 use crate::binding::binding::Key;
+use crate::binding::binding::KeyClassSynthesizedFields;
 use crate::binding::binding::KeyDjangoRelations;
 use crate::binding::binding::KeyExport;
 use crate::binding::binding::KeyTypeAlias;
@@ -106,7 +108,6 @@ use crate::solver::solver::PinError;
 use crate::solver::solver::SubsetError;
 use crate::solver::solver::VarRecurser;
 use crate::solver::type_order::TypeOrder;
-use crate::state::state::ModuleDep;
 use crate::types::class::Class;
 use crate::types::class::ClassDef;
 use crate::types::class::ClassFields;
@@ -2325,6 +2326,23 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         self.answers.get_class_fields(cls)
     }
 
+    /// Look up a synthesized field defined directly on `cls`, not on its parent classes.
+    ///
+    /// For cross-module classes, delegates to `LookupAnswer::get_synthesized_field`, which
+    /// registers a dependency on just this field.
+    pub fn get_synthesized_field_from_current_class_only(
+        &self,
+        cls: &Class,
+        name: &Name,
+    ) -> Option<&'answer ClassField> {
+        if cls.module_key().exact() == self.module().key().exact() {
+            let fields = self.get_from_class(cls, &KeyClassSynthesizedFields(cls.index()))?;
+            return Some(fields.get(name)?.inner.as_ref());
+        }
+        self.answers
+            .get_synthesized_field(cls, name, self.thread_state, self.answer_scope)
+    }
+
     pub(crate) fn in_constructor_probe(&self) -> bool {
         self.constructor_probe
     }
@@ -2527,7 +2545,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             .get(
                 LookupModule::Exact(self.module().key()),
                 &KeyDjangoRelations,
-                ModuleDep::Key(KeyDjangoRelations.to_anykey()),
                 self.thread_state,
                 self.answer_scope,
             )
@@ -3650,22 +3667,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         BindingTable: TableKeyed<K, Value = BindingEntry<K>>,
         SolutionsTable: TableKeyed<K, Value = SolutionsEntry<K>>,
     {
-        self.get_from_module_with_dep(module, k, || ModuleDep::Key(k.to_anykey()))
-    }
-
-    /// Look up `k` in `module`. A lookup in another module records the dependency that `dep`
-    /// returns, which must cover everything that the caller reads from the answer.
-    pub(crate) fn get_from_module_with_dep<K: Solve<Ans> + Exported>(
-        &self,
-        module: LookupModule,
-        k: &K,
-        dep: impl FnOnce() -> ModuleDep,
-    ) -> Option<&'answer K::Answer>
-    where
-        AnswerTable: TableKeyed<K, Value = AnswerEntry<K>>,
-        BindingTable: TableKeyed<K, Value = BindingEntry<K>>,
-        SolutionsTable: TableKeyed<K, Value = SolutionsEntry<K>>,
-    {
         if let LookupModule::Exact(key) = module
             && key.exact() == self.module().key().exact()
         {
@@ -3675,7 +3676,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             Some(self.get_idx(self.bindings().key_to_idx_hashed_opt(Hashed::new(k))?))
         } else {
             self.answers
-                .get(module, k, dep(), self.thread_state, self.answer_scope)
+                .get(module, k, self.thread_state, self.answer_scope)
         }
     }
 

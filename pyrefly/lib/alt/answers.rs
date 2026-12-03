@@ -53,6 +53,7 @@ use crate::alt::answers_solver::ThreadState;
 use crate::alt::attr::AttrDefinition;
 use crate::alt::attr::AttrInfo;
 use crate::alt::class::attrs::AttrsInitName;
+use crate::alt::class::class_field::ClassField;
 use crate::alt::class::class_field::DataclassMember;
 use crate::alt::traits::Solve;
 use crate::binding::binding::AnyIdx;
@@ -81,7 +82,6 @@ use crate::state::errors::ModuleRanges;
 use crate::state::ide::IntermediateDefinition;
 use crate::state::ide::key_to_intermediate_definition;
 use crate::state::state::ModuleChanges;
-use crate::state::state::ModuleDep;
 use crate::table;
 use crate::table_for_each;
 use crate::table_mut_for_each;
@@ -1407,14 +1407,13 @@ pub trait LookupAnswer: Sized {
     /// The module and Python environment used by this lookup.
     fn handle(&self) -> &Handle;
 
-    /// Look up the value of `k` in `module`, recording `dep` as what the current module depends on.
+    /// Look up the value of `k` in `module`.
     ///
     /// Return None if the file is undergoing concurrent modification.
     fn get<'answer, K: Solve<Self> + Exported>(
         &self,
         module: LookupModule,
         k: &K,
-        dep: ModuleDep,
         stack: &'answer ThreadState,
         answer_scope: &'answer AnswerScope,
     ) -> Option<&'answer K::Answer>
@@ -1487,6 +1486,19 @@ pub trait LookupAnswer: Sized {
     /// (`ModuleDep::ClassDef`), and must return the same row for a class every time, so that an
     /// order computed from rows stays consistent while one solver uses it.
     fn get_class_def(&self, cls: &Class) -> &ClassDef;
+
+    /// Look up the synthesized field `name` of a class of another module.
+    ///
+    /// Implementations must register a dependency on just this field
+    /// (`ModuleDep::SynthesizedField`) rather than on all the synthesized fields of the class.
+    /// That is sound because only the field `name` is returned.
+    fn get_synthesized_field<'answer>(
+        &self,
+        cls: &Class,
+        name: &Name,
+        thread_state: &'answer ThreadState,
+        answer_scope: &'answer AnswerScope,
+    ) -> Option<&'answer ClassField>;
 }
 
 impl Answers {

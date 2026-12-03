@@ -92,6 +92,7 @@ use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::answers_solver::CalcId;
 use crate::alt::answers_solver::ReservedSlot;
 use crate::alt::answers_solver::ThreadState;
+use crate::alt::class::class_field::ClassField;
 use crate::alt::traits::Solve;
 use crate::binding::binding::AnyExportedKey;
 use crate::binding::binding::Exported;
@@ -3624,6 +3625,53 @@ impl<'a> TransactionHandle<'a> {
             TargetAnswers::ModuleNotFound
         }
     }
+
+    /// Look up the value of `k` in `module`, recording `dep` as what the current module depends
+    /// on. `dep` must cover everything that the caller reads from the answer.
+    ///
+    /// Return None if the file is undergoing concurrent modification.
+    fn get_with_dep<'answer, K: Solve<Self> + Exported>(
+        &self,
+        module: LookupModule,
+        k: &K,
+        dep: ModuleDep,
+        thread_state: &'answer ThreadState,
+        answer_scope: &'answer AnswerScope,
+    ) -> Option<&'answer K::Answer>
+    where
+        AnswerTable: TableKeyed<K, Value = AnswerEntry<K>>,
+        BindingTable: TableKeyed<K, Value = BindingEntry<K>>,
+        SolutionsTable: TableKeyed<K, Value = SolutionsEntry<K>>,
+    {
+        // The unwrap is safe because we must have said there were no exports,
+        // so no one can be trying to get at them
+        let module_data = self.get_module(module, dep).finding().unwrap();
+        // Hold the span guard for the duration of the lookup so that a panic
+        // inside `lookup_answer` still closes the span (keeping the per-thread
+        // demand stack balanced on this worker for subsequent demands).
+        let _demand_span = self.transaction.enter_demand_answer_span(
+            self.module_data.handle.module(),
+            module.name(),
+            k,
+        );
+        let res = self
+            .transaction
+            .lookup_answer(module_data, k, thread_state, answer_scope);
+        if res.is_none() {
+            let msg = format!(
+                "LookupAnswer::get failed to find key, {} {k:?} (concurrent changes?)",
+                module.name()
+            );
+            if self.transaction.data.state.run_count.load(Ordering::SeqCst) <= 1 {
+                // We failed to find the key, but we are the only one running, and have never had any invalidation.
+                // We should panic.
+                panic!("{msg}");
+            } else {
+                debug!("{msg}");
+            }
+        }
+        res
+    }
 }
 
 impl Drop for TransactionHandle<'_> {
@@ -3928,7 +3976,6 @@ impl<'a> LookupAnswer for TransactionHandle<'a> {
         &self,
         module: LookupModule,
         k: &K,
-        dep: ModuleDep,
         thread_state: &'answer ThreadState,
         answer_scope: &'answer AnswerScope,
     ) -> Option<&'answer K::Answer>
@@ -3937,34 +3984,13 @@ impl<'a> LookupAnswer for TransactionHandle<'a> {
         BindingTable: TableKeyed<K, Value = BindingEntry<K>>,
         SolutionsTable: TableKeyed<K, Value = SolutionsEntry<K>>,
     {
-        // The unwrap is safe because we must have said there were no exports,
-        // so no one can be trying to get at them
-        let module_data = self.get_module(module, dep).finding().unwrap();
-        // Hold the span guard for the duration of the lookup so that a panic
-        // inside `lookup_answer` still closes the span (keeping the per-thread
-        // demand stack balanced on this worker for subsequent demands).
-        let _demand_span = self.transaction.enter_demand_answer_span(
-            self.module_data.handle.module(),
-            module.name(),
+        self.get_with_dep(
+            module,
             k,
-        );
-        let res = self
-            .transaction
-            .lookup_answer(module_data, k, thread_state, answer_scope);
-        if res.is_none() {
-            let msg = format!(
-                "LookupAnswer::get failed to find key, {} {k:?} (concurrent changes?)",
-                module.name()
-            );
-            if self.transaction.data.state.run_count.load(Ordering::SeqCst) <= 1 {
-                // We failed to find the key, but we are the only one running, and have never had any invalidation.
-                // We should panic.
-                panic!("{msg}");
-            } else {
-                debug!("{msg}");
-            }
-        }
-        res
+            ModuleDep::Key(k.to_anykey()),
+            thread_state,
+            answer_scope,
+        )
     }
 
     fn solve_idx_erased(
@@ -4055,6 +4081,23 @@ impl<'a> LookupAnswer for TransactionHandle<'a> {
             .class_metadata(cls, ClassRowRead::Definition)
             .get_class_or_placeholder(cls.index())
             .def
+    }
+
+    fn get_synthesized_field<'answer>(
+        &self,
+        cls: &Class,
+        name: &Name,
+        thread_state: &'answer ThreadState,
+        answer_scope: &'answer AnswerScope,
+    ) -> Option<&'answer ClassField> {
+        let fields = self.get_with_dep(
+            LookupModule::Exact(cls.module_key()),
+            &KeyClassSynthesizedFields(cls.index()),
+            ModuleDep::SynthesizedField(cls.index(), name.clone()),
+            thread_state,
+            answer_scope,
+        )?;
+        Some(fields.get(name)?.inner.as_ref())
     }
 }
 
