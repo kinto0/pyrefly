@@ -229,7 +229,7 @@ class Meta(type): ...
 class Base(metaclass=Meta):
     x: int
 
-# A frozen subclass of a non-frozen base is allowed for dataclass_transform classes.
+# `Base` directly declares a `dataclass_transform` metaclass, so it is neither frozen nor non-frozen.
 class FrozenChild(Base, frozen=True):
     y: str
 
@@ -976,5 +976,30 @@ class Base(ModelBase):
 
 class Sub(Base, frozen=True):  # E: Cannot inherit frozen dataclass `Sub` from non-frozen dataclass `Base`
     y: int
+
+# A class decorated with `dataclass_transform` is neither frozen nor non-frozen.
+@dataclass_transform()
+class Intermediate(ModelBase):
+    x: int
+
+class Sub2(Intermediate, frozen=True):
+    y: int
+    "#,
+);
+
+testcase!(
+    test_non_frozen_subclass_of_frozen_default_metaclass_root,
+    r#"
+from typing import dataclass_transform
+
+@dataclass_transform(frozen_default=True)
+class Meta(type): ...
+
+class Root(metaclass=Meta):
+    def __init_subclass__(cls, *, frozen: bool = True) -> None: ...
+
+# `Root` is neither frozen nor non-frozen.
+class Mutable(Root, frozen=False):
+    x: int
     "#,
 );

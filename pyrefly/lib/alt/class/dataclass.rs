@@ -752,35 +752,22 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     }
 
     /// Validate that frozen and non-frozen dataclasses are not mixed in an inheritance chain.
-    /// `@dataclass` and attrs reject both directions (frozen-from-non-frozen and
-    /// non-frozen-from-frozen). Other `@dataclass_transform` classes only reject non-frozen
-    /// inheriting from frozen, since the transform lets each class independently opt into frozen.
+    /// A `dataclass_transform` root is neither frozen nor non-frozen, so it is skipped.
     pub fn validate_frozen_dataclass_inheritance(
         &self,
         cls: &Class,
         dataclass_metadata: &DataclassMetadata,
         bases_with_metadata: &[(Class, &ClassMetadata)],
-        is_from_dataclass_transform: bool,
         errors: &ErrorCollector,
     ) {
         for (base, base_metadata) in bases_with_metadata {
-            if let Some(base_dataclass_metadata) = base_metadata.dataclass_metadata() {
+            if let Some(base_dataclass_metadata) = base_metadata.dataclass_metadata()
+                && !base_metadata.is_dataclass_transform_root()
+            {
                 let is_base_frozen = base_dataclass_metadata.kws.frozen;
                 let is_current_frozen = dataclass_metadata.kws.frozen;
 
                 if is_current_frozen != is_base_frozen {
-                    // A frozen transform-derived class may inherit from a base that
-                    // explicitly declares a dataclass-transform metaclass.
-                    let is_attrs = matches!(dataclass_metadata.kind, DataclassKind::Attrs { .. });
-                    if is_from_dataclass_transform
-                        && !is_attrs
-                        && is_current_frozen
-                        && !is_base_frozen
-                        && base_metadata.has_explicit_dataclass_transform_metaclass()
-                    {
-                        continue;
-                    }
-
                     let current_status = if is_current_frozen {
                         "frozen"
                     } else {

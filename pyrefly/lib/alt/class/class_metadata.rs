@@ -318,6 +318,17 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 "Metaclass may not be an unbound generic".to_owned(),
             );
         }
+        let is_dataclass_transform_root =
+            decorators.iter().any(|(decorator, _)| {
+                decorator
+                    .ty
+                    .kw_call()
+                    .is_some_and(|call| call.has_function_kind(FunctionKind::DataclassTransform))
+            }) || direct_metaclass.as_ref().is_some_and(|metaclass| {
+                self.get_metadata_for_class(metaclass.class_object())
+                    .dataclass_transform_metadata()
+                    .is_some()
+            });
         let mut calculated_metaclass =
             self.calculate_metaclass(cls, direct_metaclass, &base_metaclasses, errors);
         // If the metaclass has unresolved type variables, replace them with their
@@ -572,7 +583,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         );
         let is_attrs_class =
             self.is_attrs_class(&dataclass_from_dataclass_transform, &bases_with_metadata);
-        let is_from_dataclass_transform = dataclass_from_dataclass_transform.is_some();
         let (dataclass_metadata, has_fresh_local_slots_decorator) = self.dataclass_metadata(
             cls,
             &decorators,
@@ -595,13 +605,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         if let Some(dm) = dataclass_metadata.as_ref()
             && pydantic_config.is_none()
         {
-            self.validate_frozen_dataclass_inheritance(
-                cls,
-                dm,
-                &bases_with_metadata,
-                is_from_dataclass_transform,
-                errors,
-            );
+            self.validate_frozen_dataclass_inheritance(cls, dm, &bases_with_metadata, errors);
         }
         let extends_abc = self.extends_abc(&bases_with_metadata, metaclass);
 
@@ -652,6 +656,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             has_fresh_local_slots_decorator,
             total_ordering_metadata,
             dataclass_transform_metadata,
+            is_dataclass_transform_root,
             pydantic_model_kind,
             is_attrs_class,
             django_model_metadata,
@@ -2105,13 +2110,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             |(_, candidate_metaclass_type)| match candidate_metaclass_type {
                 Type::ClassType(metaclass) => Metaclass::new(
                     metaclass,
-                    direct_metaclass
-                        .as_ref()
-                        .is_some_and(|meta| meta.class_object().is(KnownClass::AbcMeta)),
-                    direct_metaclass.as_ref().is_some_and(|meta| {
-                        self.get_metadata_for_class(meta.class_object())
-                            .dataclass_transform_metadata()
-                            .is_some()
+                    direct_metaclass.is_some_and(|direct_metaclass| {
+                        direct_metaclass.class_object().is(KnownClass::AbcMeta)
                     }),
                 ),
                 _ => unreachable!("Metaclass must be a ClassType"),

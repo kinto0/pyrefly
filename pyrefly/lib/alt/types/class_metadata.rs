@@ -125,6 +125,10 @@ pub struct ClassMetadata {
     /// If this class is decorated with `typing.dataclass_transform(...)`, the keyword arguments
     /// that were passed to the `dataclass_transform` call.
     dataclass_transform_metadata: Option<DataclassTransformMetadata>,
+    /// Whether this class is decorated with `typing.dataclass_transform(...)` or directly declares
+    /// a `dataclass_transform` metaclass. The typing spec considers such a class neither frozen
+    /// nor non-frozen.
+    is_dataclass_transform_root: bool,
     pydantic_model_kind: Option<PydanticModelKind>,
     is_attrs_class: bool,
     django_model_metadata: Option<DjangoModelMetadata>,
@@ -211,6 +215,7 @@ static RECURSIVE_CLASS_METADATA: ClassMetadata = ClassMetadata {
     has_local_dataclass_slots_request: false,
     total_ordering_metadata: None,
     dataclass_transform_metadata: None,
+    is_dataclass_transform_root: false,
     pydantic_model_kind: None,
     is_attrs_class: false,
     django_model_metadata: None,
@@ -241,6 +246,7 @@ impl ClassMetadata {
         has_local_dataclass_slots_request: bool,
         total_ordering_metadata: Option<TotalOrderingMetadata>,
         dataclass_transform_metadata: Option<DataclassTransformMetadata>,
+        is_dataclass_transform_root: bool,
         pydantic_model_kind: Option<PydanticModelKind>,
         is_attrs_class: bool,
         django_model_metadata: Option<DjangoModelMetadata>,
@@ -269,6 +275,7 @@ impl ClassMetadata {
             has_local_dataclass_slots_request,
             total_ordering_metadata,
             dataclass_transform_metadata,
+            is_dataclass_transform_root,
             pydantic_model_kind,
             is_attrs_class,
             django_model_metadata,
@@ -287,12 +294,6 @@ impl ClassMetadata {
     /// The class's custom (non-`type`) metaclass, if it has one.
     pub fn custom_metaclass(&self) -> Option<&ClassType> {
         self.metaclass.as_ref().map(|m| m.get())
-    }
-
-    pub fn has_explicit_dataclass_transform_metaclass(&self) -> bool {
-        self.metaclass
-            .as_ref()
-            .is_some_and(|metaclass| metaclass.is_explicit_dataclass_transform)
     }
 
     /// The class's metaclass.
@@ -463,6 +464,10 @@ impl ClassMetadata {
         self.dataclass_transform_metadata.as_ref()
     }
 
+    pub fn is_dataclass_transform_root(&self) -> bool {
+        self.is_dataclass_transform_root
+    }
+
     pub fn django_model_metadata(&self) -> Option<&DjangoModelMetadata> {
         self.django_model_metadata.as_ref()
     }
@@ -571,7 +576,6 @@ pub struct Metaclass {
     /// abstract. Note that regardless of whether the declared metaclass ends up being the
     /// class's resolved metaclass, we use the declaration to determine intended abstract-ness.
     is_explicitly_abstract: bool,
-    is_explicit_dataclass_transform: bool,
 }
 
 impl<'e> DisplayWith<dyn TypeEnv + 'e> for Metaclass {
@@ -581,15 +585,10 @@ impl<'e> DisplayWith<dyn TypeEnv + 'e> for Metaclass {
 }
 
 impl Metaclass {
-    pub fn new(
-        metaclass: ClassType,
-        is_explicitly_abstract: bool,
-        is_explicit_dataclass_transform: bool,
-    ) -> Self {
+    pub fn new(metaclass: ClassType, is_explicitly_abstract: bool) -> Self {
         Self {
             metaclass,
             is_explicitly_abstract,
-            is_explicit_dataclass_transform,
         }
     }
 
