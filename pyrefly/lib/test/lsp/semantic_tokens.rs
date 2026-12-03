@@ -8,7 +8,11 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+use lsp_types::SemanticToken;
 use lsp_types::SemanticTokenTypes;
+use lsp_types::SemanticTokensDeltaResponse;
+use lsp_types::SemanticTokensEdit;
+use lsp_types::Uri;
 use pretty_assertions::assert_eq;
 use pyrefly_python::ast::Ast;
 use pyrefly_python::sys_info::PythonVersion;
@@ -19,6 +23,7 @@ use ruff_text_size::TextSize;
 use crate::state::require::Require;
 use crate::state::semantic_tokens::SemanticTokenBuilder;
 use crate::state::semantic_tokens::SemanticTokensLegends;
+use crate::state::semantic_tokens::SentSemanticTokens;
 use crate::test::util::TestEnv;
 use crate::test::util::mk_multi_file_state_with_env;
 
@@ -4974,5 +4979,74 @@ token-type: enumMember
 line: 5, column: 4, length: 4, text: name
 token-type: property
 "#,
+    );
+}
+
+fn token(delta_line: u32) -> SemanticToken {
+    SemanticToken {
+        delta_line,
+        delta_start: 0,
+        length: 1,
+        token_type: 0,
+        token_modifiers_bitset: 0,
+    }
+}
+
+/// The edits of a delta response from `old` to `new`.
+fn delta_edits(old: &[SemanticToken], new: &[SemanticToken]) -> Vec<SemanticTokensEdit> {
+    let uri = Uri::parse("file:///test.py").unwrap();
+    let mut sent = SentSemanticTokens::default();
+    let result_id = sent.send_full(&uri, old.to_vec()).result_id.unwrap();
+    match sent.send_delta(&uri, &result_id, new.to_vec()) {
+        SemanticTokensDeltaResponse::SemanticTokensDelta(delta) => delta.edits,
+        SemanticTokensDeltaResponse::SemanticTokens(_) => {
+            panic!("A delta request with the latest result id should get edits")
+        }
+    }
+}
+
+#[test]
+fn test_semantic_tokens_edits() {
+    let (a, b, c) = (token(0), token(1), token(2));
+    assert_eq!(delta_edits(&[a, b], &[a, b]), Vec::new());
+    assert_eq!(
+        delta_edits(&[a, b, c], &[a, c]),
+        vec![SemanticTokensEdit {
+            start: 5,
+            delete_count: 5,
+            data: Some(Vec::new()),
+        }]
+    );
+    assert_eq!(
+        delta_edits(&[a, c], &[a, b, c]),
+        vec![SemanticTokensEdit {
+            start: 5,
+            delete_count: 0,
+            data: Some(vec![1, 0, 1, 0, 0]),
+        }]
+    );
+    // The common prefix and suffix overlap, so the suffix stops where the prefix ends.
+    assert_eq!(
+        delta_edits(&[a, a], &[a]),
+        vec![SemanticTokensEdit {
+            start: 5,
+            delete_count: 5,
+            data: Some(Vec::new()),
+        }]
+    );
+}
+
+#[test]
+fn test_semantic_tokens_delta_from_older_result() {
+    let uri = Uri::parse("file:///test.py").unwrap();
+    let mut sent = SentSemanticTokens::default();
+    let older = sent.send_full(&uri, vec![token(0)]).result_id.unwrap();
+    sent.send_full(&uri, vec![token(1)]);
+    assert!(
+        matches!(
+            sent.send_delta(&uri, &older, vec![token(1)]),
+            SemanticTokensDeltaResponse::SemanticTokens(_)
+        ),
+        "A delta request from tokens that are not the last tokens sent should get the full tokens"
     );
 }

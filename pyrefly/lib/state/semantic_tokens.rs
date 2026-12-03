@@ -13,7 +13,12 @@ use std::sync::LazyLock;
 use lsp_types::SemanticToken;
 use lsp_types::SemanticTokenModifiers;
 use lsp_types::SemanticTokenTypes;
+use lsp_types::SemanticTokens;
+use lsp_types::SemanticTokensDelta;
+use lsp_types::SemanticTokensDeltaResponse;
+use lsp_types::SemanticTokensEdit;
 use lsp_types::SemanticTokensLegend;
+use lsp_types::Uri;
 use pyrefly_python::ast::Ast;
 use pyrefly_python::module::Module;
 use pyrefly_python::module_name::ModuleName;
@@ -312,6 +317,96 @@ impl SemanticTokensLegends {
         modifiers.sort_by(|a, b| a.as_str().cmp(b.as_str()));
         modifiers
     }
+}
+
+/// The semantic tokens last sent to the client for each document.
+#[derive(Default)]
+pub struct SentSemanticTokens {
+    next_result_id: usize,
+    by_uri: HashMap<Uri, SemanticTokens>,
+}
+
+impl SentSemanticTokens {
+    /// Records `data` as sent for `uri` with a new result id, and returns that id.
+    fn record(&mut self, uri: &Uri, data: Vec<SemanticToken>) -> String {
+        let result_id = self.next_result_id.to_string();
+        self.next_result_id += 1;
+        self.by_uri.insert(
+            uri.clone(),
+            SemanticTokens {
+                result_id: Some(result_id.clone()),
+                data,
+            },
+        );
+        result_id
+    }
+
+    /// Gives `data` a new result id and records it as sent for `uri`.
+    pub fn send_full(&mut self, uri: &Uri, data: Vec<SemanticToken>) -> SemanticTokens {
+        SemanticTokens {
+            result_id: Some(self.record(uri, data.clone())),
+            data,
+        }
+    }
+
+    /// Sends the edits from the tokens named by `previous_result_id`, if they are the last
+    /// tokens sent for `uri`, and the full tokens otherwise.
+    pub fn send_delta(
+        &mut self,
+        uri: &Uri,
+        previous_result_id: &str,
+        data: Vec<SemanticToken>,
+    ) -> SemanticTokensDeltaResponse {
+        let edits = self
+            .by_uri
+            .get(uri)
+            .filter(|sent| sent.result_id.as_deref() == Some(previous_result_id))
+            .map(|sent| semantic_tokens_edits(&sent.data, &data));
+        match edits {
+            Some(edits) => SemanticTokensDelta {
+                result_id: Some(self.record(uri, data)),
+                edits,
+            }
+            .into(),
+            None => self.send_full(uri, data).into(),
+        }
+    }
+
+    /// Forgets the tokens sent for each document that `keep` rejects.
+    pub fn retain(&mut self, keep: impl Fn(&Uri) -> bool) {
+        self.by_uri.retain(|uri, _| keep(uri));
+    }
+}
+
+/// The edits that turn the encoded tokens `old` into `new`.
+///
+/// A text edit usually changes the tokens in one region of the document, so a single edit that
+/// replaces the tokens between the longest common prefix and the longest common suffix is enough.
+/// The edit offsets count integers, and each token is encoded as five integers.
+fn semantic_tokens_edits(old: &[SemanticToken], new: &[SemanticToken]) -> Vec<SemanticTokensEdit> {
+    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let (old, new) = (&old[prefix..], &new[prefix..]);
+    let suffix = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let deleted = &old[..old.len() - suffix];
+    let inserted = &new[..new.len() - suffix];
+    if deleted.is_empty() && inserted.is_empty() {
+        return Vec::new();
+    }
+    vec![SemanticTokensEdit {
+        start: (prefix * 5) as u32,
+        delete_count: (deleted.len() * 5) as u32,
+        data: Some(
+            inserted
+                .iter()
+                .flat_map(|token| <[u32; 5]>::from(*token))
+                .collect(),
+        ),
+    }]
 }
 
 fn syntax_token_type(kind: TokenKind) -> Option<SemanticTokenTypes> {
