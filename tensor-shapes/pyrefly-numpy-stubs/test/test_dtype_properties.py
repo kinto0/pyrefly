@@ -447,16 +447,16 @@ def test_identity_explicit_dtype_object() -> None:
 def test_inferred_dtype_members() -> None:
     x = np.zeros(2, dtype=np.float32)
 
-    name = x.dtype.name  # E: no attribute
-    kind = x.dtype.kind  # E: no attribute
-    itemsize = x.dtype.itemsize  # E: no attribute
-    scalar_type = x.dtype.type  # E: no attribute
-    assert_type(name, str)  # E: assert_type
-    assert_type(kind, str)  # E: assert_type
-    assert_type(itemsize, int)  # E: assert_type
-    assert_type(scalar_type, type[np.float32])  # E: assert_type
+    name = x.dtype.name
+    kind = x.dtype.kind
+    itemsize = x.dtype.itemsize
+    scalar_type = x.dtype.type
+    assert_type(name, str)
+    assert_type(kind, str)
+    assert_type(itemsize, int)
+    assert_type(scalar_type, type[np.float32])
     scalar = scalar_type(1)
-    assert_type(scalar, np.float32)  # E: assert_type
+    assert_type(scalar, np.float32)
 
     assert_shape(x.shape, (2,))
     assert (name, kind, itemsize) == ("float32", "f", 4)
@@ -465,14 +465,14 @@ def test_inferred_dtype_members() -> None:
 
 
 def check_gradual_dtype_members(x: np.ndarray[[2], np.dtype[Any]]) -> None:
-    name = x.dtype.name  # E: no attribute
-    kind = x.dtype.kind  # E: no attribute
-    itemsize = x.dtype.itemsize  # E: no attribute
-    scalar_type = x.dtype.type  # E: no attribute
-    assert_type(name, str)  # E: assert_type
-    assert_type(kind, str)  # E: assert_type
-    assert_type(itemsize, int)  # E: assert_type
-    assert_type(scalar_type, type[Any])  # E: assert_type
+    name = x.dtype.name
+    kind = x.dtype.kind
+    itemsize = x.dtype.itemsize
+    scalar_type = x.dtype.type
+    assert_type(name, str)
+    assert_type(kind, str)
+    assert_type(itemsize, int)
+    assert_type(scalar_type, type[Any])
 
     assert_shape(x.shape, (2,))
     assert (name, kind, itemsize) == ("int32", "i", 4)
