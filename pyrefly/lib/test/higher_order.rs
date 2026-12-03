@@ -2258,7 +2258,6 @@ def check(args: list[str]) -> None:
 );
 
 testcase!(
-    bug = "Selecting a ParamSpec tail discards the branch that matches the prefix",
     test_overloaded_paramspec_preserves_correlated_prefix,
     r#"
 from collections.abc import Callable
@@ -2274,13 +2273,12 @@ def echo(value: int | str, /) -> int | str:
 def forward[T, **P, R](f: Callable[Concatenate[T, P], R], head: T, /, *args: P.args, **kwargs: P.kwargs) -> R:
     return f(head, *args, **kwargs)
 
-assert_type(forward(echo, "x"), str)  # E: assert_type(Never, str) failed  # E: Overload type was not compatible with solved type variables
+assert_type(forward(echo, "x"), str)
 assert_type(forward(echo, 1), int)
     "#,
 );
 
 testcase!(
-    bug = "A union accepted by the binary overload disables ParamSpec matching",
     test_overloaded_paramspec_matches_union_argument,
     r#"
 from collections.abc import Callable
@@ -2291,7 +2289,7 @@ def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.k
     return f(*args, **kwargs)
 
 def check(args: list[str], cwd: str | None) -> None:
-    assert_type(forward(0, run, args, cwd=cwd), CompletedProcess[bytes])  # E: assert_type(CompletedProcess[str], CompletedProcess[bytes]) failed
+    assert_type(forward(0, run, args, cwd=cwd), CompletedProcess[bytes])
     assert_type(forward(0, run, args, cwd=cwd, text=True), CompletedProcess[str])
     "#,
 );

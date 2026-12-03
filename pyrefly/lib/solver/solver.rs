@@ -3719,7 +3719,13 @@ impl<'subset> CallContext<'subset> {
                 .any(|branch| branch.values.contains_key(&var))
         });
         let (key, branches) = captures.next()?;
-        if captures.next().is_some() || branches.len() > MAX_OVERLOAD_ROWS {
+        // A tail match cannot select a branch if another parameter also distinguishes it.
+        if captures.next().is_some()
+            || branches.len() > MAX_OVERLOAD_ROWS
+            || branches
+                .iter()
+                .any(|branch| branch.param_vars.iter().any(|&param| param != var))
+        {
             return None;
         }
         branches

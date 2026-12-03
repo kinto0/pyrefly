@@ -1347,12 +1347,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 let args = call.vec_call_arg(remaining, self, &errors);
                 let keywords = call.vec_call_keyword(keywords, self, &errors);
                 let can_probe = |value: &CallValue| match value.as_type_or_expr() {
-                    TypeOrExpr::Type(ty, _) => !ty.any(|ty| {
-                        matches!(
-                            ty,
-                            Type::Any(_) | Type::Union(_) | Type::Var(_) | Type::Quantified(_)
-                        )
-                    }),
+                    TypeOrExpr::Type(ty, _) => !ty
+                        .any(|ty| matches!(ty, Type::Any(_) | Type::Var(_) | Type::Quantified(_))),
                     // Match literals with the candidate's expected type. Inferring them before
                     // the probe can pin mutable containers without that context.
                     TypeOrExpr::Expr(
