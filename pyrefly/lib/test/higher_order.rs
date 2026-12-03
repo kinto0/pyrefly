@@ -2257,6 +2257,45 @@ def check(args: list[str]) -> None:
     "#,
 );
 
+testcase!(
+    bug = "Selecting a ParamSpec tail discards the branch that matches the prefix",
+    test_overloaded_paramspec_preserves_correlated_prefix,
+    r#"
+from collections.abc import Callable
+from typing import Concatenate, assert_type, overload
+
+@overload
+def echo(value: int, /) -> int: ...
+@overload
+def echo(value: str, /) -> str: ...
+def echo(value: int | str, /) -> int | str:
+    return value
+
+def forward[T, **P, R](f: Callable[Concatenate[T, P], R], head: T, /, *args: P.args, **kwargs: P.kwargs) -> R:
+    return f(head, *args, **kwargs)
+
+assert_type(forward(echo, "x"), str)  # E: assert_type(Never, str) failed  # E: Overload type was not compatible with solved type variables
+assert_type(forward(echo, 1), int)
+    "#,
+);
+
+testcase!(
+    bug = "A union accepted by the binary overload disables ParamSpec matching",
+    test_overloaded_paramspec_matches_union_argument,
+    r#"
+from collections.abc import Callable
+from subprocess import CompletedProcess, run
+from typing import assert_type
+
+def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
+    return f(*args, **kwargs)
+
+def check(args: list[str], cwd: str | None) -> None:
+    assert_type(forward(0, run, args, cwd=cwd), CompletedProcess[bytes])  # E: assert_type(CompletedProcess[str], CompletedProcess[bytes]) failed
+    assert_type(forward(0, run, args, cwd=cwd, text=True), CompletedProcess[str])
+    "#,
+);
+
 // A soft error must not make a branch of an overloaded value look like it doesn't apply, whether
 // the value is read (`-w`) or assigned to an attribute (`c.w = ...`), and the soft errors of every
 // accepted branch are reported. A deprecated dunder is the soft error that arises inside each
