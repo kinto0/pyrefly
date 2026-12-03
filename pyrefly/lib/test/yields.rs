@@ -407,6 +407,36 @@ async def yield_from():
 );
 
 testcase!(
+    bug = "Compile-time checks skip inactive code",
+    test_async_generator_syntax_errors_in_pruned_code,
+    r#"
+import sys
+
+async def return_value():
+    yield 1
+    if False:
+        return 42  # E: This code is unreachable
+
+async def yield_from_in_ternary():
+    result = (yield from [1]) if sys.version_info < (3, 0) else 0
+
+if sys.version_info < (3, 0):
+    async def hidden_generator():
+        yield from []
+
+    async def valid_coroutine():
+        def nested_generator():
+            yield from []
+        return 42
+
+    async def hidden_return():
+        def nested(default=(yield 1)):
+            pass
+        return 42
+"#,
+);
+
+testcase!(
     test_missing_return,
     r#"
 from typing import Generator
