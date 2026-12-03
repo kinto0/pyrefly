@@ -1697,6 +1697,7 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
                             &captured_vars,
                             &param_vars,
                             &free_quantified_vars_in_call,
+                            &me.active_call_context.free_quantified_vars_in_call(),
                         )
                     })
                 })

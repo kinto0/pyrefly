@@ -1113,11 +1113,27 @@ impl Solver {
         vars: &[Var],
         param_vars: &SmallSet<Var>,
         free_quantified_vars_in_call: &SmallSet<Var>,
+        branch_generic_vars: &SmallSet<Var>,
     ) -> OverloadBranch {
         let variables = self.variables.lock();
         let values: SmallMap<Var, Variable> = vars
             .iter()
-            .map(|var| (*var, variables.get(*var).clone()))
+            .map(|var| {
+                let mut value = variables.get(*var).clone();
+                let root = variables.get_root(*var);
+                if param_vars.contains(var)
+                    && root != *var
+                    && branch_generic_vars.contains(&root)
+                    && !free_quantified_vars_in_call.contains(&root)
+                    && let Variable::Quantified { bounds, .. } = &mut value
+                {
+                    // Rolling back the probe removes the unification with this fresh callback
+                    // variable. Preserve the relationship as a parameter constraint so that
+                    // later argument evidence can also solve the variable in the return type.
+                    bounds.upper.push(root.to_type(&self.heap));
+                }
+                (*var, value)
+            })
             .collect();
         let free_quantified_vars: SmallSet<Var> = vars
             .iter()

@@ -2069,7 +2069,7 @@ def go(v: Any) -> None:
 );
 
 testcase!(
-    bug = "A constructor with several matching overloads leaks its type parameter",
+    bug = "Several matching constructor overloads leak a type parameter for a gradual input",
     test_several_overloaded_constructors_with_gradual_argument,
     r#"
 from typing import Any, Callable, Iterable, assert_type, overload
@@ -2088,16 +2088,15 @@ class B[T]:
     def __init__(self, x: Any) -> None: ...
 def go(v: Any) -> None:
     assert_type(apply(A, v), A[Any])  # E: assert_type(A[T], A[Any]) failed
-    assert_type(apply(A, 1), A[int])  # E: assert_type(A[T], A[int]) failed
+    assert_type(apply(A, 1), A[int])
     assert_type(apply(A, [1]), A[int])
     assert_type(apply(B, v), B[Any])  # E: assert_type(B[T], B[Any]) failed
-    assert_type(apply(B, 1), B[int])  # E: assert_type(B[T], B[int]) failed
-    assert_type(apply(B, [1]), B[list[int]])  # E: assert_type(B[T], B[list[int]]) failed
+    assert_type(apply(B, 1), B[int])
+    assert_type(apply(B, [1]), B[list[int]])
     "#,
 );
 
 testcase!(
-    bug = "Overload capture loses the generic callback's parameter relation",
     test_generic_overload_preserves_parameter_relation,
     r#"
 from collections.abc import Callable, Iterable
@@ -2120,8 +2119,8 @@ def make_item_first(value: Any, /, *more: Any) -> list[Any]: ...
 
 def check(xs: list[int]) -> None:
     assert_type(apply(make, xs), list[int])
-    assert_type(apply(make, 1), list[int])  # E: assert_type(list[T], list[int]) failed
-    assert_type(apply(make_item_first, xs), list[list[int]])  # E: assert_type(list[T], list[list[int]]) failed
+    assert_type(apply(make, 1), list[int])
+    assert_type(apply(make_item_first, xs), list[list[int]])
     "#,
 );
 
