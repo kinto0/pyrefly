@@ -18,6 +18,8 @@ use ruff_text_size::TextRange;
 
 use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
+use crate::error::style::ErrorStyle;
+use crate::module::compile_syntax;
 
 /// How deeply expressions may nest before we refuse to analyze a module.
 ///
@@ -107,6 +109,8 @@ pub fn module_parse(
         // Analyzing the module would recurse to this depth and overflow the
         // stack, so there is nothing further we can say about it.
         module.body.clear();
+    } else if errors.style() != ErrorStyle::Never {
+        compile_syntax::check(&module.body, errors);
     }
 
     (module, tokens, ignore)

@@ -8024,7 +8024,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     YieldFromResult::from_iterable(self.heap, yield_ty)
                 } else {
                     ty = if is_async.is_async() {
-                        // The binder reports a `yield from` in an async function.
+                        // The compile-time syntax check reports `yield from` in an async function.
                         self.heap.mk_any_error()
                     } else {
                         self.error(

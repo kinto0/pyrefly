@@ -6,6 +6,7 @@
  */
 
 pub mod bundled;
+mod compile_syntax;
 pub mod finder;
 pub mod parse;
 pub mod third_party;

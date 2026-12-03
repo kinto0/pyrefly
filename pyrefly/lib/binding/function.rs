@@ -684,17 +684,6 @@ impl<'a> BindingsBuilder<'a> {
         let return_keys = yields_and_returns
             .returns
             .into_map(|(idx, x, is_unreachable)| {
-                // Python rejects this when compiling, so we report it even in unreachable code.
-                if is_async
-                    && is_generator
-                    && let Some(value) = &x.value
-                {
-                    self.error(
-                        value.range(),
-                        ErrorKind::BadReturn,
-                        "Return statement with value is not allowed in async generator".to_owned(),
-                    );
-                }
                 self.insert_binding_idx(
                     idx,
                     Binding::ReturnExplicit(ReturnExplicit {
@@ -732,14 +721,6 @@ impl<'a> BindingsBuilder<'a> {
         let yield_from_keys = yields_and_returns
             .yield_froms
             .into_map(|(idx, x, is_unreachable)| {
-                // Python rejects this when compiling, so we report it even in unreachable code.
-                if is_async {
-                    self.error(
-                        x.range,
-                        ErrorKind::InvalidYield,
-                        "Invalid `yield from` in async function".to_owned(),
-                    );
-                }
                 self.insert_binding_idx(
                     idx,
                     if is_unreachable {

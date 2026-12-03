@@ -407,7 +407,6 @@ async def yield_from():
 );
 
 testcase!(
-    bug = "Compile-time checks skip inactive code",
     test_async_generator_syntax_errors_in_pruned_code,
     r#"
 import sys
@@ -415,14 +414,14 @@ import sys
 async def return_value():
     yield 1
     if False:
-        return 42  # E: This code is unreachable
+        return 42  # E: This code is unreachable  # E: Return statement with value is not allowed in async generator
 
 async def yield_from_in_ternary():
-    result = (yield from [1]) if sys.version_info < (3, 0) else 0
+    result = (yield from [1]) if sys.version_info < (3, 0) else 0  # E: Invalid `yield from` in async function
 
 if sys.version_info < (3, 0):
     async def hidden_generator():
-        yield from []
+        yield from []  # E: Invalid `yield from` in async function
 
     async def valid_coroutine():
         def nested_generator():
@@ -432,7 +431,7 @@ if sys.version_info < (3, 0):
     async def hidden_return():
         def nested(default=(yield 1)):
             pass
-        return 42
+        return 42  # E: Return statement with value is not allowed in async generator
 "#,
 );
 
