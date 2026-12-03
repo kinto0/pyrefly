@@ -165,7 +165,7 @@ describe('Sandbox Component', () => {
         fireEvent.click(toggle);
         expect(toggle).toBeChecked();
     });
-    test('omits the commit for local builds', async () => {
+    test('links builds without a commit to main', async () => {
         delete process.env.PYREFLY_COMMIT;
         try {
             const container = await act(async () => {
@@ -177,9 +177,14 @@ describe('Sandbox Component', () => {
                 return container;
             });
 
-            expect(
-                container.querySelector('#pyrefly-build')
-            ).not.toBeInTheDocument();
+            const buildLink = container.querySelector('#pyrefly-build');
+            expect(buildLink).toHaveTextContent(
+                'Pyrefly 1.2.3-test (commit main)'
+            );
+            expect(buildLink).toHaveAttribute(
+                'href',
+                'https://github.com/pyrefly-org/pyrefly/commit/main'
+            );
         } finally {
             process.env.PYREFLY_COMMIT = pyreflyCommit;
         }

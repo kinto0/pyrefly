@@ -1329,20 +1329,18 @@ function PyreflyBuildLink({
     pyreflySource: string | null;
 }): React.ReactElement | null {
     if (pyreflySource === null) {
-        // Without a commit, as in a local build, there is nothing to link.
-        if (!pyreflyCommit) {
-            return null;
-        }
+        // A build without a GitHub commit, as in fbsource, links to `main`.
+        const commit = pyreflyCommit || 'main';
         return (
             <a
                 id="pyrefly-build"
-                href={`https://github.com/pyrefly-org/pyrefly/commit/${pyreflyCommit}`}
-                title={`Pyrefly ${pyreflyVersion}, commit ${pyreflyCommit}`}
+                href={`https://github.com/pyrefly-org/pyrefly/commit/${commit}`}
+                title={`Pyrefly ${pyreflyVersion}, commit ${commit}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 {...stylex.props(styles.commit)}
             >
-                {`Pyrefly ${pyreflyVersion} (commit ${pyreflyCommit.slice(0, 9)})`}
+                {`Pyrefly ${pyreflyVersion} (commit ${commit.slice(0, 9)})`}
             </a>
         );
     }
