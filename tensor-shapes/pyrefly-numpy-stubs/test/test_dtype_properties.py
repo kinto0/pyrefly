@@ -444,6 +444,45 @@ def test_identity_explicit_dtype_object() -> None:
     assert x.dtype == np.dtype(np.int64)
 
 
+def test_inferred_dtype_members() -> None:
+    x = np.zeros(2, dtype=np.float32)
+
+    name = x.dtype.name  # E: no attribute
+    kind = x.dtype.kind  # E: no attribute
+    itemsize = x.dtype.itemsize  # E: no attribute
+    scalar_type = x.dtype.type  # E: no attribute
+    assert_type(name, str)  # E: assert_type
+    assert_type(kind, str)  # E: assert_type
+    assert_type(itemsize, int)  # E: assert_type
+    assert_type(scalar_type, type[np.float32])  # E: assert_type
+    scalar = scalar_type(1)
+    assert_type(scalar, np.float32)  # E: assert_type
+
+    assert_shape(x.shape, (2,))
+    assert (name, kind, itemsize) == ("float32", "f", 4)
+    assert type(scalar) is np.float32
+    assert scalar == 1
+
+
+def check_gradual_dtype_members(x: np.ndarray[[2], np.dtype[Any]]) -> None:
+    name = x.dtype.name  # E: no attribute
+    kind = x.dtype.kind  # E: no attribute
+    itemsize = x.dtype.itemsize  # E: no attribute
+    scalar_type = x.dtype.type  # E: no attribute
+    assert_type(name, str)  # E: assert_type
+    assert_type(kind, str)  # E: assert_type
+    assert_type(itemsize, int)  # E: assert_type
+    assert_type(scalar_type, type[Any])  # E: assert_type
+
+    assert_shape(x.shape, (2,))
+    assert (name, kind, itemsize) == ("int32", "i", 4)
+    assert type(scalar_type(1)) is np.int32
+
+
+def test_gradual_dtype_members() -> None:
+    check_gradual_dtype_members(np.zeros(2, dtype=np.int32))
+
+
 def test_dtype_str_attribute() -> None:
     # `dtype.str` is the array-protocol type string; the overlay omits it.
     x = np.zeros((2, 3))
