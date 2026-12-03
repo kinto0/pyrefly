@@ -35,6 +35,39 @@ The `--include-declaration` flag adds the symbol's declaration.
 `call-hierarchy` returns an object with `item`, `incoming`, and `outgoing` fields.
 These fields contain LSP call hierarchy items and call edges in a deterministic order.
 
+## API expression inventory
+
+<Since version="1.6.0">
+
+`pyrefly query api probe.py` analyzes simple, single-name top-level assignments in one batch,
+without executing the probe or indexing unrelated project files. For example:
+
+```python
+import library as _api
+_receiver: _api.Class
+api_0 = _api.function
+api_1 = _receiver.inherited_method
+```
+
+JSON has `schema_version: 1`, `imports` mapping regular import aliases to absolute resolved
+filesystem origins (or `null` for missing, replaced, or bundled modules), and `symbols` mapping
+assignment names to `kind`, `type`, and `signatures`. Kinds are `callable`, `other`, or `unresolved`;
+unsupported composite and constructor types are unresolved. Duplicate aliases or probe variables
+and parse errors fail the query. Other statements are not inventoried.
+
+Each signature reports ordered `parameters` and `return_type`. Parameters have `kind`, `name`,
+`required`, `type`, and `unpacked`; anonymous names are empty strings. `parameter_list_kind`
+preserves `list`, `partial`, `ellipsis`, `materialization`, or `param_spec`, including known
+ParamSpec prefixes. `ordinary` is true only for monomorphic explicit lists whose resolved types
+are non-generic builtin scalars (`bool`, `bytes`, `complex`, `float`, `int`, `object`, `str`) or
+`None`, including transparent aliases normalized to those types. Retained alias wrappers,
+unions, literals, gradual types, and shape types outside that resolved fragment are not
+certified. Type strings are display evidence, not a general machine-readable type model.
+This query reports structure; it does not decide API compatibility. Standard configuration
+overrides and `--config` work as for the other queries.
+
+</Since>
+
 ## Source positions
 
 Input line and column numbers start at **1**. Columns count **UTF-16 code units**.

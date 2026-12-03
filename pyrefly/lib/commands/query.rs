@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+mod api;
+
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -93,6 +95,12 @@ enum Query {
 
     /// Show incoming and outgoing calls for the callable at a source position.
     CallHierarchy(QueryPosition),
+
+    /// Inspect the types and callable signatures of simple top-level assignments.
+    Api {
+        /// Python probe file. Expressions are analyzed, not executed.
+        file: PathBuf,
+    },
 }
 
 /// A one-based source position.
@@ -167,12 +175,19 @@ impl QueryArgs {
         thread_count: ThreadCount,
     ) -> anyhow::Result<Value> {
         self.config_override.validate()?;
-        let position = match &self.query {
-            Query::Hover(position) | Query::CallHierarchy(position) => position,
-            Query::FindReferences { position, .. } => position,
+        let (file, lsp_position) = match &self.query {
+            Query::Api { file } => (file, None),
+            Query::Hover(position)
+            | Query::CallHierarchy(position)
+            | Query::FindReferences { position, .. } => {
+                (&position.file, Some(position.to_lsp_position()?))
+            }
         };
-        let target_path = position.file.absolutize();
-        let lsp_position = position.to_lsp_position()?;
+        let target_path = file.absolutize();
+        let needs_index = matches!(
+            self.query,
+            Query::FindReferences { .. } | Query::CallHierarchy(_)
+        );
         let metadata = fs::metadata(&target_path)
             .with_context(|| format!("cannot access target `{}`", target_path.display()))?;
         ensure!(
@@ -196,7 +211,7 @@ impl QueryArgs {
         );
         add_config_errors(&config_finder, config_finder.errors())?;
         let mut files = Vec::new();
-        if !matches!(self.query, Query::Hover(_)) {
+        if needs_index {
             let mut includes = config.get_filtered_globs(None, ConfigScope::Default);
             files.extend(config_finder.checkpoint(includes.files_iter())?);
             if let Some(error) = includes.errors().into_iter().next() {
@@ -217,7 +232,7 @@ impl QueryArgs {
 
         let state = State::new(config_finder, thread_count);
         let mut transaction = state.new_committable_transaction(Require::Exports, None);
-        if !matches!(self.query, Query::Hover(_)) {
+        if needs_index {
             transaction.as_mut().run(&handles, Require::Indexing, None);
         }
         transaction
@@ -238,12 +253,19 @@ impl QueryArgs {
             module.notebook().is_none(),
             "notebook query targets are not supported"
         );
+        if matches!(self.query, Query::Api { .. }) {
+            return Ok(serde_json::to_value(api::collect(
+                transaction.as_ref(),
+                &target,
+            )?)?);
+        }
         let position = module
             .lined_buffer()
-            .try_from_lsp_position(lsp_position)
+            .try_from_lsp_position(lsp_position.expect("position queries have an LSP position"))
             .with_context(|| format!("cannot query `{}`", target_path.display()))?;
 
         match self.query {
+            Query::Api { .. } => unreachable!("API queries returned before position conversion"),
             Query::Hover(_) => Ok(serde_json::to_value(get_hover(
                 transaction.as_ref(),
                 &target,
