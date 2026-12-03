@@ -1544,7 +1544,7 @@ def k(cls: type[int], x: type[int] | str) -> None:
 def m(x: type[int]) -> None:
     if issubclass(x, str):
         if not issubclass(x, bytes):
-            assert_type(x, type[Never])
+            assert_type(x, Never)
     "#,
 );
 
