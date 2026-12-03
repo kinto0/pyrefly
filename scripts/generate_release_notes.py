@@ -685,30 +685,16 @@ def _load_files(
     return template, system_prompt, output_path
 
 
-def run_generate(
-    owner: str,
-    repo: str,
-    from_tag: str,
-    to_ref: str,
-    version: str,
-    template: str,
-    system_prompt: str,
-    output_path: Path,
-    generate_fn: Callable[[str, str, str], str],
-    api_key: str,
-    max_prompt_tokens: int,
-) -> None:
-    """Core release-notes generation logic.
+def fetch_release_data(
+    owner: str, repo: str, from_tag: str, to_ref: str
+) -> Dict[str, Any]:
+    """Gather the commits, contributors, and closed issues between two refs.
 
-    Gathers data from GitHub, builds the LLM prompt, calls the provider,
-    validates the output, and writes the result. This function is used by
-    both the OSS CLI and the internal Meta wrapper. `max_prompt_tokens` is the
-    provider's input budget: its context window minus its output token limit.
+    This is the only step that calls the GitHub API. The result is
+    JSON-serializable, so `write_release_notes` can run in another process.
     """
     with GitHubClient() as client:
-        print(
-            f"\nGenerating release notes for {owner}/{repo}  {from_tag} -> {to_ref}\n"
-        )
+        print(f"\nGathering release data for {owner}/{repo}  {from_tag} -> {to_ref}\n")
 
         print("  Resolving refs...")
         from_dt = get_tag_date(client, owner, repo, from_tag)
@@ -735,73 +721,126 @@ def run_generate(
         print(f"  Found {len(contributors)} contributors")
 
         print("  Fetching closed issues...")
-        all_closed_issues = get_closed_issues_between_dates(
+        closed_issues = get_closed_issues_between_dates(
             client, owner, repo, from_date, to_date
         )
-        bug_issues = filter_bug_issues(all_closed_issues)
+        print(f"  Found {len(closed_issues)} closed issues")
+
+    return {
+        "owner": owner,
+        "repo": repo,
+        "from_tag": from_tag,
+        "commit_lines": format_commit_lines(commits),
+        "contributors": contributors,
+        "closed_issues": closed_issues,
+    }
+
+
+def write_release_notes(
+    data: Dict[str, Any],
+    version: str,
+    template: str,
+    system_prompt: str,
+    output_path: Path,
+    generate_fn: Callable[[str, str, str], str],
+    api_key: str,
+    max_prompt_tokens: int,
+) -> None:
+    """Write release notes from the output of `fetch_release_data`.
+
+    Builds the LLM prompt, calls the provider, validates the output, and writes
+    the result. `max_prompt_tokens` is the provider's input budget: its context
+    window minus its output token limit.
+    """
+    commit_lines: List[str] = data["commit_lines"]
+    all_closed_issues: List[Dict[str, Any]] = data["closed_issues"]
+    bug_issues = filter_bug_issues(all_closed_issues)
+    print(f"\n  {len(all_closed_issues)} closed issues ({len(bug_issues)} bugs)")
+
+    archived_notes_path = _RELEASE_NOTES_DIR / "release_notes_archived.md"
+    archived_notes = ""
+    if archived_notes_path.exists():
+        archived_notes = archived_notes_path.read_text()
+        print("  Loaded archived release notes for style reference")
+
+    # Pre-substitute the dev-release disclaimer so the LLM treats the
+    # filled-in text as fixed boilerplate. Stable releases get an empty
+    # string here, which collapses the placeholder line cleanly.
+    template = template.replace("{{DEV_DISCLAIMER}}", _dev_disclaimer_for(version))
+
+    commit_log = "\n".join(commit_lines)
+    prompt_args = (
+        data["contributors"],
+        bug_issues,
+        all_closed_issues,
+        data["from_tag"],
+        version,
+        data["owner"],
+        data["repo"],
+        archived_notes,
+    )
+    user_prompt = build_user_prompt(
+        template, commit_log, len(commit_lines), *prompt_args
+    )
+    prompt_tokens = estimate_tokens(system_prompt + user_prompt)
+    if prompt_tokens > max_prompt_tokens:
         print(
-            f"  Found {len(all_closed_issues)} closed issues ({len(bug_issues)} bugs)"
+            f"\n  Prompt is ~{prompt_tokens} tokens, over the "
+            f"{max_prompt_tokens}-token budget; condensing commits in batches..."
         )
-
-        archived_notes_path = _RELEASE_NOTES_DIR / "release_notes_archived.md"
-        archived_notes = ""
-        if archived_notes_path.exists():
-            archived_notes = archived_notes_path.read_text()
-            print("  Loaded archived release notes for style reference")
-
-        # Pre-substitute the dev-release disclaimer so the LLM treats the
-        # filled-in text as fixed boilerplate. Stable releases get an empty
-        # string here, which collapses the placeholder line cleanly.
-        template = template.replace("{{DEV_DISCLAIMER}}", _dev_disclaimer_for(version))
-
-        commit_lines = format_commit_lines(commits)
-        commit_log = "\n".join(commit_lines)
-        prompt_args = (
-            contributors,
-            bug_issues,
-            all_closed_issues,
-            from_tag,
-            version,
-            owner,
-            repo,
-            archived_notes,
+        commit_log = condense_commit_log(
+            commit_lines, max_prompt_tokens, generate_fn, api_key
         )
         user_prompt = build_user_prompt(
-            template, commit_log, len(commits), *prompt_args
+            template, commit_log, len(commit_lines), *prompt_args
         )
         prompt_tokens = estimate_tokens(system_prompt + user_prompt)
         if prompt_tokens > max_prompt_tokens:
-            print(
-                f"\n  Prompt is ~{prompt_tokens} tokens, over the "
-                f"{max_prompt_tokens}-token budget; condensing commits in batches..."
+            raise ValueError(
+                f"Condensed prompt is still ~{prompt_tokens} tokens, over the "
+                f"{max_prompt_tokens}-token budget."
             )
-            commit_log = condense_commit_log(
-                commit_lines, max_prompt_tokens, generate_fn, api_key
-            )
-            user_prompt = build_user_prompt(
-                template, commit_log, len(commits), *prompt_args
-            )
-            prompt_tokens = estimate_tokens(system_prompt + user_prompt)
-            if prompt_tokens > max_prompt_tokens:
-                raise ValueError(
-                    f"Condensed prompt is still ~{prompt_tokens} tokens, over the "
-                    f"{max_prompt_tokens}-token budget."
-                )
-            print(f"  Condensed prompt is ~{prompt_tokens} tokens")
+        print(f"  Condensed prompt is ~{prompt_tokens} tokens")
 
-        print("\n  Generating release notes with LLM...")
-        result = generate_fn(user_prompt, system_prompt, api_key)
+    print("\n  Generating release notes with LLM...")
+    result = generate_fn(user_prompt, system_prompt, api_key)
 
-        release_notes, fix_warnings = validate_and_fix_release_notes(result)
-        if fix_warnings:
-            print("\n  Post-generation fixes applied:")
-            for w in fix_warnings:
-                print(f"    - {w}")
+    release_notes, fix_warnings = validate_and_fix_release_notes(result)
+    if fix_warnings:
+        print("\n  Post-generation fixes applied:")
+        for w in fix_warnings:
+            print(f"    - {w}")
 
-        if not release_notes.endswith("\n"):
-            release_notes += "\n"
-        output_path.write_text(release_notes)
-        print(f"\n  Release notes written to: {output_path}\n")
+    if not release_notes.endswith("\n"):
+        release_notes += "\n"
+    output_path.write_text(release_notes)
+    print(f"\n  Release notes written to: {output_path}\n")
+
+
+def run_generate(
+    owner: str,
+    repo: str,
+    from_tag: str,
+    to_ref: str,
+    version: str,
+    template: str,
+    system_prompt: str,
+    output_path: Path,
+    generate_fn: Callable[[str, str, str], str],
+    api_key: str,
+    max_prompt_tokens: int,
+) -> None:
+    """Gather data from GitHub and write release notes in one process."""
+    write_release_notes(
+        fetch_release_data(owner, repo, from_tag, to_ref),
+        version,
+        template,
+        system_prompt,
+        output_path,
+        generate_fn,
+        api_key,
+        max_prompt_tokens,
+    )
 
 
 def main() -> None:

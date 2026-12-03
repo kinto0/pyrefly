@@ -4,12 +4,16 @@
 # LICENSE file in the root directory of this source tree.
 
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from pyrefly.scripts.generate_release_notes import (
     batch_lines,
     condense_commit_log,
     estimate_tokens,
+    write_release_notes,
 )
 
 
@@ -51,3 +55,58 @@ class CondenseCommitLogTest(unittest.TestCase):
         self.assertEqual("".join(prompts).count("- 0"), len(lines))
         self.assertIn(f"condensed in {len(prompts)} batches", log)
         self.assertLess(log.index("summary 1"), log.index(f"summary {len(prompts)}"))
+
+
+class WriteReleaseNotesTest(unittest.TestCase):
+    def test_writes_notes_from_serialized_data(self) -> None:
+        # The data crosses a process boundary as JSON, so round-trip it.
+        data = json.loads(
+            json.dumps(
+                {
+                    "owner": "foo",
+                    "repo": "bar",
+                    "from_tag": "0.1.0",
+                    "commit_lines": ["- abc1234 (alice): Add the baz flag"],
+                    "contributors": {
+                        "user:alice": {
+                            "name": "alice",
+                            "type": "github_user",
+                            "commit_count": 1,
+                        }
+                    },
+                    "closed_issues": [
+                        {
+                            "number": 7,
+                            "title": "Crash on qux",
+                            "body": "",
+                            "labels": [{"name": "bug"}],
+                        },
+                        {"number": 8, "title": "Typo", "body": "", "labels": []},
+                    ],
+                }
+            )
+        )
+        prompts: list[str] = []
+
+        def fake_generate(user_prompt: str, system_prompt: str, api_key: str) -> str:
+            prompts.append(user_prompt)
+            return "# Notes"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "notes.md"
+            write_release_notes(
+                data,
+                "v0.2.0",
+                "{{DEV_DISCLAIMER}}",
+                "",
+                output,
+                fake_generate,
+                "",
+                100000,
+            )
+            self.assertEqual(output.read_text(), "# Notes\n")
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("- abc1234 (alice): Add the baz flag", prompts[0])
+        self.assertIn("@alice", prompts[0])
+        self.assertIn("**Bug issues closed:** 1", prompts[0])
+        self.assertIn("**Total issues closed:** 2", prompts[0])
