@@ -5750,12 +5750,18 @@ connect(ho)
           ^
 Completion Results:
 - (Variable) telemetry=: bool
+**Parameter `telemetry`**
+Whether to send telemetry.
 
 5 | connect(ho)
               ^
 Completion Results:
 - (Variable) host=: str
+**Parameter `host`**
+The server host name.
 - (Variable) port=: int
+**Parameter `port`**
+The server port.
 
 
 # lib.py
