@@ -167,6 +167,63 @@ def test_inplace_arithmetic_rejects_invalid_operands() -> None:
         tensor += object()  # E: is not assignable to parameter `other`
 
 
+# TODO: BUG: The in-place arithmetic and bitwise methods fall back to Torch's own
+# signatures, which return an unshaped `Tensor` and accept operands that would
+# expand the receiver.
+def test_inplace_arithmetic_methods_preserve_shape() -> None:
+    tensor = torch.ones((2, 3))
+    row = torch.ones((1, 3))
+
+    assert_shape(tensor.sub_(row).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.sub_(row, alpha=2).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.subtract_(1).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.mul_(row).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.multiply_(2).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.div_(row).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.div_(2, rounding_mode="floor").shape, IntTuple, runtime=(2, 3))
+    assert_shape(
+        tensor.divide_(row, rounding_mode="trunc").shape, IntTuple, runtime=(2, 3)
+    )
+    assert_shape(tensor.true_divide_(2).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.floor_divide_(row).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.remainder_(2).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.pow_(row).shape, IntTuple, runtime=(2, 3))
+    assert_shape(tensor.pow_(exponent=2).shape, IntTuple, runtime=(2, 3))
+
+
+def test_inplace_bitwise_methods_preserve_shape() -> None:
+    flags = torch.ones((2, 3), dtype=torch.int64)
+    row = torch.ones((1, 3), dtype=torch.int64)
+
+    assert_shape(flags.bitwise_and_(row).shape, IntTuple, runtime=(2, 3))
+    assert_shape(flags.bitwise_or_(1).shape, IntTuple, runtime=(2, 3))
+    assert_shape(flags.bitwise_xor_(row).shape, IntTuple, runtime=(2, 3))
+    assert_shape(flags.bitwise_left_shift_(1).shape, IntTuple, runtime=(2, 3))
+    assert_shape(flags.bitwise_right_shift_(row).shape, IntTuple, runtime=(2, 3))
+
+
+def test_subtract_alpha_is_keyword_only_for_tensor_operands() -> None:
+    tensor = torch.ones((2, 3))
+    assert_shape(tensor.subtract_(1, 2).shape, IntTuple, runtime=(2, 3))
+    with assert_raises(TypeError):
+        # E: not assignable to parameter `other`
+        tensor.subtract_(torch.ones((2, 3)), 2)
+
+
+def test_inplace_methods_reject_expanding_operands() -> None:
+    tensor = torch.ones((2, 3))
+    with assert_raises(RuntimeError):
+        tensor.mul_(torch.ones((4, 5)))
+
+    row = torch.ones((1, 3))
+    with assert_raises(RuntimeError):
+        row.div_(torch.ones((2, 3)))
+
+    flags = torch.ones((1, 3), dtype=torch.int64)
+    with assert_raises(RuntimeError):
+        flags.bitwise_and_(torch.ones((2, 3), dtype=torch.int64))
+
+
 def test_arithmetic_rejects_incompatible_shapes() -> None:
     left = torch.ones((2, 3))
     right = torch.ones((4, 5))
@@ -296,3 +353,16 @@ if TYPE_CHECKING:
         torch.pow(left, right)
         # E: Cannot broadcast dimension
         left.pow(right)
+
+    # TODO: BUG: These methods fall back to Torch's own signatures, so the results
+    # are unshaped, and a floating-point `bitwise_and_` operand, which Torch rejects
+    # at runtime, is accepted.
+    def check_inplace_methods[N: IntVar, M: IntVar](
+        tensor: Tensor[[N, M]], row: Tensor[[1, M]]
+    ) -> None:
+        assert_type(tensor.mul_(row), Tensor)
+        assert_type(tensor.sub_(2, alpha=3), Tensor)
+        assert_type(tensor.div_(row, rounding_mode="floor"), Tensor)
+        assert_type(tensor.pow_(exponent=row), Tensor)
+        assert_type(tensor.bitwise_xor_(row), Tensor)
+        tensor.bitwise_and_(1.5)
