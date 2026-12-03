@@ -5712,6 +5712,60 @@ The title of the app.
 }
 
 #[test]
+fn kwargs_completion_with_parameter_documentation() {
+    let lib = r#"
+from typing import Annotated
+
+class Doc:
+    def __init__(self, documentation: str, /) -> None: ...
+
+class App:
+    def __init__(
+        self, telemetry: Annotated[bool, Doc("Whether to send telemetry.")]
+    ) -> None: ...
+
+def connect(host: str, port: int) -> None:
+    """Connect to a server.
+
+    Args:
+        host: The server host name.
+        port: The server port.
+    """
+"#;
+    let main = r#"
+from lib import App, connect
+App(te)
+#     ^
+connect(ho)
+#         ^
+"#;
+    let report = get_batched_lsp_operations_report_allow_error(
+        &[("main", main), ("lib", lib)],
+        get_default_test_report(),
+    );
+    assert_eq!(
+        r#"
+# main.py
+3 | App(te)
+          ^
+Completion Results:
+- (Variable) telemetry=: bool
+
+5 | connect(ho)
+              ^
+Completion Results:
+- (Variable) host=: str
+- (Variable) port=: int
+
+
+# lib.py
+"#
+        .trim(),
+        report.trim(),
+    );
+}
+
+#[test]
 fn completion_with_imported_function_docstring() {
     let lib = r#"
 def bar():
