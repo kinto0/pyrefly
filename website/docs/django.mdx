@@ -66,8 +66,8 @@ Pyrefly provides type inference for Django's ORM without requiring any plugins o
 - Provides special support for `choices` fields, including the `Choices`/`IntegerChoices`/`TextChoices` enum classes and Django's auto-generated `get_<fieldname>_display()` method
 - Types Django's class-based generic views and the mixins that compose them — when a view is parameterized by a model, attributes inherited from the framework are typed against that model
 - Provides immediate feedback when the code has type errors
-- Does **not** require a plugin; same-module support is automatic, while cross-module reverse
-  relationships use a bounded module list in the Pyrefly configuration
+- Does **not** require a plugin; same-module support is automatic<Since version="1.6.0">, while
+  cross-module reverse relationships use a bounded module list in the Pyrefly configuration</Since>
 
 ---
 
@@ -213,6 +213,8 @@ reporter = Reporter()
 assert_type(reporter.article_set, RelatedManager[Article])
 ```
 
+<Since version="1.6.0">
+
 For models in different modules, configure their module names in `pyrefly.toml`:
 
 ```toml
@@ -223,6 +225,8 @@ django-model-modules = [
 ```
 
 In `pyproject.toml`, use `[tool.pyrefly]`. Entries are importable module names, not paths or globs.
+
+</Since>
 
 Pyrefly matches relationship fields by name and does not recognize subclasses. String references
 resolve only to models defined or imported in the source module. Pyrefly does not use app labels
