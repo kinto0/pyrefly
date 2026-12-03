@@ -2105,8 +2105,13 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             |(_, candidate_metaclass_type)| match candidate_metaclass_type {
                 Type::ClassType(metaclass) => Metaclass::new(
                     metaclass,
-                    direct_metaclass.is_some_and(|direct_metaclass| {
-                        direct_metaclass.class_object().is(KnownClass::AbcMeta)
+                    direct_metaclass
+                        .as_ref()
+                        .is_some_and(|meta| meta.class_object().is(KnownClass::AbcMeta)),
+                    direct_metaclass.as_ref().is_some_and(|meta| {
+                        self.get_metadata_for_class(meta.class_object())
+                            .dataclass_transform_metadata()
+                            .is_some()
                     }),
                 ),
                 _ => unreachable!("Metaclass must be a ClassType"),

@@ -769,15 +769,14 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 let is_current_frozen = dataclass_metadata.kws.frozen;
 
                 if is_current_frozen != is_base_frozen {
-                    // For non-attrs dataclass_transform classes, a frozen subclass of a non-frozen
-                    // base is allowed; the restriction only applies when a non-frozen subclass
-                    // inherits from a frozen base, which would violate the parent's immutability
-                    // guarantee.
+                    // A frozen transform-derived class may inherit from a base that
+                    // explicitly declares a dataclass-transform metaclass.
                     let is_attrs = matches!(dataclass_metadata.kind, DataclassKind::Attrs { .. });
                     if is_from_dataclass_transform
                         && !is_attrs
                         && is_current_frozen
                         && !is_base_frozen
+                        && base_metadata.has_explicit_dataclass_transform_metaclass()
                     {
                         continue;
                     }

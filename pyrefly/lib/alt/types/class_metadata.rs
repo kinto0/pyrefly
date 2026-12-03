@@ -289,6 +289,12 @@ impl ClassMetadata {
         self.metaclass.as_ref().map(|m| m.get())
     }
 
+    pub fn has_explicit_dataclass_transform_metaclass(&self) -> bool {
+        self.metaclass
+            .as_ref()
+            .is_some_and(|metaclass| metaclass.is_explicit_dataclass_transform)
+    }
+
     /// The class's metaclass.
     pub fn metaclass<'a>(&'a self, stdlib: &'a Stdlib) -> &'a ClassType {
         self.custom_metaclass()
@@ -565,6 +571,7 @@ pub struct Metaclass {
     /// abstract. Note that regardless of whether the declared metaclass ends up being the
     /// class's resolved metaclass, we use the declaration to determine intended abstract-ness.
     is_explicitly_abstract: bool,
+    is_explicit_dataclass_transform: bool,
 }
 
 impl<'e> DisplayWith<dyn TypeEnv + 'e> for Metaclass {
@@ -574,10 +581,15 @@ impl<'e> DisplayWith<dyn TypeEnv + 'e> for Metaclass {
 }
 
 impl Metaclass {
-    pub fn new(metaclass: ClassType, is_explicitly_abstract: bool) -> Self {
+    pub fn new(
+        metaclass: ClassType,
+        is_explicitly_abstract: bool,
+        is_explicit_dataclass_transform: bool,
+    ) -> Self {
         Self {
             metaclass,
             is_explicitly_abstract,
+            is_explicit_dataclass_transform,
         }
     }
 

@@ -239,6 +239,12 @@ f.y = "world"  # E: frozen dataclass member
 # A non-frozen subclass of a frozen class is not allowed.
 class MutableChild(FrozenChild, frozen=False):  # E: Cannot inherit non-frozen dataclass `MutableChild` from frozen dataclass `FrozenChild`
     z: int
+
+class MutableIntermediate(Base):
+    w: int
+
+class FrozenGrandchild(MutableIntermediate, frozen=True):  # E: Cannot inherit frozen dataclass `FrozenGrandchild` from non-frozen dataclass `MutableIntermediate`
+    v: int
     "#,
 );
 
@@ -953,5 +959,22 @@ class Bar(Base):
     bar: Annotated[str, V(lambda data: [e for e in data])]
 
 foo = f(Bar)
+    "#,
+);
+
+testcase!(
+    test_frozen_subclass_of_non_frozen_dataclass_transform_class,
+    r#"
+from typing import dataclass_transform
+
+@dataclass_transform()
+class ModelBase:
+    def __init_subclass__(cls, *, frozen: bool = False) -> None: ...
+
+class Base(ModelBase):
+    x: int
+
+class Sub(Base, frozen=True):  # E: Cannot inherit frozen dataclass `Sub` from non-frozen dataclass `Base`
+    y: int
     "#,
 );
