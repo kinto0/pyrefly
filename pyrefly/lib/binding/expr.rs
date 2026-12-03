@@ -1330,15 +1330,17 @@ impl<'a> BindingsBuilder<'a> {
         &mut self,
         x: &mut Expr,
         mut tparams_builder: Option<&mut LegacyTParamCollector>,
-        in_string_literal: bool,
+        in_shape_string: bool,
         usage: &mut Usage,
         allow_proxy_method: bool,
     ) {
+        // A string in a type expression is a forward reference, even inside another string. A
+        // string in a shape string is a tensor dimension, so it is not a forward reference.
         fn as_forward_ref<'b>(
             literal: &'b ExprStringLiteral,
-            in_string_literal: bool,
+            in_shape_string: bool,
         ) -> Option<&'b StringLiteral> {
-            if in_string_literal {
+            if in_shape_string {
                 None
             } else {
                 literal.as_single_part_string()
@@ -1377,7 +1379,7 @@ impl<'a> BindingsBuilder<'a> {
             Expr::Subscript(ExprSubscript { value, slice, .. })
                 if self.as_special_export(value) == Some(SpecialExport::ProxyMethod) =>
             {
-                self.ensure_type_impl(&mut *value, tparams_builder, in_string_literal, usage, true);
+                self.ensure_type_impl(&mut *value, tparams_builder, in_shape_string, usage, true);
                 self.ensure_expr(&mut *slice, &mut usage.as_static_value());
             }
             Expr::Subscript(ExprSubscript {
@@ -1395,7 +1397,7 @@ impl<'a> BindingsBuilder<'a> {
                 self.ensure_type_impl(
                     &mut *value,
                     tparams_builder.as_deref_mut(),
-                    in_string_literal,
+                    in_shape_string,
                     usage,
                     allow_proxy_method,
                 );
@@ -1404,7 +1406,7 @@ impl<'a> BindingsBuilder<'a> {
                 self.ensure_type_impl(
                     &mut tup.elts[0],
                     tparams_builder.as_deref_mut(),
-                    in_string_literal,
+                    in_shape_string,
                     &mut type_usage,
                     allow_proxy_method,
                 );
@@ -1420,14 +1422,14 @@ impl<'a> BindingsBuilder<'a> {
                 self.ensure_type_impl(
                     &mut *value,
                     tparams_builder.as_deref_mut(),
-                    in_string_literal,
+                    in_shape_string,
                     usage,
                     allow_proxy_method,
                 );
                 self.bind_map_int_tuples_arguments(
                     &mut *slice,
                     tparams_builder,
-                    in_string_literal,
+                    in_shape_string,
                     &mut type_usage,
                 );
             }
@@ -1435,20 +1437,20 @@ impl<'a> BindingsBuilder<'a> {
                 self.ensure_type_impl(
                     &mut *value,
                     tparams_builder.as_deref_mut(),
-                    in_string_literal,
+                    in_shape_string,
                     usage,
                     allow_proxy_method,
                 );
                 self.ensure_type_impl(
                     &mut *slice,
                     tparams_builder,
-                    in_string_literal,
+                    in_shape_string,
                     &mut type_usage,
                     allow_proxy_method,
                 );
             }
             Expr::StringLiteral(expr_literal)
-                if let Some(literal) = as_forward_ref(expr_literal, in_string_literal) =>
+                if let Some(literal) = as_forward_ref(expr_literal, in_shape_string) =>
             {
                 if literal.flags.prefix().is_raw() {
                     self.error(
@@ -1464,7 +1466,7 @@ impl<'a> BindingsBuilder<'a> {
                         self.ensure_type_impl(
                             x,
                             tparams_builder,
-                            true,
+                            in_shape_string,
                             &mut usage.as_postponed(),
                             allow_proxy_method,
                         );
@@ -1559,21 +1561,21 @@ impl<'a> BindingsBuilder<'a> {
             }) => {
                 // Check if either side is a string literal BEFORE recursing,
                 // since ensure_type_impl will parse and replace them.
-                let left_is_forward_ref = matches!(&**left, Expr::StringLiteral(s) if as_forward_ref(s, in_string_literal).is_some());
-                let right_is_forward_ref = matches!(&**right, Expr::StringLiteral(s) if as_forward_ref(s, in_string_literal).is_some());
+                let left_is_forward_ref = matches!(&**left, Expr::StringLiteral(s) if as_forward_ref(s, in_shape_string).is_some());
+                let right_is_forward_ref = matches!(&**right, Expr::StringLiteral(s) if as_forward_ref(s, in_shape_string).is_some());
 
                 // Recurse into children to handle string literal parsing
                 self.ensure_type_impl(
                     left,
                     tparams_builder.as_deref_mut(),
-                    in_string_literal,
+                    in_shape_string,
                     usage,
                     allow_proxy_method,
                 );
                 self.ensure_type_impl(
                     right,
                     tparams_builder,
-                    in_string_literal,
+                    in_shape_string,
                     usage,
                     allow_proxy_method,
                 );
@@ -1607,7 +1609,7 @@ impl<'a> BindingsBuilder<'a> {
                     self.ensure_type_impl(
                         &mut item.value,
                         tparams_builder.as_deref_mut(),
-                        in_string_literal,
+                        in_shape_string,
                         usage,
                         allow_proxy_method,
                     );
@@ -1617,7 +1619,7 @@ impl<'a> BindingsBuilder<'a> {
                 self.ensure_type_impl(
                     x,
                     tparams_builder.as_deref_mut(),
-                    in_string_literal,
+                    in_shape_string,
                     usage,
                     allow_proxy_method,
                 )

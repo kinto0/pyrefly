@@ -4007,8 +4007,7 @@ x: "list[Box]"
     );
 }
 
-// Bug: a string inside a string annotation is also a forward reference, so `Box` should get a
-// class token.
+// A string inside a string annotation is also a forward reference, so its names get tokens.
 #[test]
 fn nested_string_annotation_test() {
     let code = r#"
@@ -4027,7 +4026,9 @@ x: "list['Box']"
             ":: operator",
             "\": string",
             "list: class",
-            "['Box']\": string",
+            "[': string",
+            "Box: class",
+            "']\": string",
         ]
     );
 }

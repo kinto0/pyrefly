@@ -426,7 +426,7 @@ impl BindingsBuilder<'_> {
         &mut self,
         slice: &mut Expr,
         mut tparams_builder: Option<&mut LegacyTParamCollector>,
-        in_string_literal: bool,
+        in_shape_string: bool,
         usage: &mut Usage,
     ) {
         let arguments = match slice {
@@ -446,7 +446,7 @@ impl BindingsBuilder<'_> {
                 self.ensure_type_impl(
                     argument,
                     tparams_builder.as_deref_mut(),
-                    in_string_literal,
+                    in_shape_string,
                     usage,
                     false,
                 );

@@ -1556,12 +1556,15 @@ assert_type(x, str | None)
 );
 
 testcase!(
-    bug = "A string inside a string annotation should be a forward reference",
     test_nested_string_annotation,
     r#"
-x: "'int'" = 1  # E: Expected a type form, got instance of `Literal['int']`
-y: "list['int']" = [1]  # E: Expected a type form, got instance of `Literal['int']`
-z: "dict[str, 'list[\"int\"]']" = {}  # E: Expected a type form, got instance of `Literal['list["int"]']`
+from typing import assert_type
+x: "'int'" = 1
+y: "list['int']" = [1]
+z: "dict[str, 'list[\"int\"]']" = {}
+assert_type(x, int)
+assert_type(y, list[int])
+assert_type(z, dict[str, list[int]])
     "#,
 );
 
