@@ -1977,6 +1977,16 @@ def g[S: str](x: S):
 );
 
 testcase!(
+    test_constrained_typevar_with_subtype_constraint,
+    r#"
+class MyStr(str): ...
+def f[T: (str, bytes)](x: T) -> T: ...
+def g[U: (MyStr, bytes)](x: U):
+    f(x)  # E: `U` is not assignable to any of constraints `str`, `bytes` of type variable `T`
+    "#,
+);
+
+testcase!(
     test_cannot_return_union_of_constraints_for_constrained_typevar,
     r#"
 def f() -> int | str: ...

@@ -3922,10 +3922,12 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
             // `None` tells the caller to promote the quantified to a matching constraint, as it
             // does for any other type.
             Restriction::Bound(_) | Restriction::Unrestricted => None,
+            // A subtype of a constraint is not a valid answer, so each constraint of `q` must be
+            // consistent with one of `constraints`.
             Restriction::Constraints(cs) => Some(cs.iter().all(|c1| {
                 constraints
                     .iter()
-                    .any(|c2| self.is_subset_eq(c1, c2).is_ok())
+                    .any(|c2| self.is_consistent(c1, c2).is_ok())
             })),
             Restriction::ShapeExtension(extension) => Some(
                 extension
