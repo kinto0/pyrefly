@@ -106,6 +106,7 @@ use crate::solver::solver::PinError;
 use crate::solver::solver::SubsetError;
 use crate::solver::solver::VarRecurser;
 use crate::solver::type_order::TypeOrder;
+use crate::state::state::ModuleDep;
 use crate::types::class::Class;
 use crate::types::class::ClassDef;
 use crate::types::class::ClassFields;
@@ -2526,6 +2527,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             .get(
                 LookupModule::Exact(self.module().key()),
                 &KeyDjangoRelations,
+                ModuleDep::Key(KeyDjangoRelations.to_anykey()),
                 self.thread_state,
                 self.answer_scope,
             )
@@ -3648,6 +3650,22 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         BindingTable: TableKeyed<K, Value = BindingEntry<K>>,
         SolutionsTable: TableKeyed<K, Value = SolutionsEntry<K>>,
     {
+        self.get_from_module_with_dep(module, k, || ModuleDep::Key(k.to_anykey()))
+    }
+
+    /// Look up `k` in `module`. A lookup in another module records the dependency that `dep`
+    /// returns, which must cover everything that the caller reads from the answer.
+    pub(crate) fn get_from_module_with_dep<K: Solve<Ans> + Exported>(
+        &self,
+        module: LookupModule,
+        k: &K,
+        dep: impl FnOnce() -> ModuleDep,
+    ) -> Option<&'answer K::Answer>
+    where
+        AnswerTable: TableKeyed<K, Value = AnswerEntry<K>>,
+        BindingTable: TableKeyed<K, Value = BindingEntry<K>>,
+        SolutionsTable: TableKeyed<K, Value = SolutionsEntry<K>>,
+    {
         if let LookupModule::Exact(key) = module
             && key.exact() == self.module().key().exact()
         {
@@ -3657,7 +3675,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             Some(self.get_idx(self.bindings().key_to_idx_hashed_opt(Hashed::new(k))?))
         } else {
             self.answers
-                .get(module, k, self.thread_state, self.answer_scope)
+                .get(module, k, dep(), self.thread_state, self.answer_scope)
         }
     }
 

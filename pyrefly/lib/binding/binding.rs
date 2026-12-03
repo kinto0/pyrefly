@@ -90,12 +90,15 @@ use crate::binding::shape_type::TypeParameterBound;
 use crate::binding::table::TableKeyed;
 use crate::export::special::SpecialExport;
 use crate::module::module_info::ModuleInfo;
+use crate::state::state::ModuleChanges;
+use crate::state::state::ModuleDep;
 use crate::types::annotation::Annotation;
 use crate::types::class::AttrsFieldSpecifierKind;
 use crate::types::class::Class;
 use crate::types::class::ClassDefIndex;
 use crate::types::env::TypeEnv;
 use crate::types::equality::TypeEq;
+use crate::types::equality::TypeEqCtx;
 use crate::types::function::FuncDefIndex;
 use crate::types::globals::ImplicitGlobal;
 use crate::types::quantified::AnchorIndex;
@@ -443,6 +446,24 @@ pub trait Keyed: Hash + Eq + Clone + DisplayWith<ModuleInfo> + Debug + 'static {
     fn try_to_anykey(&self) -> Option<AnyExportedKey> {
         None
     }
+
+    /// Record in `changed` that the answer of this exported key differs between the old and the
+    /// new version of its module, where `None` means that the key does not exist in that version.
+    fn add_changed_answer(
+        &self,
+        old: Option<&Self::Answer>,
+        new: Option<&Self::Answer>,
+        _ctx: &mut TypeEqCtx,
+        changed: &mut ModuleChanges,
+    ) {
+        if let Some(key) = self.try_to_anykey() {
+            if old.is_some() && new.is_some() {
+                changed.add_key(key);
+            } else {
+                changed.add_key_existence(key);
+            }
+        }
+    }
 }
 
 /// Should be equivalent to Keyed<EXPORTED=true>.
@@ -610,6 +631,30 @@ impl Keyed for KeyClassSynthesizedFields {
     }
     fn try_to_anykey(&self) -> Option<AnyExportedKey> {
         Some(AnyExportedKey::KeyClassSynthesizedFields(self.clone()))
+    }
+    /// Attribute lookup reads synthesized fields by name (`ModuleDep::SynthesizedField`), so
+    /// besides the change to the whole answer, record each name whose field differs.
+    fn add_changed_answer(
+        &self,
+        old: Option<&ClassSynthesizedFields>,
+        new: Option<&ClassSynthesizedFields>,
+        ctx: &mut TypeEqCtx,
+        changed: &mut ModuleChanges,
+    ) {
+        changed.add_key(self.to_anykey());
+        for name in old
+            .into_iter()
+            .chain(new)
+            .flat_map(|fields| fields.fields().map(|(name, _)| name))
+        {
+            let old_field = old.and_then(|fields| fields.get(name));
+            let new_field = new.and_then(|fields| fields.get(name));
+            if !old_field.type_eq(&new_field, ctx) {
+                changed
+                    .0
+                    .add_dep(ModuleDep::SynthesizedField(self.0, name.clone()));
+            }
+        }
     }
 }
 impl Exported for KeyClassSynthesizedFields {

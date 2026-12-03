@@ -81,6 +81,7 @@ use crate::state::errors::ModuleRanges;
 use crate::state::ide::IntermediateDefinition;
 use crate::state::ide::key_to_intermediate_definition;
 use crate::state::state::ModuleChanges;
+use crate::state::state::ModuleDep;
 use crate::table;
 use crate::table_for_each;
 use crate::table_mut_for_each;
@@ -1287,11 +1288,9 @@ impl Solutions {
             let y_table = y.data.table.get::<K>();
 
             // Check for items only in y (added keys) — existence change.
-            for (k, _v) in y_table.answer_slots() {
-                if !x.contains_key(k)
-                    && let Some(anykey) = k.try_to_anykey()
-                {
-                    changed.add_key_existence(anykey);
+            for (k, slot) in y_table.answer_slots() {
+                if !x.contains_key(k) {
+                    k.add_changed_answer(None, Some(slot.get()), ctx, changed);
                 }
             }
 
@@ -1305,15 +1304,11 @@ impl Solutions {
                             continue;
                         }
                         // Value changed — type/metadata change, key still exists.
-                        if let Some(anykey) = k.try_to_anykey() {
-                            changed.add_key(anykey);
-                        }
+                        k.add_changed_answer(Some(v), Some(v2), ctx, changed);
                     }
                     None => {
                         // Key removed — existence change.
-                        if let Some(anykey) = k.try_to_anykey() {
-                            changed.add_key_existence(anykey);
-                        }
+                        k.add_changed_answer(Some(v), None, ctx, changed);
                     }
                 }
             }
@@ -1354,16 +1349,13 @@ impl Solutions {
 
             for (k, slot) in new_solutions.answer_slots() {
                 let new_val = slot.get();
-                let Some(anykey) = k.try_to_anykey() else {
-                    continue;
-                };
                 let hashed_k = Hashed::new(k);
                 match old_bindings.key_to_idx_hashed_opt::<K>(hashed_k) {
                     Some(idx) => {
                         // Key existed in old answers — compare values.
                         match old_answers.get_idx::<K>(idx) {
                             Some(old_val) if !old_val.type_eq(new_val, ctx) => {
-                                changed.add_key(anykey);
+                                k.add_changed_answer(Some(old_val), Some(new_val), ctx, changed);
                             }
                             // None means the old answer was never computed, so
                             // no downstream module ever depended on this value.
@@ -1373,7 +1365,7 @@ impl Solutions {
                     }
                     None => {
                         // Key didn't exist in old bindings — new export, treat as changed.
-                        changed.add_key_existence(anykey);
+                        k.add_changed_answer(None, Some(new_val), ctx, changed);
                     }
                 }
             }
@@ -1415,13 +1407,14 @@ pub trait LookupAnswer: Sized {
     /// The module and Python environment used by this lookup.
     fn handle(&self) -> &Handle;
 
-    /// Look up the value of `k` in `module`.
+    /// Look up the value of `k` in `module`, recording `dep` as what the current module depends on.
     ///
     /// Return None if the file is undergoing concurrent modification.
     fn get<'answer, K: Solve<Self> + Exported>(
         &self,
         module: LookupModule,
         k: &K,
+        dep: ModuleDep,
         stack: &'answer ThreadState,
         answer_scope: &'answer AnswerScope,
     ) -> Option<&'answer K::Answer>

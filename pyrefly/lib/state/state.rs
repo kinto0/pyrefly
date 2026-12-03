@@ -206,7 +206,9 @@ pub struct ModuleDeps {
 /// - for each class, one entry with a bit per kind of key below the top bit (`ClassReads::MRO`
 ///   and the others), where `ClassReads::ROW` stands for the declared fields and
 ///   `ClassReads::DEF` for the definition facts;
-/// - for each field key, one entry with the top bit set and a 31-bit hash of the field name.
+/// - for each field name, one entry with the top bit set and a 31-bit hash of the name. A field
+///   key and a synthesized field read by name (`ModuleDep::SynthesizedField`) share the entry,
+///   because a lookup of a name reads the declared field and the synthesized field alike.
 ///
 /// Two sets share a read when they have entries for the same class whose kind bits intersect, or
 /// the same field entry. Two field names of a class with the same hash look like the same field;
@@ -233,7 +235,7 @@ impl ClassReads {
     /// The class's definition facts (see `ClassDef::same_definition`).
     const DEF: u32 = 1 << 10;
     const DEPRECATION: u32 = 1 << 11;
-    /// Set in the entry of a field key.
+    /// Set in the entry of a field name.
     const FIELD: u64 = 1 << 31;
 
     fn prefix(class: ClassDefIndex) -> u64 {
@@ -413,6 +415,9 @@ pub enum ModuleDep {
     Class(ClassDefIndex),
     /// Depend on a class's definition facts, from its row in `BindingsMetadata`.
     ClassDef(ClassDefIndex),
+    /// Depend on one synthesized field of a class, which attribute lookup reads by name, rather
+    /// than on all the synthesized fields of the class.
+    SynthesizedField(ClassDefIndex, Name),
 }
 
 impl ModuleChanges {
@@ -576,6 +581,9 @@ impl ModuleDeps {
             ModuleDep::ClassDef(idx) => {
                 self.classes.insert_kinds(idx, ClassReads::DEF);
             }
+            ModuleDep::SynthesizedField(idx, name) => {
+                self.classes.insert_field(idx, &name);
+            }
         }
     }
 
@@ -676,6 +684,7 @@ impl ModuleDep {
             ModuleDep::EveryExportUntracked => "get_every_export_untracked",
             ModuleDep::Class(_) => "class",
             ModuleDep::ClassDef(_) => "class_def",
+            ModuleDep::SynthesizedField(..) => "synthesized_field",
         }
     }
 }
@@ -3919,6 +3928,7 @@ impl<'a> LookupAnswer for TransactionHandle<'a> {
         &self,
         module: LookupModule,
         k: &K,
+        dep: ModuleDep,
         thread_state: &'answer ThreadState,
         answer_scope: &'answer AnswerScope,
     ) -> Option<&'answer K::Answer>
@@ -3929,10 +3939,7 @@ impl<'a> LookupAnswer for TransactionHandle<'a> {
     {
         // The unwrap is safe because we must have said there were no exports,
         // so no one can be trying to get at them
-        let module_data = self
-            .get_module(module, ModuleDep::Key(k.to_anykey()))
-            .finding()
-            .unwrap();
+        let module_data = self.get_module(module, dep).finding().unwrap();
         // Hold the span guard for the duration of the lookup so that a panic
         // inside `lookup_answer` still closes the span (keeping the per-thread
         // demand stack balanced on this worker for subsequent demands).

@@ -54,6 +54,7 @@ use starlark_map::small_map::SmallMap;
 use starlark_map::small_set::SmallSet;
 
 use crate::alt::answers::LookupAnswer;
+use crate::alt::answers::LookupModule;
 use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::attr::AttrNarrowing;
 use crate::alt::attr::AttrSetter;
@@ -87,6 +88,7 @@ use crate::error::signature_diff::SignatureFailure;
 use crate::error::signature_diff::render_signature_diff;
 use crate::solver::solver::CallableSubsetError;
 use crate::solver::solver::SubsetError;
+use crate::state::state::ModuleDep;
 use crate::types::annotation::Annotation;
 use crate::types::annotation::Qualifier;
 use crate::types::callable::Param;
@@ -5774,12 +5776,15 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         cls: &Class,
         name: &Name,
     ) -> Option<&ClassField> {
-        Some(
-            self.get_from_class(cls, &KeyClassSynthesizedFields(cls.index()))?
-                .get(name)?
-                .inner
-                .as_ref(),
-        )
+        // Register a dependency on just this field (`ModuleDep::SynthesizedField`) rather than on
+        // all the synthesized fields of the class. That is sound because only the field `name` is
+        // returned.
+        let fields = self.get_from_module_with_dep(
+            LookupModule::Exact(cls.module_key()),
+            &KeyClassSynthesizedFields(cls.index()),
+            || ModuleDep::SynthesizedField(cls.index(), name.clone()),
+        )?;
+        Some(fields.get(name)?.inner.as_ref())
     }
 
     /// This function does not return fields defined in parent classes

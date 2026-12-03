@@ -1907,7 +1907,9 @@ fn test_dataclass_field_change_propagates() {
         "foo",
         "from dataclasses import dataclass\n@dataclass\nclass Data:\n    x: str",
     );
-    i.check_ignoring_expectations(&["main"], &["main", "foo", "bar"]);
+    // `bar` declares a field of type `Data` without reading `x` or `__init__`, so it is not
+    // rechecked.
+    i.check_ignoring_expectations(&["main"], &["main", "foo"]);
 }
 
 /// Test that adding a new field to a class propagates correctly.
@@ -2037,7 +2039,9 @@ fn test_namedtuple_field_change_propagates() {
         "foo",
         "from typing import NamedTuple\nclass Point(NamedTuple):\n    x: str\n    y: str",
     );
-    i.check_ignoring_expectations(&["main"], &["main", "foo", "bar"]);
+    // `bar` declares a field of type `Point` without reading the fields that change, so it is not
+    // rechecked.
+    i.check_ignoring_expectations(&["main"], &["main", "foo"]);
 }
 
 /// Test that Protocol changes propagate correctly.
@@ -5476,6 +5480,53 @@ fn test_reader_of_unchanged_class_field_is_not_rechecked() {
 
     i.set("foo", "class Hub:\n    a: int = 1\n    b: str = ''");
     i.check_matches_clean(&["main", "bar", "foo"], &["foo", "main"]);
+}
+
+/// Renaming a reverse relation changes only the synthesized fields of the related model. A module
+/// that reads another synthesized field of the model is not rechecked, while modules that read the
+/// old or the new name are.
+#[test]
+fn test_reader_of_unchanged_synthesized_field_is_not_rechecked() {
+    let foo = |related_name: &str| {
+        format!(
+            "from django.db import models\nclass Author(models.Model): ...\nclass Book(models.Model):\n    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='{related_name}')\n"
+        )
+    };
+    let site_package_path = [PathBuf::from(env::var("DJANGO_TEST_PATH").unwrap())];
+    for threads in [1, 3, 8] {
+        let rebuild = rebuild_against_clean(
+            &[
+                ("foo", &foo("books")),
+                (
+                    "bar",
+                    "from foo import Author\ndef f(a: Author):\n    return a.pk",
+                ),
+                (
+                    "baz",
+                    "from foo import Author\ndef g(a: Author):\n    return a.books",
+                ),
+                (
+                    "main",
+                    "from foo import Author\ndef h(a: Author):\n    return a.written_books",
+                ),
+            ],
+            &[("foo", &foo("written_books"))],
+            ThreadCount::NumThreads(NonZeroUsize::new(threads).unwrap()),
+            &site_package_path,
+        );
+        let mut rechecked = rebuild.rechecked.clone();
+        rechecked.dedup();
+        assert_eq!(
+            rechecked,
+            ["baz", "foo", "main"],
+            "rechecked modules at {threads} threads"
+        );
+        assert_eq!(
+            rebuild.stale(),
+            SmallMap::new(),
+            "stale modules after the recheck at {threads} threads"
+        );
+    }
 }
 
 /// Declaring another field changes the fields that the class declares, which every attribute
