@@ -219,34 +219,6 @@ pub(crate) fn supports_snippet_completions(capabilities: &lsp_types::ClientCapab
         .unwrap_or(false)
 }
 
-/// Offers `name=` for one keyword argument, deduplicating against `seen`.
-///
-/// Names that cannot be written as a keyword argument are dropped. A functional
-/// `TypedDict` may declare members from arbitrary strings — both directly, as in
-/// `TypedDict("M", {"class": int})`, and via the parameters synthesized for its
-/// constructor — and inserting those would not parse.
-fn push_kwarg_completion(
-    env: &dyn TypeEnv,
-    name: &Name,
-    ty: &Type,
-    seen: &mut SmallSet<(String, String)>,
-    completions: &mut Vec<RankedCompletion>,
-) {
-    if !is_valid_identifier(name.as_str()) {
-        return;
-    }
-    let label = format!("{}=", name.as_str());
-    let detail = ty.display_with(env).to_string();
-    if seen.insert((label.clone(), detail.clone())) {
-        completions.push(RankedCompletion::new(CompletionItem {
-            label,
-            detail: Some(detail),
-            kind: Some(CompletionItemKind::Variable),
-            ..Default::default()
-        }));
-    }
-}
-
 impl Transaction<'_> {
     /// Adds a common alias auto-import completion (e.g. `np` -> `numpy`).
     /// Returns the module name that was aliased when a completion was added.
@@ -429,21 +401,56 @@ impl Transaction<'_> {
         position: TextSize,
         completions: &mut Vec<RankedCompletion>,
     ) {
-        let mut seen = SmallSet::new();
+        let call_info = self.get_callables_from_call(handle, position);
+        let parameter_docs = call_info
+            .as_ref()
+            .and_then(|info| self.parameter_documentation_for_callee(handle, info.callee_range));
         let type_env = self.type_env(handle);
+        let mut seen = SmallSet::new();
+        // Offers `name=` for one keyword argument, deduplicating against `seen`.
+        //
+        // Names that cannot be written as a keyword argument are dropped. A functional
+        // `TypedDict` may declare members from arbitrary strings — both directly, as in
+        // `TypedDict("M", {"class": int})`, and via the parameters synthesized for its
+        // constructor — and inserting those would not parse.
+        let mut push_kwarg_completion = |name: &Name, ty: &Type| {
+            if !is_valid_identifier(name.as_str()) {
+                return;
+            }
+            let label = format!("{}=", name.as_str());
+            let detail = ty.display_with(&type_env).to_string();
+            if seen.insert((label.clone(), detail.clone())) {
+                let documentation = parameter_docs
+                    .as_ref()
+                    .and_then(|docs| docs.get(name.as_str()))
+                    .map(|doc| {
+                        lsp_types::Documentation::MarkupContent(lsp_types::MarkupContent {
+                            kind: lsp_types::MarkupKind::Markdown,
+                            value: format_parameter_docs(&[(name.to_string(), doc.clone())]),
+                        })
+                    });
+                completions.push(RankedCompletion::new(CompletionItem {
+                    label,
+                    detail: Some(detail),
+                    kind: Some(CompletionItemKind::Variable),
+                    documentation,
+                    ..Default::default()
+                }));
+            }
+        };
         if let Some(mod_module) = self.get_ast(handle)
             && let Some(fields) =
                 self.typed_dict_constructor_kwargs(handle, mod_module.as_ref(), position)
         {
             for (name, ty) in fields {
-                push_kwarg_completion(&type_env, &Name::new(name), &ty, &mut seen, completions);
+                push_kwarg_completion(&Name::new(name), &ty);
             }
         }
         if let Some(CallInfo {
             callables,
             provided_arg_ranges,
             ..
-        }) = self.get_callables_from_call(handle, position)
+        }) = call_info
         {
             let callables = self.filter_compatible_overloads(
                 handle,
@@ -463,13 +470,7 @@ impl Transaction<'_> {
                             | Param::KwOnly(name, ty, _)
                             | Param::Varargs(Some(name), ty) => {
                                 if name.as_str() != "self" {
-                                    push_kwarg_completion(
-                                        &type_env,
-                                        &name,
-                                        &ty,
-                                        &mut seen,
-                                        completions,
-                                    );
+                                    push_kwarg_completion(&name, &ty);
                                 }
                             }
                             // `**kwargs: Unpack[TypedDict]` accepts each field as a keyword
@@ -486,13 +487,7 @@ impl Transaction<'_> {
                                     .into_iter()
                                     .flatten()
                                 {
-                                    push_kwarg_completion(
-                                        &type_env,
-                                        &name,
-                                        &field.ty,
-                                        &mut seen,
-                                        completions,
-                                    );
+                                    push_kwarg_completion(&name, &field.ty);
                                 }
                             }
                             Param::Varargs(None, _)
