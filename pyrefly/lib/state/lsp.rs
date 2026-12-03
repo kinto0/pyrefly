@@ -2475,12 +2475,15 @@ impl<'a> Transaction<'a> {
             let symbol_kind = match (symbol_kind, info.ty()) {
                 (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Method,
                 (SymbolKind::Variable, ty) if ty.is_toplevel_callable() => SymbolKind::Function,
-                (SymbolKind::Variable | SymbolKind::Class, Type::ClassDef(cls)) => {
-                    class_symbol_kind(solver, cls)
-                }
-                (SymbolKind::Variable, Type::SpecializedClassDef(_) | Type::Type(_)) => {
-                    SymbolKind::Class
-                }
+                // An alias of a class is a class, even with a constant name like `WIDGET = W`.
+                (
+                    SymbolKind::Variable | SymbolKind::Constant | SymbolKind::Class,
+                    Type::ClassDef(cls),
+                ) => class_symbol_kind(solver, cls),
+                (
+                    SymbolKind::Variable | SymbolKind::Constant,
+                    Type::SpecializedClassDef(_) | Type::Type(_),
+                ) => SymbolKind::Class,
                 (SymbolKind::Variable, Type::Module(_)) => SymbolKind::Module,
                 (SymbolKind::Variable, Type::TypeAlias(_)) => SymbolKind::TypeAlias,
                 // A property is accessed like an attribute, not called like a method.

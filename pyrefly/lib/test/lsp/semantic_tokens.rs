@@ -4847,8 +4847,8 @@ token-type: function, token-modifiers: [declaration]
     );
 }
 
-// BUG: An alias of a class with a constant name should be a class, and an explicit `TypeAlias` of
-// a `Literal` should be a class.
+// An alias of a class with a constant name is a class.
+// BUG: An explicit `TypeAlias` of a `Literal` should be a class.
 #[test]
 fn class_alias_test() {
     let code = r#"
@@ -4875,13 +4875,13 @@ line: 2, column: 6, length: 2, text: _W
 token-type: class, token-modifiers: [declaration]
 
 line: 3, column: 0, length: 6, text: WIDGET
-token-type: variable, token-modifiers: [declaration, readonly]
+token-type: class, token-modifiers: [declaration]
 
 line: 3, column: 9, length: 2, text: _W
 token-type: class
 
 line: 4, column: 0, length: 1, text: X
-token-type: variable, token-modifiers: [declaration, readonly]
+token-type: class, token-modifiers: [declaration]
 
 line: 4, column: 4, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
