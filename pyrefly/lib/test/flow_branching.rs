@@ -1386,6 +1386,51 @@ def handle(
 );
 
 testcase!(
+    test_exception_handler_extended_tuple,
+    r#"
+from typing import assert_type
+
+errors: tuple[type[Exception], ...] = (TimeoutError,)
+errors += (ValueError,)
+try:
+    pass
+except errors as e:
+    assert_type(e, Exception | ValueError)
+"#,
+);
+
+testcase!(
+    test_exception_handler_prefix_tuple,
+    r#"
+from typing import assert_type
+
+errors: tuple[type[Exception], ...] = (TimeoutError,)
+errors2 = (KeyError,) + errors
+try:
+    pass
+except errors2 as e:
+    assert_type(e, Exception | KeyError)
+
+def f(errs: tuple[type[KeyError], *tuple[type[Exception], ...], type[ValueError]]) -> None:
+    try:
+        pass
+    except errs as e:
+        assert_type(e, Exception | KeyError | ValueError)
+"#,
+);
+
+testcase!(
+    test_exception_handler_typevartuple_middle,
+    r#"
+def f[*Ts](*args: *Ts) -> None:
+    try:
+        pass
+    except (ValueError, *args):  # E: Expected a type form, got instance of `Ts`
+        pass
+"#,
+);
+
+testcase!(
     test_exception_handler_star_unpacking,
     r#"
 import sys
