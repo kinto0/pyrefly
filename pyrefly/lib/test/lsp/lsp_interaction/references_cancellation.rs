@@ -82,6 +82,15 @@ fn queued_reference_cancellation_skips_search() {
     interaction.set_root(root.path().to_path_buf());
     interaction.initialize(Default::default()).unwrap();
     interaction.client.did_open("sample.py");
+    // The first validation can take longer than `timeout` on a loaded machine, so wait for it
+    // without a deadline before timing the requests below.
+    loop {
+        let event = events.recv().unwrap();
+        if matches!(&event.event.kind, TelemetryEventKind::LspEvent(name) if name == "DidOpenTextDocument")
+        {
+            break;
+        }
+    }
     let first = interaction.client.references("sample.py", 0, 5, false);
     let timeout = Duration::from_secs(10);
     assert_eq!(calls.recv_timeout(timeout).unwrap(), "sample.first");
