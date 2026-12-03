@@ -491,6 +491,8 @@ pub struct Bindings {
     class_field_definitions: SmallMap<Idx<Key>, KeyClassField>,
     /// See `Bindings::is_parameter_definition`.
     parameter_definitions: SmallSet<Idx<Key>>,
+    /// See `Bindings::is_attribute_declaration`.
+    attribute_declarations: SmallSet<TextRange>,
     pub(crate) shape_declarations: ShapeDeclarations,
     /// Annotation-only declarations (`x: Final[int]`) that are subsequently
     /// initialized by an assignment that cannot be syntactically merged with
@@ -601,6 +603,7 @@ pub struct BindingsBuilder<'a> {
     pub(crate) call_base_classes: Vec<(TextRange, ClassDefIndex)>,
     class_field_definitions: SmallMap<Idx<Key>, KeyClassField>,
     parameter_definitions: SmallSet<Idx<Key>>,
+    pub(crate) attribute_declarations: SmallSet<TextRange>,
     pub shape_declarations: ShapeDeclarations,
     pub(super) shape_comments: ShapeComments,
     /// The annotation whose `Shaped` string or comment payload is being bound.
@@ -738,6 +741,12 @@ impl Bindings {
     /// the parameter itself or as a later assignment to it.
     pub(crate) fn is_parameter_definition(&self, idx: Idx<Key>) -> bool {
         self.parameter_definitions.contains(&idx)
+    }
+
+    /// Whether `range` is the attribute name in the assignment that declares a class field in a
+    /// method, like the first `self.x = ...` in `__init__`.
+    pub(crate) fn is_attribute_declaration(&self, range: TextRange) -> bool {
+        self.attribute_declarations.contains(&range)
     }
 
     /// Per-module class index for a class definition statement (`ClassDefIndex`),
@@ -1167,6 +1176,7 @@ impl Bindings {
             call_base_classes: Vec::new(),
             class_field_definitions: SmallMap::new(),
             parameter_definitions: SmallSet::new(),
+            attribute_declarations: SmallSet::new(),
             shape_declarations: ShapeDeclarations::default(),
             shape_comments,
             shape_string_annotation: None,
@@ -1349,6 +1359,7 @@ impl Bindings {
             call_base_classes: builder.call_base_classes,
             class_field_definitions: builder.class_field_definitions,
             parameter_definitions: builder.parameter_definitions,
+            attribute_declarations: builder.attribute_declarations,
             shape_declarations: builder.shape_declarations.finish(),
             subsequently_initialized: builder.subsequently_initialized,
             class_scope_fallbacks: builder.class_scope_fallbacks,

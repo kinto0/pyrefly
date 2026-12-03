@@ -2662,7 +2662,7 @@ line: 7, column: 8, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
 
 line: 7, column: 13, length: 14, text: instance_final
-token-type: property, token-modifiers: [readonly]
+token-type: property, token-modifiers: [declaration, readonly]
 
 line: 7, column: 29, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2865,13 +2865,13 @@ line: 4, column: 8, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
 
 line: 4, column: 13, length: 14, text: INSTANCE_CONST
-token-type: property, token-modifiers: [readonly]
+token-type: property, token-modifiers: [declaration, readonly]
 
 line: 5, column: 8, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
 
 line: 5, column: 13, length: 7, text: regular
-token-type: property
+token-type: property, token-modifiers: [declaration]
 
 line: 6, column: 0, length: 1, text: C
 token-type: class
@@ -4611,8 +4611,7 @@ token-type: method, token-modifiers: [abstract, async]
     );
 }
 
-// BUG: The first assignment to `self.x` declares the attribute, but it has no `declaration`
-// modifier.
+// The first assignment to `self.x` declares the attribute, so it has the `declaration` modifier.
 #[test]
 fn attribute_declaration_test() {
     let code = r#"
@@ -4640,7 +4639,7 @@ line: 3, column: 8, length: 4, text: self
 token-type: parameter, token-modifiers: [selfParameter]
 
 line: 3, column: 13, length: 1, text: x
-token-type: property
+token-type: property, token-modifiers: [declaration]
 
 line: 4, column: 8, length: 1, text: f
 token-type: method, token-modifiers: [declaration]
@@ -4659,6 +4658,62 @@ token-type: parameter, token-modifiers: [selfParameter]
 
 line: 6, column: 13, length: 1, text: x
 token-type: property
+"#,
+    );
+}
+
+// `a_long_name_14.x` in `main` has the same offset as the declaring `self.x` in `lib`, but it
+// assigns an attribute that `lib` declares, so it has no `declaration` modifier.
+#[test]
+fn attribute_declaration_in_other_module_test() {
+    let lib = r#"
+class A:
+    def __init__(self) -> None:
+        self.x = 1
+"#;
+    let code = r#"
+from lib import A
+a_long_name_14 = A()
+a_long_name_14.x = 2
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code), ("lib", lib)],
+        r#"
+# main.py
+line: 1, column: 5, length: 3, text: lib
+token-type: namespace
+
+line: 1, column: 16, length: 1, text: A
+token-type: class
+
+line: 2, column: 0, length: 14, text: a_long_name_14
+token-type: variable, token-modifiers: [declaration]
+
+line: 2, column: 17, length: 1, text: A
+token-type: class
+
+line: 3, column: 0, length: 14, text: a_long_name_14
+token-type: variable
+
+line: 3, column: 15, length: 1, text: x
+token-type: property
+
+
+# lib.py
+line: 1, column: 6, length: 1, text: A
+token-type: class, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 8, text: __init__
+token-type: method, token-modifiers: [declaration, magicFunction]
+
+line: 2, column: 17, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 3, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 3, column: 13, length: 1, text: x
+token-type: property, token-modifiers: [declaration]
 "#,
     );
 }

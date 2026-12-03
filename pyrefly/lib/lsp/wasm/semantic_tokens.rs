@@ -12,6 +12,7 @@ use pyrefly_python::short_identifier::ShortIdentifier;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::type_alias::TypeAliasData;
 use pyrefly_types::types::Type;
+use ruff_python_ast::ExprContext;
 use ruff_python_ast::ExprName;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
@@ -120,6 +121,11 @@ impl Transaction<'_> {
                     }
                     if let Some(ty) = solver.current().get_type_trace(attr.range()) {
                         add_function_modifiers(&ty, &mut modifiers);
+                    }
+                    if attr.ctx == ExprContext::Store
+                        && solver.bindings().is_attribute_declaration(attr.attr.range)
+                    {
+                        modifiers.push(SemanticTokenModifiers::Declaration);
                     }
                     Some((token_type, modifiers))
                 },

@@ -604,6 +604,9 @@ impl<'a> BindingsBuilder<'a> {
                 );
             }
 
+            if matches!(definition, ClassFieldDefinition::DefinedInMethod { .. }) {
+                self.attribute_declarations.insert(range);
+            }
             fields.insert_hashed(
                 name.clone(),
                 ClassFieldProperties::new(
