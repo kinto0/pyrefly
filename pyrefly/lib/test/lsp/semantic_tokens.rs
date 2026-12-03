@@ -11,8 +11,6 @@ use std::collections::BTreeSet;
 use lsp_types::SemanticTokenTypes;
 use pretty_assertions::assert_eq;
 use pyrefly_python::ast::Ast;
-use pyrefly_python::module_name::ModuleName;
-use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_python::sys_info::PythonVersion;
 use ruff_python_ast::PySourceType;
 use ruff_text_size::TextRange;
@@ -2504,7 +2502,7 @@ fn attribute_range_skips_classification_but_visits_receiver() {
                 classified.borrow_mut().push(attr.attr.id.to_string());
                 Some((SemanticTokenTypes::Property, Vec::new()))
             },
-            &|_| Some((ModuleName::from_str("main"), SymbolKind::Variable)),
+            &|_| Some((SemanticTokenTypes::Variable, Vec::new())),
             &|_, _| true,
             &|_, _| false,
         );

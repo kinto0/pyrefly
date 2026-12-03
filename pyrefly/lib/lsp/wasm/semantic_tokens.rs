@@ -106,7 +106,7 @@ impl Transaction<'_> {
                         fall_back_to_unresolved_import: false,
                         ..Default::default()
                     };
-                    if let Some((def_handle, export)) =
+                    let (def_module, symbol_kind) = if let Some((def_handle, export)) =
                         self.key_to_export_with_solver(&solver, handle, key, find_preference)
                     {
                         let symbol_kind = match export.symbol_kind? {
@@ -115,15 +115,21 @@ impl Transaction<'_> {
                             }
                             symbol_kind => symbol_kind,
                         };
-                        return Some((def_handle.module(), symbol_kind));
-                    }
-                    // An implicit module global, such as `__name__`, has no definition. It is a
-                    // constant, like the export of an implicit global.
-                    matches!(
+                        (def_handle.module(), symbol_kind)
+                    } else if matches!(
                         find_definition_key_from(solver.bindings(), key),
                         Some(Key::ImplicitGlobal(_))
-                    )
-                    .then(|| (handle.module(), SymbolKind::Constant))
+                    ) {
+                        // An implicit module global, such as `__name__`, has no definition. It is
+                        // a constant, like the export of an implicit global.
+                        (handle.module(), SymbolKind::Constant)
+                    } else {
+                        return None;
+                    };
+                    let (token_type, mut modifiers) =
+                        symbol_kind.to_lsp_semantic_token_type_with_modifiers();
+                    maybe_add_default_library_modifier(def_module, &mut modifiers);
+                    Some((token_type, modifiers))
                 },
                 &|level, name| {
                     module_info

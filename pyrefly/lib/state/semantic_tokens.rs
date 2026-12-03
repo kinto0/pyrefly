@@ -18,7 +18,6 @@ use pyrefly_python::ast::Ast;
 use pyrefly_python::module::Module;
 use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::short_identifier::ShortIdentifier;
-use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_python::sys_info::SysInfo;
 use pyrefly_util::visit::Visit as _;
 use regex::Regex;
@@ -745,7 +744,7 @@ impl<'a> SemanticTokenBuilder<'a> {
             &ExprAttribute,
         )
             -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
-        get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
+        get_name_kind: &dyn Fn(&Key) -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
     ) {
         match x {
             Expr::Name(name) => {
@@ -756,10 +755,8 @@ impl<'a> SemanticTokenBuilder<'a> {
                     ExprContext::Store => Key::Definition(ShortIdentifier::expr_name(name)),
                     _ => Key::BoundName(ShortIdentifier::expr_name(name)),
                 };
-                if let Some((def_module, symbol_kind)) = get_symbol_kind(&key) {
-                    let (token_type, mut token_modifiers) =
-                        symbol_kind.to_lsp_semantic_token_type_with_modifiers();
-                    if symbol_kind == SymbolKind::Parameter {
+                if let Some((token_type, mut token_modifiers)) = get_name_kind(&key) {
+                    if token_type == SemanticTokenTypes::Parameter {
                         maybe_add_self_parameter_modifier(name.id.as_str(), &mut token_modifiers);
                     }
                     maybe_add_magic_function_modifier(
@@ -767,7 +764,6 @@ impl<'a> SemanticTokenBuilder<'a> {
                         &token_type,
                         &mut token_modifiers,
                     );
-                    maybe_add_default_library_modifier(def_module, &mut token_modifiers);
                     if name.ctx == ExprContext::Store {
                         token_modifiers.push(SemanticTokenModifiers::Declaration);
                     }
@@ -787,12 +783,12 @@ impl<'a> SemanticTokenBuilder<'a> {
                     && (self.is_forward_ref)(literal.range)
                     && let Some(parsed) = exact_forward_ref(literal, self.source)
                 {
-                    self.process_expr(&parsed, get_attribute_kind, get_symbol_kind);
+                    self.process_expr(&parsed, get_attribute_kind, get_name_kind);
                 }
             }
             Expr::Call(call) => {
                 self.process_arguments(&call.arguments);
-                x.recurse(&mut |x| self.process_expr(x, get_attribute_kind, get_symbol_kind));
+                x.recurse(&mut |x| self.process_expr(x, get_attribute_kind, get_name_kind));
             }
             Expr::Attribute(attr) => {
                 if range_overlaps(self.limit_range, attr.attr.range())
@@ -802,39 +798,39 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.push_if_in_range(attr.attr.range(), kind, modifiers);
                 }
                 attr.value
-                    .visit(&mut |x| self.process_expr(x, get_attribute_kind, get_symbol_kind));
+                    .visit(&mut |x| self.process_expr(x, get_attribute_kind, get_name_kind));
             }
             // Comprehensions need special handling because the Visit trait doesn't visit targets
             Expr::ListComp(list_comp) => {
                 for comp in &list_comp.generators {
                     comp.target
-                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
                 }
-                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
             }
             Expr::SetComp(set_comp) => {
                 for comp in &set_comp.generators {
                     comp.target
-                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
                 }
-                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
             }
             Expr::DictComp(dict_comp) => {
                 for comp in &dict_comp.generators {
                     comp.target
-                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
                 }
-                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
             }
             Expr::Generator(generator) => {
                 for comp in &generator.generators {
                     comp.target
-                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                        .visit(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
                 }
-                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+                x.recurse(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
             }
             _ => {
-                x.recurse(&mut |x| self.process_expr(x, get_attribute_kind, get_symbol_kind));
+                x.recurse(&mut |x| self.process_expr(x, get_attribute_kind, get_name_kind));
             }
         }
     }
@@ -902,7 +898,7 @@ impl<'a> SemanticTokenBuilder<'a> {
         &mut self,
         x: &Stmt,
         class_def: Option<&StmtClassDef>,
-        get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
+        get_name_kind: &dyn Fn(&Key) -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
         module_exists: &dyn Fn(u32, &Name) -> bool,
         is_readonly_property: &dyn Fn(&StmtClassDef, &Name) -> bool,
     ) {
@@ -910,13 +906,8 @@ impl<'a> SemanticTokenBuilder<'a> {
             Stmt::ClassDef(class_def) => {
                 self.record_decorator_names(&class_def.decorator_list);
                 let (token_type, mut modifiers) =
-                    get_symbol_kind(&Key::Definition(ShortIdentifier::new(&class_def.name)))
-                        .map_or(
-                            (SemanticTokenTypes::Class, Vec::new()),
-                            |(_, symbol_kind)| {
-                                symbol_kind.to_lsp_semantic_token_type_with_modifiers()
-                            },
-                        );
+                    get_name_kind(&Key::Definition(ShortIdentifier::new(&class_def.name)))
+                        .unwrap_or((SemanticTokenTypes::Class, Vec::new()));
                 modifiers.push(SemanticTokenModifiers::Declaration);
                 self.push_if_in_range(class_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &class_def.type_params {
@@ -932,7 +923,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.process_stmt(
                         x,
                         Some(class_def),
-                        get_symbol_kind,
+                        get_name_kind,
                         module_exists,
                         is_readonly_property,
                     )
@@ -940,15 +931,13 @@ impl<'a> SemanticTokenBuilder<'a> {
             }
             Stmt::FunctionDef(function_def) => {
                 self.record_decorator_names(&function_def.decorator_list);
-                let (token_type, mut modifiers) = match get_symbol_kind(&Key::Definition(
-                    ShortIdentifier::new(&function_def.name),
-                )) {
-                    Some((_, symbol_kind)) => {
-                        symbol_kind.to_lsp_semantic_token_type_with_modifiers()
-                    }
-                    None if class_def.is_some() => (SemanticTokenTypes::Method, Vec::new()),
-                    None => (SemanticTokenTypes::Function, Vec::new()),
-                };
+                let (token_type, mut modifiers) =
+                    match get_name_kind(&Key::Definition(ShortIdentifier::new(&function_def.name)))
+                    {
+                        Some(kind) => kind,
+                        None if class_def.is_some() => (SemanticTokenTypes::Method, Vec::new()),
+                        None => (SemanticTokenTypes::Function, Vec::new()),
+                    };
                 maybe_add_magic_function_modifier(
                     function_def.name.as_str(),
                     &token_type,
@@ -1003,13 +992,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     );
                 }
                 x.recurse(&mut |x| {
-                    self.process_stmt(
-                        x,
-                        None,
-                        get_symbol_kind,
-                        module_exists,
-                        is_readonly_property,
-                    )
+                    self.process_stmt(x, None, get_name_kind, module_exists, is_readonly_property)
                 });
             }
             Stmt::TypeAlias(type_alias) => {
@@ -1035,7 +1018,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.process_stmt(
                         x,
                         class_def,
-                        get_symbol_kind,
+                        get_name_kind,
                         module_exists,
                         is_readonly_property,
                     )
@@ -1055,7 +1038,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.process_stmt(
                         x,
                         class_def,
-                        get_symbol_kind,
+                        get_name_kind,
                         module_exists,
                         is_readonly_property,
                     )
@@ -1075,7 +1058,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.process_stmt(
                         x,
                         class_def,
-                        get_symbol_kind,
+                        get_name_kind,
                         module_exists,
                         is_readonly_property,
                     )
@@ -1089,7 +1072,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.process_stmt(
                         x,
                         class_def,
-                        get_symbol_kind,
+                        get_name_kind,
                         module_exists,
                         is_readonly_property,
                     )
@@ -1100,14 +1083,13 @@ impl<'a> SemanticTokenBuilder<'a> {
                     // For `import X`, look up the import to get defaultLibrary modifier.
                     // For dotted imports like `import x.y`, the key uses just the first component,
                     // but we can't easily extract that from the AST here, so skip the lookup.
-                    let mut modifiers = vec![];
-                    if !alias.name.id.contains('.') {
+                    let modifiers = if alias.name.id.contains('.') {
+                        Vec::new()
+                    } else {
                         let import_key =
                             Key::Import(Box::new((Name::new(&alias.name.id), alias.name.range)));
-                        if let Some((def_module, _)) = get_symbol_kind(&import_key) {
-                            maybe_add_default_library_modifier(def_module, &mut modifiers);
-                        }
-                    }
+                        get_name_kind(&import_key).map_or(Vec::new(), |(_, modifiers)| modifiers)
+                    };
                     self.push_module_name(&alias.name, 0, &modifiers, module_exists);
                     // If there's an alias, also highlight that as NAMESPACE
                     if let Some(asname) = &alias.asname
@@ -1134,10 +1116,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                     // Look up the symbol kind using the bound name's key
                     let bound_name = alias.asname.as_ref().unwrap_or(&alias.name);
                     let def_key = Key::Definition(ShortIdentifier::new(bound_name));
-                    if let Some((def_module, symbol_kind)) = get_symbol_kind(&def_key) {
-                        let (token_type, mut token_modifiers) =
-                            symbol_kind.to_lsp_semantic_token_type_with_modifiers();
-                        maybe_add_default_library_modifier(def_module, &mut token_modifiers);
+                    if let Some((token_type, token_modifiers)) = get_name_kind(&def_key) {
                         // If there's an alias, highlight the original name with the resolved type
                         if alias.asname.is_some() {
                             self.push_if_in_range(
@@ -1154,7 +1133,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                 self.process_stmt(
                     x,
                     class_def,
-                    get_symbol_kind,
+                    get_name_kind,
                     module_exists,
                     is_readonly_property,
                 )
@@ -1169,20 +1148,14 @@ impl<'a> SemanticTokenBuilder<'a> {
             &ExprAttribute,
         )
             -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
-        get_symbol_kind: &dyn Fn(&Key) -> Option<(ModuleName, SymbolKind)>,
+        get_name_kind: &dyn Fn(&Key) -> Option<(SemanticTokenTypes, Vec<SemanticTokenModifiers>)>,
         module_exists: &dyn Fn(u32, &Name) -> bool,
         is_readonly_property: &dyn Fn(&StmtClassDef, &Name) -> bool,
     ) {
         for s in &ast.body {
-            self.process_stmt(
-                s,
-                None,
-                get_symbol_kind,
-                module_exists,
-                is_readonly_property,
-            );
+            self.process_stmt(s, None, get_name_kind, module_exists, is_readonly_property);
         }
-        ast.visit(&mut |e| self.process_expr(e, get_attribute_kind, get_symbol_kind));
+        ast.visit(&mut |e| self.process_expr(e, get_attribute_kind, get_name_kind));
     }
 
     /// Sort the tokens by start. Tokens must not overlap, so a string token is split around the
