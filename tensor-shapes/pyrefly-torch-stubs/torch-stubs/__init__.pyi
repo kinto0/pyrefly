@@ -1170,6 +1170,11 @@ class Tensor[Shape: _Shape = _Shape](_TensorBase):
         """Repeat tensor. Shape inference via type-level DSL."""
         ...
 
+    @overload
+    def repeat(self, sizes: list[builtins.int]) -> Tensor:
+        """Repeat tensor by a list of sizes. The result shape is not tracked."""
+        ...
+
     def t[M: IntVar, N: IntVar](self: Tensor[[M, N]]) -> Tensor[[N, M]]:
         """Transpose 2D tensor. Swaps dimensions."""
         ...
@@ -1186,6 +1191,11 @@ class Tensor[Shape: _Shape = _Shape](_TensorBase):
         self: Tensor[Shape], sizes: Sizes
     ) -> Tensor[expand_shape(Shape, Sizes)]:
         """Expand tensor. Shape inference via type-level DSL."""
+        ...
+
+    @overload
+    def expand(self, sizes: list[builtins.int]) -> Tensor:
+        """Expand tensor to a list of sizes. The result shape is not tracked."""
         ...
 
     def expand_as[S: IntTuple](self: Tensor, other: Tensor[S]) -> Tensor[S]:
@@ -1499,10 +1509,16 @@ class Tensor[Shape: _Shape = _Shape](_TensorBase):
         """Return the value of a single-element tensor as a Python float."""
         ...
 
+    @overload
     def tile[Shape: IntTuple, Repeats: IntTuple](
         self: Tensor[Shape], dims: Repeats
     ) -> Tensor[tile_shape(Shape, Repeats)]:
         """Tile tensor. Shape inference via type-level DSL."""
+        ...
+
+    @overload
+    def tile(self, dims: list[builtins.int]) -> Tensor:
+        """Tile tensor by a list of repeats. The result shape is not tracked."""
         ...
 
     def select[Shape: IntTuple, Dim: Flag[builtins.int], Index: _Int](
@@ -3488,10 +3504,16 @@ def broadcast_to[InputShape: IntTuple, TargetShape: IntTuple](
     """Broadcast a tensor to `shape`."""
     ...
 
+@overload
 def tile[Shape: IntTuple, Repeats: IntTuple](
     input: Tensor[Shape], dims: Repeats
 ) -> Tensor[tile_shape(Shape, Repeats)]:
     """Tile tensor by repeating. Shape inference via type-level DSL."""
+    ...
+
+@overload
+def tile(input: Tensor, dims: list[builtins.int]) -> Tensor:
+    """Tile tensor by a list of repeats. The result shape is not tracked."""
     ...
 
 def select[Shape: IntTuple, Dim: Flag[builtins.int], Index: _Int](

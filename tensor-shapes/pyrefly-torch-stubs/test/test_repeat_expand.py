@@ -17,6 +17,7 @@ def test_repeat_shapes() -> None:
     assert_shape(torch.ones((2, 3)).repeat((2, 3)).shape, (4, 9))
     assert_shape(torch.ones((2, 3)).repeat(4, 1, 2).shape, (4, 2, 6))
     assert_shape(torch.ones((2, 3)).repeat(1, 0).shape, (2, 0))
+    assert_shape(torch.ones((2, 3)).repeat([2, 3]).shape, IntTuple, runtime=(4, 9))
 
     scalar = torch.tensor(1)
     assert_shape(scalar.repeat((2, 3)).shape, (2, 3))
@@ -89,6 +90,7 @@ def test_expand_shapes() -> None:
     tensor = torch.ones((2, 1, 4))
     assert_shape(tensor.expand(2, 5, 4).shape, (2, 5, 4))
     assert_shape(tensor.expand((2, 5, 4)).shape, (2, 5, 4))
+    assert_shape(tensor.expand([2, 5, 4]).shape, IntTuple, runtime=(2, 5, 4))
     assert_shape(tensor.expand(-1, -1, -1).shape, (2, 1, 4))
     assert_shape(torch.ones((2, 3)).expand(4, -1, -1).shape, (4, 2, 3))
     assert_shape(torch.tensor(1).expand(()).shape, ())
@@ -164,6 +166,7 @@ if TYPE_CHECKING:
     ) -> None:
         assert_type(tensor.repeat(*repeats), Tensor[IntTuple])
         assert_type(open_rank.repeat((2, 3)), Tensor[IntTuple])
+        assert_type(tensor.repeat([2, 3]), Tensor)
 
     def check_repeat_scalar(scalar: Tensor[[]]) -> None:
         # TODO: BUG: Reject an empty repeat argument list statically.
@@ -178,6 +181,7 @@ if TYPE_CHECKING:
     ) -> None:
         assert_type(concrete.expand(broad_size, 3), Tensor[[2, 3]])
         assert_type(concrete.expand(broad_tuple), Tensor[IntTuple])
+        assert_type(concrete.expand([2, 3]), Tensor)
         assert_type(open_rank.expand(2, 3), Tensor[IntTuple])
         assert_type(bare.expand(2, 3), Tensor)
 
@@ -188,8 +192,8 @@ if TYPE_CHECKING:
         assert_type(x.expand(x.size()), Tensor[IntTuple])
 
     def check_invalid_argument_types(x: Tensor[[2, 3]]) -> None:
-        x.repeat([2, 3])  # E: No matching overload found
-        x.expand([2, 3])  # E: No matching overload found
+        x.repeat([2, 3.0])  # E: No matching overload found
+        x.expand([2, 3.0])  # E: No matching overload found
         x.expand((2, 3.0))  # E: No matching overload found
         x.expand((True, 2))  # E: No matching overload found
 

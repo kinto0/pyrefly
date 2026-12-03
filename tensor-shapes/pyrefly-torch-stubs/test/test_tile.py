@@ -20,6 +20,8 @@ def test_tile_shapes() -> None:
     assert_shape(torch.tile(tensor, (4, 5, 6)).shape, (4, 10, 18))
     assert_shape(tensor.tile(()).shape, (2, 3))
     assert_shape(tensor.tile((1, 0)).shape, (2, 0))
+    assert_shape(tensor.tile([2, 3]).shape, IntTuple, runtime=(4, 9))
+    assert_shape(torch.tile(tensor, [2, 3]).shape, IntTuple, runtime=(4, 9))
 
     assert_shape(torch.tile(torch.tensor(1), (2, 3)).shape, (2, 3))
     assert_shape(torch.tensor(1).tile((2, 3)).shape, (2, 3))
@@ -46,11 +48,13 @@ if TYPE_CHECKING:
         open_input: Tensor[IntTuple],
         concrete: Tensor[[2, 3]],
         open_repeats: tuple[int, ...],
+        list_repeats: list[int],
     ) -> None:
         assert_type(open_input.tile((2, 3)), Tensor[IntTuple])
         assert_type(torch.tile(concrete, open_repeats), Tensor[IntTuple])
+        assert_type(concrete.tile(list_repeats), Tensor)
+        assert_type(torch.tile(concrete, [2, 3]), Tensor)
 
     def check_invalid_argument_types(x: Tensor[[2, 3]]) -> None:
-        # E: While checking parameter `dims`: `list[int]` is not assignable to upper bound `IntTuple` of type variable `Repeats`
-        torch.tile(x, [2, 3])
-        x.tile((2, 3.0))  # E: is not assignable to parameter `dims`
+        x.tile((2, 3.0))  # E: No matching overload
+        x.tile([2, 3.0])  # E: No matching overload
