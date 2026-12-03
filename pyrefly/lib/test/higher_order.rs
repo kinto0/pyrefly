@@ -2124,6 +2124,66 @@ def check(xs: list[int]) -> None:
     "#,
 );
 
+testcase!(
+    bug = "ParamSpec matching discards the captured overload parameter lists",
+    test_generic_overload_matches_paramspec_tail,
+    TestEnv::new_with_infer_with_first_use(false),
+    r#"
+from collections.abc import Callable, Iterable
+from operator import call
+from typing import Any, Self, assert_type, overload
+
+class Bag[T]:
+    value: T
+
+    @overload
+    def __new__(cls, data: Iterable[T], /) -> Self: ...
+    @overload
+    def __new__(cls, data: T, /, *more: T) -> Self: ...
+    def __new__(cls, data: object, /, *more: object) -> Self:
+        return super().__new__(cls)
+
+@overload
+def make[T](data: Iterable[T], /) -> list[T]: ...
+@overload
+def make[T](data: T, /, *more: T) -> list[T]: ...
+def make(data: Any, /, *more: Any) -> list[Any]: ...
+
+def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
+    return f(*args, **kwargs)
+
+def check(xs: list[int]) -> None:
+    assert_type(call(Bag, xs), Bag[int])  # E: assert_type(Bag[T], Bag[int]) failed
+    assert_type(forward(0, make, xs), list[int])  # E: assert_type(list[T], list[int]) failed
+    "#,
+);
+
+testcase!(
+    test_paramspec_skips_overload_with_unsatisfied_typevar_restriction,
+    r#"
+from collections.abc import Callable
+from typing import Any, overload
+
+def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
+    return f(*args, **kwargs)
+
+@overload
+def choose[T: int](data: T, /) -> list[T]: ...
+@overload
+def choose(data: str, /) -> list[str]: ...
+def choose(data: Any, /) -> list[Any]: ...
+
+@overload
+def keyword[T: (int, bytes)](*, data: T) -> list[T]: ...
+@overload
+def keyword(*, data: str) -> list[str]: ...
+def keyword(*, data: Any) -> list[Any]: ...
+
+forward(0, choose, 'x')
+forward(0, keyword, data='x')
+    "#,
+);
+
 // A soft error must not make a branch of an overloaded value look like it doesn't apply, whether
 // the value is read (`-w`) or assigned to an attribute (`c.w = ...`), and the soft errors of every
 // accepted branch are reported. A deprecated dunder is the soft error that arises inside each
