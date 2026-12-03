@@ -3909,26 +3909,34 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
         TypeVarSpecializationError::new(kind, self.active_call_context.argument())
     }
 
-    fn quantified_satisfies_constraints(&mut self, q: &Quantified, constraints: &[Type]) -> bool {
+    fn quantified_satisfies_constraints(
+        &mut self,
+        q: &Quantified,
+        constraints: &[Type],
+    ) -> Option<bool> {
         match q.restriction() {
-            Restriction::Bound(b) => constraints.iter().any(|c| self.is_subset_eq(b, c).is_ok()),
-            Restriction::Constraints(cs) => cs.iter().all(|c1| {
+            // A bounded or unrestricted quantified must not be kept as the answer for a
+            // constrained TypeVar. It can be specialized to a strict subtype of a constraint (for
+            // example, `Literal[True]` for a quantified bounded by `bool`), but a function generic
+            // in the constrained TypeVar is only required to return a value of the constraint type.
+            // `None` tells the caller to promote the quantified to a matching constraint, as it
+            // does for any other type.
+            Restriction::Bound(_) | Restriction::Unrestricted => None,
+            Restriction::Constraints(cs) => Some(cs.iter().all(|c1| {
                 constraints
                     .iter()
                     .any(|c2| self.is_subset_eq(c1, c2).is_ok())
-            }),
-            Restriction::ShapeExtension(extension) => extension
-                .upper_bound_members(self.type_order.stdlib())
-                .iter()
-                .all(|atom| {
-                    constraints
-                        .iter()
-                        .any(|constraint| self.is_subset_eq(atom, constraint).is_ok())
-                }),
-            Restriction::Unrestricted => {
-                // Check if the implicit bound `object` is assignable to any of the constraints
-                constraints.iter().any(|c| c.is_any() || c.is_object())
-            }
+            })),
+            Restriction::ShapeExtension(extension) => Some(
+                extension
+                    .upper_bound_members(self.type_order.stdlib())
+                    .iter()
+                    .all(|atom| {
+                        constraints
+                            .iter()
+                            .any(|constraint| self.is_subset_eq(atom, constraint).is_ok())
+                    }),
+            ),
         }
     }
 
@@ -4045,15 +4053,17 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
         let (answer, error) = match restriction {
             Restriction::Constraints(constraints) => {
                 // For constrained TypeVars, promote to the matching constraint type.
-                if let Type::Quantified(q_t1) = t1 {
-                    let err =
-                        (!self.quantified_satisfies_constraints(q_t1, constraints)).then(|| {
-                            TypeVarSpecializationErrorKind::BadConstraintSpecialization {
-                                name: q.name.clone(),
-                                got: t1.clone(),
-                                want: constraints.clone(),
-                            }
-                        });
+                if let Type::Quantified(q_t1) = t1
+                    && let Some(satisfies) =
+                        self.quantified_satisfies_constraints(q_t1, constraints)
+                {
+                    let err = (!satisfies).then(|| {
+                        TypeVarSpecializationErrorKind::BadConstraintSpecialization {
+                            name: q.name.clone(),
+                            got: t1.clone(),
+                            want: constraints.clone(),
+                        }
+                    });
                     (t1.clone(), err)
                 // Try promoted type first, then fall back to original (for literal bounds).
                 } else if let Some(constraint) = self.find_matching_constraint(&t1_p, constraints) {
@@ -4380,8 +4390,11 @@ impl<'solver, 'subset, Ans: LookupAnswer> Subset<'solver, 'subset, Ans> {
                             let answer = normalize_answer_for_kind(kind, Cow::Borrowed(t2));
                             variables.update(*v1, Variable::answer(answer));
                             drop(variables);
-                            if let Type::Quantified(q_t2) = t2 {
-                                if !self.quantified_satisfies_constraints(q_t2, &constraints) {
+                            if let Type::Quantified(q_t2) = t2
+                                && let Some(satisfies) =
+                                    self.quantified_satisfies_constraints(q_t2, &constraints)
+                            {
+                                if !satisfies {
                                     self.solver.instantiation_errors.write().insert(
                                         *v1,
                                         self.specialization_error(

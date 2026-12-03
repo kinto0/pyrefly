@@ -1952,15 +1952,27 @@ def g(x: int | str):
 );
 
 testcase!(
-    test_constrained_identity_function_preserves_typevar,
+    test_constrained_identity_function_with_typevar_argument,
     r#"
 from typing import reveal_type
 def f[T: (bool, int)](x: T) -> T:
     return x
+# `g`'s `T` can be a strict subtype of `bool`, such as `Literal[True]`, but since `f`'s `T` is
+# constrained, `f` only promises to return a `bool`. So `f(x)` has type `bool`, not `T`.
 def g[T: bool](x: T) -> T:
-    return f(x)
+    return f(x)  # E: Returned type `bool` is not assignable to declared return type `T`
 def h[S: str](x: S) -> S:
     return f(x)  # E: While checking parameter `x`: `S` is not assignable to any of constraints `bool`, `int` of type variable `T`
+    "#,
+);
+
+testcase!(
+    test_bounded_typevar_promoted_to_constraint,
+    r#"
+from typing import assert_type
+def f[T: (str, bytes)](x: T) -> T: ...
+def g[S: str](x: S):
+    assert_type(f(x), str)
     "#,
 );
 
