@@ -44,12 +44,12 @@ fn test_semantic_tokens_full() {
 
     interaction
         .semantic_tokens_cell("notebook.ipynb", "cell1")
-        .expect_response(json!({"data":[0,0,1,8,1]}))
+        .expect_response(json!({"resultId":"0","data":[0,0,1,8,1]}))
         .unwrap();
 
     interaction
         .semantic_tokens_cell("notebook.ipynb", "cell2")
-        .expect_response(json!({"data":[0,0,2,8,1]}))
+        .expect_response(json!({"resultId":"1","data":[0,0,2,8,1]}))
         .unwrap();
     interaction.shutdown().unwrap();
 }
@@ -73,12 +73,12 @@ fn test_semantic_tokens_full_custom_scheme() {
 
     interaction
         .semantic_tokens_cell(file_name, "cell1")
-        .expect_response(json!({"data":[0,0,1,8,1]}))
+        .expect_response(json!({"resultId":"0","data":[0,0,1,8,1]}))
         .unwrap();
 
     interaction
         .semantic_tokens_cell(file_name, "cell2")
-        .expect_response(json!({"data":[0,0,2,8,1]}))
+        .expect_response(json!({"resultId":"1","data":[0,0,2,8,1]}))
         .unwrap();
     interaction.shutdown().unwrap();
 }

@@ -168,7 +168,12 @@ use lsp_types::SelectionRange;
 use lsp_types::SelectionRangeParams;
 use lsp_types::SelectionRangeProvider;
 use lsp_types::SelectionRangeRequest;
+use lsp_types::SemanticToken;
 use lsp_types::SemanticTokens;
+use lsp_types::SemanticTokensDeltaParams;
+use lsp_types::SemanticTokensDeltaRequest;
+use lsp_types::SemanticTokensDeltaResponse;
+use lsp_types::SemanticTokensFullDelta;
 use lsp_types::SemanticTokensOptions;
 use lsp_types::SemanticTokensOptionsRange;
 use lsp_types::SemanticTokensParams;
@@ -380,6 +385,7 @@ use crate::state::lsp::ReferenceOptions;
 use crate::state::notebook::LspNotebook;
 use crate::state::require::Require;
 use crate::state::semantic_tokens::SemanticTokensLegends;
+use crate::state::semantic_tokens::SentSemanticTokens;
 use crate::state::state::CancellableTransaction;
 use crate::state::state::CommittingTransaction;
 use crate::state::state::State;
@@ -1235,6 +1241,7 @@ pub struct Server {
     uris_pending_close: Mutex<HashMap<String, usize>>,
     workspaces: Arc<Workspaces>,
     completion_mru: Mutex<CompletionMru>,
+    sent_semantic_tokens: Mutex<SentSemanticTokens>,
     outgoing_request_id: AtomicI32,
     outgoing_requests: Mutex<HashMap<RequestId, Request>>,
     next_progress_token_id: AtomicUsize,
@@ -1747,7 +1754,9 @@ pub fn capabilities(
         semantic_tokens_provider: Some(SemanticTokensProvider::SemanticTokensOptions(
             SemanticTokensOptions {
                 legend: SemanticTokensLegends::lsp_semantic_token_legends(),
-                full: Some(Full::Bool(true)),
+                full: Some(Full::SemanticTokensFullDelta(SemanticTokensFullDelta {
+                    delta: Some(true),
+                })),
                 range: Some(SemanticTokensOptionsRange::Bool(true)),
                 ..Default::default()
             },
@@ -2798,6 +2807,21 @@ impl Server {
                         };
                         self.send_response(new_response(x.id, Ok(response)));
                     }
+                } else if let Some(params) = as_request::<SemanticTokensDeltaRequest>(&x) {
+                    if let Some(params) = self
+                        .extract_request_params_or_send_err_response::<SemanticTokensDeltaRequest>(
+                            params, &x.id,
+                        )
+                    {
+                        let response = match self.semantic_tokens_full_delta(&transaction, params) {
+                            Ok(response) => response,
+                            Err(reason) => {
+                                telemetry_event.set_empty_response_reason(reason);
+                                None
+                            }
+                        };
+                        self.send_response(new_response(x.id, Ok(response)));
+                    }
                 } else if let Some(params) = as_request::<SemanticTokensRangeRequest>(&x) {
                     if let Some(params) = self
                         .extract_request_params_or_send_err_response::<SemanticTokensRangeRequest>(
@@ -3181,6 +3205,7 @@ impl Server {
             uris_pending_close: Mutex::new(HashMap::new()),
             workspaces,
             completion_mru: Mutex::new(CompletionMru::default()),
+            sent_semantic_tokens: Mutex::new(SentSemanticTokens::default()),
             outgoing_request_id: AtomicI32::new(1),
             outgoing_requests: Mutex::new(HashMap::new()),
             next_progress_token_id: AtomicUsize::new(1),
@@ -6392,16 +6417,60 @@ impl Server {
         params: SemanticTokensParams,
     ) -> Result<Option<SemanticTokens>, EmptyResponseReason> {
         let uri = &params.text_document.uri;
+        let data = self.document_semantic_tokens(
+            transaction,
+            uri,
+            SemanticTokensRequest::METHOD.as_str(),
+        )?;
+        Ok(Some(
+            self.send_semantic_tokens(|sent| sent.send_full(uri, data)),
+        ))
+    }
+
+    fn semantic_tokens_full_delta(
+        &self,
+        transaction: &Transaction<'_>,
+        params: SemanticTokensDeltaParams,
+    ) -> Result<Option<SemanticTokensDeltaResponse>, EmptyResponseReason> {
+        let uri = &params.text_document.uri;
+        let data = self.document_semantic_tokens(
+            transaction,
+            uri,
+            SemanticTokensDeltaRequest::METHOD.as_str(),
+        )?;
+        Ok(Some(self.send_semantic_tokens(|sent| {
+            sent.send_delta(uri, &params.previous_result_id, data)
+        })))
+    }
+
+    /// The semantic tokens of the whole document at `uri`.
+    fn document_semantic_tokens(
+        &self,
+        transaction: &Transaction<'_>,
+        uri: &Uri,
+        method: &str,
+    ) -> Result<Vec<SemanticToken>, EmptyResponseReason> {
         let maybe_cell_idx = self.maybe_get_code_cell_index(uri);
-        let handle =
-            self.make_handle_if_enabled(uri, Some(SemanticTokensRequest::METHOD.as_str()))?;
+        let handle = self.make_handle_if_enabled(uri, Some(method))?;
         let include_syntax_tokens = !client_augments_syntax_tokens(&self.initialize_params);
-        Ok(Some(SemanticTokens {
-            result_id: None,
-            data: transaction
-                .semantic_tokens(&handle, None, maybe_cell_idx, include_syntax_tokens)
-                .unwrap_or_default(),
-        }))
+        Ok(transaction
+            .semantic_tokens(&handle, None, maybe_cell_idx, include_syntax_tokens)
+            .unwrap_or_default())
+    }
+
+    /// Runs `send` on the semantic tokens sent to the client, then forgets the tokens of
+    /// documents that are not open: closed files, closed notebooks, deleted notebook cells, and
+    /// files that were never opened.
+    fn send_semantic_tokens<R>(&self, send: impl FnOnce(&mut SentSemanticTokens) -> R) -> R {
+        let mut sent = self.sent_semantic_tokens.lock();
+        let response = send(&mut sent);
+        sent.retain(|uri| {
+            self.maybe_get_code_cell_index(uri).is_some()
+                || self
+                    .path_for_uri(uri)
+                    .is_some_and(|path| self.open_files.contains(&path))
+        });
+        response
     }
 
     fn semantic_tokens_ranged(

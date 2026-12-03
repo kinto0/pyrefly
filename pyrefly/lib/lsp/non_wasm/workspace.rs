@@ -336,9 +336,9 @@ impl DisabledLanguageServices {
             "textDocument/inlayHint" => self.inlay_hint,
             "textDocument/documentSymbol" => self.document_symbol,
             "textDocument/codeLens" => self.code_lens,
-            "textDocument/semanticTokens/full" | "textDocument/semanticTokens/range" => {
-                self.semantic_tokens
-            }
+            "textDocument/semanticTokens/full"
+            | "textDocument/semanticTokens/full/delta"
+            | "textDocument/semanticTokens/range" => self.semantic_tokens,
             "textDocument/implementation" => self.implementation,
             _ => false, // Unknown methods are not disabled
         }

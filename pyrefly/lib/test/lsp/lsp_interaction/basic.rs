@@ -64,7 +64,7 @@ fn test_initialize_basic() {
             "selectionRangeProvider": true,
             "semanticTokensProvider": {
                 "legend": SemanticTokensLegends::lsp_semantic_token_legends(),
-                "full": true,
+                "full": { "delta": true },
                 "range": true
             },
             "workspaceSymbolProvider": true,
