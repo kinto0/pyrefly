@@ -13,6 +13,7 @@ use dupe::Dupe;
 use pyrefly_build::handle::Handle;
 use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::module_path::ModulePath;
+use pyrefly_util::absolutize::Absolutize;
 use pyrefly_util::arc_id::ArcId;
 use pyrefly_util::events::CategorizedEvents;
 use pyrefly_util::thread_pool::ThreadCount;
@@ -192,8 +193,14 @@ class Book(models.Model):
     .unwrap();
 
     let env = django_env();
+    // Buck sets `DJANGO_TEST_PATH` relative to the working directory, but the config file
+    // written below resolves relative paths from its own directory.
+    let mut python_environment = env.config().python_environment.clone();
+    python_environment.site_package_path = python_environment
+        .site_package_path
+        .map(|paths| paths.iter().map(|path| path.absolutize()).collect());
     let mut config = ConfigFile {
-        python_environment: env.config().python_environment.clone(),
+        python_environment,
         search_path_from_file: vec![root.path().to_path_buf()],
         ..Default::default()
     };
