@@ -8,13 +8,16 @@ from typing import Any, Literal, overload
 from numpy._shapes import (
     multivariate_normal_scalar_size_shape,
     multivariate_normal_shape,
+    take_shape,
 )
 from numpy._typing import (
+    _ArrayLike,
     _ArrayLikeFloat_co,
     _ArrayLikeInt_co,
     _DTypeLike,
     _FloatLike_co,
     _Int64Codes,
+    _NestedSequence,
     _ShapeLike,
     ArrayLike,
     DTypeLike,
@@ -102,9 +105,18 @@ from numpy.random.mtrand import (
     weibull as weibull,
     zipf as zipf,
 )
-from shape_extensions import broadcast, Int, IntTuple, IntVar
+from shape_extensions import broadcast, Flag, Int, IntTuple, IntVar
 
-from .. import bool as _bool, dtype, float32, float64, int64, integer, ndarray
+from .. import (
+    bool as _bool,
+    dtype,
+    float32,
+    float64,
+    generic,
+    int64,
+    integer,
+    ndarray,
+)
 
 @overload
 def randn() -> float: ...
@@ -707,6 +719,159 @@ class Generator(_NumpyGenerator):
     def exponential(
         self, /, scale: _ArrayLikeFloat_co, size: None = None
     ) -> _ArrayF64 | Any: ...
+    @overload
+    def choice(
+        self,
+        /,
+        a: int | _NestedSequence[int],
+        size: None = None,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> int: ...
+    # An integer `a` samples from `arange(a)`, so the result has `size`'s shape.
+    @overload
+    def choice[K: IntVar](
+        self,
+        /,
+        a: int,
+        size: Int[K],
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> ndarray[[K], dtype[int64]]: ...
+    @overload
+    def choice[Size: IntTuple](
+        self,
+        /,
+        a: int,
+        size: Size,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> ndarray[Size, dtype[int64]]: ...
+    # An array `a` is sampled along `axis` like `take` with `size`-shaped indices,
+    # and one element drawn from a 1-D array is a scalar.
+    @overload
+    def choice[N: IntVar, ScalarT: generic](
+        self,
+        /,
+        a: ndarray[[N], dtype[ScalarT]],
+        size: None = None,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> ScalarT: ...
+    @overload
+    def choice[AShape: IntTuple, DTypeT: dtype[Any], Axis: Flag[int] = 0](
+        self,
+        /,
+        a: ndarray[AShape, DTypeT],
+        size: None = None,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: Axis = 0,
+        shuffle: bool = True,
+    ) -> ndarray[take_shape(AShape, IntTuple[()], Axis), DTypeT]: ...
+    @overload
+    def choice[AShape: IntTuple, K: IntVar, DTypeT: dtype[Any], Axis: Flag[int] = 0](
+        self,
+        /,
+        a: ndarray[AShape, DTypeT],
+        size: Int[K],
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: Axis = 0,
+        shuffle: bool = True,
+    ) -> ndarray[take_shape(AShape, IntTuple[K], Axis), DTypeT]: ...
+    @overload
+    def choice[
+        AShape: IntTuple,
+        Size: IntTuple,
+        DTypeT: dtype[Any],
+        Axis: Flag[int] = 0,
+    ](
+        self,
+        /,
+        a: ndarray[AShape, DTypeT],
+        size: Size,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: Axis = 0,
+        shuffle: bool = True,
+    ) -> ndarray[take_shape(AShape, Size, Axis), DTypeT]: ...
+    @overload
+    def choice[ScalarT: generic](
+        self,
+        /,
+        a: _ArrayLike[ScalarT],
+        size: None = None,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> ScalarT: ...
+    @overload
+    def choice(
+        self,
+        /,
+        a: ArrayLike,
+        size: None = None,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> Any: ...
+    @overload
+    def choice(
+        self,
+        /,
+        a: int | _NestedSequence[int],
+        size: _ShapeLike,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> NDArray[int64]: ...
+    @overload
+    def choice[ScalarT: generic](
+        self,
+        /,
+        a: _ArrayLike[ScalarT],
+        size: _ShapeLike,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> NDArray[ScalarT]: ...
+    @overload
+    def choice(
+        self,
+        /,
+        a: ArrayLike,
+        size: _ShapeLike,
+        replace: bool = True,
+        p: _ArrayLikeFloat_co | None = None,
+        axis: int = 0,
+        shuffle: bool = True,
+    ) -> ndarray: ...
+    @overload
+    def permutation[N: IntVar](
+        self, /, x: Int[N], axis: int = 0
+    ) -> ndarray[[N], dtype[int64]]: ...
+    # Permuting an array reorders it along `axis`, so its shape and dtype are kept.
+    @overload
+    def permutation[Shape: IntTuple, DTypeT: dtype[Any]](
+        self, /, x: ndarray[Shape, DTypeT], axis: int = 0
+    ) -> ndarray[Shape, DTypeT]: ...
+    @overload
+    def permutation(self, /, x: int, axis: int = 0) -> NDArray[int64]: ...
+    @overload
+    def permutation(self, /, x: ArrayLike, axis: int = 0) -> ndarray: ...
 
 def default_rng(
     seed: _ArrayLikeInt_co

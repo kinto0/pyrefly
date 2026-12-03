@@ -427,3 +427,75 @@ def check_integers_symbolic_shapes[N: IntVar, M: IntVar](
         rng.integers(10, size=(n, n), dtype=np.int16),
         np.ndarray[[N, N], np.dtype[np.int16]],
     )
+
+
+def check_choice_returns_scalars_without_size() -> None:
+    rng = np.random.default_rng(0)
+    assert_type(rng.choice(5), int)
+    assert_type(rng.choice(np.zeros(5)), np.float64)
+
+
+def test_choice_int_population() -> None:
+    rng = np.random.default_rng(0)
+    result = rng.choice(5, 3)
+    assert_type(result, np.ndarray[[3], np.dtype[np.int64]])
+    assert_shape(result.shape, (3,))
+    assert_shape(rng.choice(5, (2, 3)).shape, (2, 3))
+    assert_shape(rng.choice(5, 3, replace=False).shape, (3,))
+    assert_shape(rng.choice(5, size=3, p=[0.2] * 5).shape, (3,))
+
+
+def test_choice_array_population() -> None:
+    rng = np.random.default_rng(0)
+    a = np.zeros((4, 3))
+    result = rng.choice(a, 2)
+    assert_type(result, np.ndarray[[2, 3], np.dtype[np.float64]])
+    assert_shape(result.shape, (2, 3))
+    assert_shape(rng.choice(a, (2, 5)).shape, (2, 5, 3))
+    assert_shape(rng.choice(a).shape, (3,))
+    assert_shape(rng.choice(np.zeros(5), 3).shape, (3,))
+
+
+def test_choice_axis() -> None:
+    rng = np.random.default_rng(0)
+    a = np.zeros((4, 3))
+    result = rng.choice(a, 2, axis=1)
+    assert_type(result, np.ndarray[[4, 2], np.dtype[np.float64]])
+    assert_shape(result.shape, (4, 2))
+    assert_shape(rng.choice(a, axis=1).shape, (4,))
+    assert_shape(rng.choice(a, 2, axis=-1).shape, (4, 2))
+
+
+def test_choice_unshaped_population() -> None:
+    rng = np.random.default_rng(0)
+    assert_shape(rng.choice([1, 2, 3], 2).shape, IntTuple, runtime=(2,))
+
+
+def test_choice_axis_out_of_bounds() -> None:
+    rng = np.random.default_rng(0)
+    with assert_raises(IndexError):
+        rng.choice(np.zeros(5), 2, axis=1)  # E: axis out of bounds
+
+
+def test_permutation() -> None:
+    rng = np.random.default_rng(0)
+    indices = rng.permutation(10)
+    assert_type(indices, np.ndarray[[10], np.dtype[np.int64]])
+    assert_shape(indices.shape, (10,))
+    a = np.zeros((4, 3))
+    result = rng.permutation(a)
+    assert_type(result, np.ndarray[[4, 3], np.dtype[np.float64]])
+    assert_shape(result.shape, (4, 3))
+    assert_shape(rng.permutation(a, axis=1).shape, (4, 3))
+    assert_shape(rng.permutation([3, 1, 2]).shape, IntTuple, runtime=(3,))
+
+
+def check_choice_and_permutation_symbolic_shapes[N: IntVar, M: IntVar](
+    n: Int[N], a: np.ndarray[[N, M], np.dtype[np.float64]]
+) -> None:
+    rng = np.random.default_rng(0)
+    assert_type(rng.choice(a, 2), np.ndarray[[2, M], np.dtype[np.float64]])
+    assert_type(rng.choice(a, n, axis=1), np.ndarray[[N, N], np.dtype[np.float64]])
+    assert_type(rng.choice(10, n), np.ndarray[[N], np.dtype[np.int64]])
+    assert_type(rng.permutation(n), np.ndarray[[N], np.dtype[np.int64]])
+    assert_type(rng.permutation(a), np.ndarray[[N, M], np.dtype[np.float64]])
