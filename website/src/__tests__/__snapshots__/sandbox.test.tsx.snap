@@ -47,7 +47,7 @@ exports[`Sandbox Component render sandbox correctly 1`] = `
           <option
             value=""
           >
-            Pyrefly 1.2.3-test (main, 123456789)
+            Pyrefly 1.2.3-test (123456789)
           </option>
         </select>
         <a

@@ -85,9 +85,7 @@ export default function PyreflyVersionSelector({
             >
                 <option value="">
                     {`Pyrefly ${process.env.PYREFLY_VERSION} (${
-                        bundledCommit
-                            ? `main, ${bundledCommit.slice(0, 9)}`
-                            : 'main'
+                        bundledCommit?.slice(0, 9) || 'main'
                     })`}
                 </option>
                 {extraSelected !== null && (

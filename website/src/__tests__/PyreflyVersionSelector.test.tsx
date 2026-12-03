@@ -137,7 +137,7 @@ describe('PyreflyVersionSelector', () => {
             );
             const link = container.querySelector('#pyrefly-build');
             expect(getByLabelText('Select Pyrefly version')).toHaveTextContent(
-                'Pyrefly 1.2.3-test (main, 123456789)'
+                'Pyrefly 1.2.3-test (123456789)'
             );
             expect(link).toHaveAttribute(
                 'href',

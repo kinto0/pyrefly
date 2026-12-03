@@ -81,7 +81,7 @@ describe('Sandbox Component', () => {
         );
         expect(
             container.querySelector('#pyrefly-version-selector')
-        ).toHaveTextContent('Pyrefly 1.2.3-test (main, 123456789)');
+        ).toHaveTextContent('Pyrefly 1.2.3-test (123456789)');
         expect(container.querySelector('#pyrefly-build')).toHaveAttribute(
             'href',
             `https://github.com/pyrefly-org/pyrefly/tree/${pyreflyCommit}`
