@@ -4532,3 +4532,368 @@ token-type: variable
 "#,
     );
 }
+
+// BUG: An async, static, or abstract function has no `async`, `static`, or `abstract` modifier.
+#[test]
+fn function_modifiers_test() {
+    let code = r#"
+from abc import ABC, abstractmethod
+class A(ABC):
+    @staticmethod
+    def s() -> None: ...
+    @abstractmethod
+    async def a(self) -> None: ...
+async def f(x: A) -> None:
+    await f(x)
+    A.s()
+    await x.a()
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 3, text: abc
+token-type: namespace
+
+line: 1, column: 16, length: 3, text: ABC
+token-type: class
+
+line: 1, column: 21, length: 14, text: abstractmethod
+token-type: function
+
+line: 2, column: 6, length: 1, text: A
+token-type: class, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 3, text: ABC
+token-type: class
+
+line: 3, column: 5, length: 12, text: staticmethod
+token-type: class, token-modifiers: [decorator, defaultLibrary]
+
+line: 4, column: 8, length: 1, text: s
+token-type: method, token-modifiers: [declaration]
+
+line: 5, column: 5, length: 14, text: abstractmethod
+token-type: function, token-modifiers: [decorator]
+
+line: 6, column: 14, length: 1, text: a
+token-type: method, token-modifiers: [declaration]
+
+line: 6, column: 16, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 7, column: 10, length: 1, text: f
+token-type: function, token-modifiers: [declaration]
+
+line: 7, column: 12, length: 1, text: x
+token-type: parameter, token-modifiers: [declaration]
+
+line: 7, column: 15, length: 1, text: A
+token-type: class
+
+line: 8, column: 10, length: 1, text: f
+token-type: function
+
+line: 8, column: 12, length: 1, text: x
+token-type: parameter
+
+line: 9, column: 4, length: 1, text: A
+token-type: class
+
+line: 9, column: 6, length: 1, text: s
+token-type: method
+
+line: 10, column: 10, length: 1, text: x
+token-type: parameter
+
+line: 10, column: 12, length: 1, text: a
+token-type: method
+"#,
+    );
+}
+
+// BUG: The first assignment to `self.x` declares the attribute, but it has no `declaration`
+// modifier.
+#[test]
+fn attribute_declaration_test() {
+    let code = r#"
+class A:
+    def __init__(self) -> None:
+        self.x = 1
+    def f(self) -> None:
+        self.x = 2
+        self.x
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 1, text: A
+token-type: class, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 8, text: __init__
+token-type: method, token-modifiers: [declaration, magicFunction]
+
+line: 2, column: 17, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 3, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 3, column: 13, length: 1, text: x
+token-type: property
+
+line: 4, column: 8, length: 1, text: f
+token-type: method, token-modifiers: [declaration]
+
+line: 4, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 5, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 5, column: 13, length: 1, text: x
+token-type: property
+
+line: 6, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 6, column: 13, length: 1, text: x
+token-type: property
+"#,
+    );
+}
+
+// BUG: Only the first definition of a name in its scope declares it, but every assignment has the
+// `declaration` modifier.
+#[test]
+fn redefinition_declaration_test() {
+    let code = r#"
+x: int
+x = 1
+y = z = 1
+y = z = 2
+def f() -> None:
+    a = 1
+    a = 2
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 0, length: 1, text: x
+token-type: variable, token-modifiers: [declaration]
+
+line: 1, column: 3, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 0, length: 1, text: x
+token-type: variable, token-modifiers: [declaration]
+
+line: 3, column: 0, length: 1, text: y
+token-type: variable, token-modifiers: [declaration]
+
+line: 3, column: 4, length: 1, text: z
+token-type: variable, token-modifiers: [declaration]
+
+line: 4, column: 0, length: 1, text: y
+token-type: variable, token-modifiers: [declaration]
+
+line: 4, column: 4, length: 1, text: z
+token-type: variable, token-modifiers: [declaration]
+
+line: 5, column: 4, length: 1, text: f
+token-type: function, token-modifiers: [declaration]
+
+line: 6, column: 4, length: 1, text: a
+token-type: variable, token-modifiers: [declaration]
+
+line: 7, column: 4, length: 1, text: a
+token-type: variable, token-modifiers: [declaration]
+"#,
+    );
+}
+
+// BUG: Every name in a dotted decorator should have the `decorator` modifier, not only the last.
+#[test]
+fn dotted_decorator_test() {
+    let code = r#"
+import functools
+class A:
+    @property
+    def p(self) -> int: return 1
+    @p.setter
+    def p(self, v: int) -> None: ...
+def outer(deco) -> None:
+    @deco.method
+    def h() -> None: ...
+@functools.cache
+def k() -> None: ...
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 7, length: 9, text: functools
+token-type: namespace
+
+line: 2, column: 6, length: 1, text: A
+token-type: class, token-modifiers: [declaration]
+
+line: 3, column: 5, length: 8, text: property
+token-type: class, token-modifiers: [decorator, defaultLibrary]
+
+line: 4, column: 8, length: 1, text: p
+token-type: property, token-modifiers: [declaration]
+
+line: 4, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 4, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 5, length: 1, text: p
+token-type: property
+
+line: 5, column: 7, length: 6, text: setter
+token-type: method, token-modifiers: [decorator]
+
+line: 6, column: 8, length: 1, text: p
+token-type: property, token-modifiers: [declaration]
+
+line: 6, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 6, column: 16, length: 1, text: v
+token-type: parameter, token-modifiers: [declaration]
+
+line: 6, column: 19, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 7, column: 4, length: 5, text: outer
+token-type: function, token-modifiers: [declaration]
+
+line: 7, column: 10, length: 4, text: deco
+token-type: parameter, token-modifiers: [declaration]
+
+line: 8, column: 5, length: 4, text: deco
+token-type: parameter
+
+line: 9, column: 8, length: 1, text: h
+token-type: function, token-modifiers: [declaration]
+
+line: 10, column: 1, length: 9, text: functools
+token-type: namespace
+
+line: 10, column: 11, length: 5, text: cache
+token-type: function, token-modifiers: [decorator]
+
+line: 11, column: 4, length: 1, text: k
+token-type: function, token-modifiers: [declaration]
+"#,
+    );
+}
+
+// BUG: An alias of a class with a constant name should be a class, and an explicit `TypeAlias` of
+// a `Literal` should be a class.
+#[test]
+fn class_alias_test() {
+    let code = r#"
+from typing import Literal, TypeAlias
+class _W: ...
+WIDGET = _W
+X = int
+Mode: TypeAlias = Literal["r", "w"]
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 6, text: typing
+token-type: namespace
+
+line: 1, column: 19, length: 7, text: Literal
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 1, column: 28, length: 9, text: TypeAlias
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 2, column: 6, length: 2, text: _W
+token-type: class, token-modifiers: [declaration]
+
+line: 3, column: 0, length: 6, text: WIDGET
+token-type: variable, token-modifiers: [declaration, readonly]
+
+line: 3, column: 9, length: 2, text: _W
+token-type: class
+
+line: 4, column: 0, length: 1, text: X
+token-type: variable, token-modifiers: [declaration, readonly]
+
+line: 4, column: 4, length: 3, text: int
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 0, length: 4, text: Mode
+token-type: variable, token-modifiers: [declaration]
+
+line: 5, column: 6, length: 9, text: TypeAlias
+token-type: class, token-modifiers: [defaultLibrary]
+
+line: 5, column: 18, length: 7, text: Literal
+token-type: class, token-modifiers: [defaultLibrary]
+"#,
+    );
+}
+
+// BUG: Before Python 3.11, `value` and `name` of an enum member should be properties, but they are
+// methods.
+#[test]
+fn enum_value_test() {
+    let code = r#"
+from enum import Enum
+class E(Enum):
+    A = 1
+E.A.value
+E.A.name
+"#;
+    assert_full_semantic_tokens_with_syntax_and_env(
+        &[("main", code)],
+        false,
+        TestEnv::new_with_version(PythonVersion::new(3, 10, 0)),
+        r#"
+# main.py
+line: 1, column: 5, length: 4, text: enum
+token-type: namespace
+
+line: 1, column: 17, length: 4, text: Enum
+token-type: enum
+
+line: 2, column: 6, length: 1, text: E
+token-type: enum, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 4, text: Enum
+token-type: enum
+
+line: 3, column: 4, length: 1, text: A
+token-type: enumMember, token-modifiers: [declaration]
+
+line: 4, column: 0, length: 1, text: E
+token-type: enum
+
+line: 4, column: 2, length: 1, text: A
+token-type: enumMember
+
+line: 4, column: 4, length: 5, text: value
+token-type: method
+
+line: 5, column: 0, length: 1, text: E
+token-type: enum
+
+line: 5, column: 2, length: 1, text: A
+token-type: enumMember
+
+line: 5, column: 4, length: 4, text: name
+token-type: method
+"#,
+    );
+}
