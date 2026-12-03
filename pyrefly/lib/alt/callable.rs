@@ -1346,24 +1346,28 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 let call = CallWithTypes::new();
                 let args = call.vec_call_arg(remaining, self, &errors);
                 let keywords = call.vec_call_keyword(keywords, self, &errors);
-                let concrete = |value: &CallValue| match value.as_type_or_expr() {
+                let can_probe = |value: &CallValue| match value.as_type_or_expr() {
                     TypeOrExpr::Type(ty, _) => !ty.any(|ty| {
                         matches!(
                             ty,
                             Type::Any(_) | Type::Union(_) | Type::Var(_) | Type::Quantified(_)
                         )
                     }),
-                    TypeOrExpr::Expr(Expr::Lambda(_)) => true,
+                    // Match literals with the candidate's expected type. Inferring them before
+                    // the probe can pin mutable containers without that context.
+                    TypeOrExpr::Expr(
+                        Expr::Lambda(_) | Expr::List(_) | Expr::Dict(_) | Expr::Set(_),
+                    ) => true,
                     TypeOrExpr::Expr(_) => false,
                 };
                 if !errors.has_hard()
                     && args.iter().all(|arg| match arg {
-                        CallArg::Arg(value) => concrete(value),
+                        CallArg::Arg(value) => can_probe(value),
                         CallArg::Star(..) => false,
                     })
                     && keywords
                         .iter()
-                        .all(|kw| kw.arg.is_some() && concrete(&kw.value))
+                        .all(|kw| kw.arg.is_some() && can_probe(&kw.value))
                 {
                     for (argument, index, params) in candidates {
                         let candidate = self.heap.mk_param_spec_value(params.clone());

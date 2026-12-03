@@ -2237,7 +2237,6 @@ def check(values: Iterable[str]) -> None:
 );
 
 testcase!(
-    bug = "An inline command list prevents matching the captured ParamSpec tail",
     test_overloaded_paramspec_contextual_command_list,
     r#"
 from collections.abc import Callable
@@ -2249,10 +2248,11 @@ def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.k
     return f(*args, **kwargs)
 
 def check(args: list[str]) -> None:
-    assert_type(forward(0, run, ["echo", "ok"], check=True), CompletedProcess[bytes])  # E: assert_type(CompletedProcess[str], CompletedProcess[bytes]) failed
+    assert_type(forward(0, run, ["echo", "ok"], check=True), CompletedProcess[bytes])
     assert_type(forward(0, run, args, check=True), CompletedProcess[bytes])
     assert_type(forward(0, run, ["echo", "ok"], text=True), CompletedProcess[str])
     with ThreadPoolExecutor() as executor:
+        assert_type(executor.submit(run, ["echo", "ok"], check=True).result(), CompletedProcess[bytes])
         assert_type(executor.submit(run, args, check=True).result(), CompletedProcess[bytes])
     "#,
 );
