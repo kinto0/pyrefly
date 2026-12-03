@@ -819,6 +819,70 @@ class Tensor[Shape: _Shape = _Shape](_TensorBase):
         *,
         alpha: builtins.int | builtins.float = 1,
     ) -> Self: ...
+    # The in-place arithmetic methods match the in-place operators, such as `__imul__`.
+    def sub_[OtherShape: _Shape = []](
+        self,
+        other: _TensorLike[OtherShape],
+        *,
+        alpha: builtins.int | builtins.float = 1,
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    # Like Torch, `alpha` is keyword-only for a tensor operand but not for a scalar.
+    @overload
+    def subtract_[OtherShape: _Shape = []](
+        self,
+        other: Tensor[OtherShape],
+        *,
+        alpha: builtins.int | builtins.float = 1,
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    @overload
+    def subtract_(
+        self, other: _Scalar, alpha: builtins.int | builtins.float = 1
+    ) -> Self: ...
+    def mul_[OtherShape: _Shape = []](
+        self, other: _TensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def multiply_[OtherShape: _Shape = []](
+        self, other: _TensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def div_[OtherShape: _Shape = []](
+        self,
+        other: _TensorLike[OtherShape],
+        *,
+        rounding_mode: builtins.str | None = None,
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def divide_[OtherShape: _Shape = []](
+        self,
+        other: _TensorLike[OtherShape],
+        *,
+        rounding_mode: builtins.str | None = None,
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def true_divide_[OtherShape: _Shape = []](
+        self, other: _TensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def floor_divide_[OtherShape: _Shape = []](
+        self, other: _TensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def remainder_[OtherShape: _Shape = []](
+        self, other: _TensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def pow_[OtherShape: _Shape = []](
+        self, exponent: _TensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def bitwise_and_[OtherShape: _Shape = []](
+        self, other: _IntegerTensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def bitwise_or_[OtherShape: _Shape = []](
+        self, other: _IntegerTensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def bitwise_xor_[OtherShape: _Shape = []](
+        self, other: _IntegerTensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def bitwise_left_shift_[OtherShape: _Shape = []](
+        self, other: _IntegerTensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
+    def bitwise_right_shift_[OtherShape: _Shape = []](
+        self, other: _IntegerTensorLike[OtherShape]
+    ) -> Tensor[inplace_broadcast_shape(Shape, OtherShape)]: ...
     def pin_memory(self, device: Any = None) -> Self: ...
     def byte(self, memory_format: Any = None) -> Self: ...
     def reshape_as[OtherShape: _Shape](
