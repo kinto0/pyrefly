@@ -84,6 +84,7 @@ use crate::alt::answers::IndexedAttribute;
 use crate::alt::answers_solver::AnswersSolver;
 use crate::alt::attr::AttrDefinition;
 use crate::alt::attr::AttrInfo;
+use crate::alt::call::CallTargetLookup;
 use crate::alt::class::class_field::ClassField;
 use crate::binding::binding::Binding;
 use crate::binding::binding::BranchInfo;
@@ -2434,7 +2435,13 @@ impl<'a> Transaction<'a> {
                 is_readonly: false,
             });
         }
-        let kind = if kind == SymbolKind::Attribute && is_method {
+        // A decorator can turn a `def` into a descriptor whose value is not callable, like
+        // `types.DynamicClassAttribute` on enum `value` before Python 3.11. Such an attribute is
+        // not a method.
+        let kind = if kind == SymbolKind::Attribute
+            && is_method
+            && matches!(solver.as_call_target(ty), CallTargetLookup::Ok(_))
+        {
             SymbolKind::Method
         } else {
             kind

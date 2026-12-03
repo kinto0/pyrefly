@@ -4898,8 +4898,8 @@ token-type: class, token-modifiers: [defaultLibrary]
     );
 }
 
-// BUG: Before Python 3.11, `value` and `name` of an enum member should be properties, but they are
-// methods.
+// Before Python 3.11, `value` and `name` of an enum member are `types.DynamicClassAttribute`
+// descriptors. They are properties, not methods.
 #[test]
 fn enum_value_test() {
     let code = r#"
@@ -4937,7 +4937,7 @@ line: 4, column: 2, length: 1, text: A
 token-type: enumMember
 
 line: 4, column: 4, length: 5, text: value
-token-type: method
+token-type: property
 
 line: 5, column: 0, length: 1, text: E
 token-type: enum
@@ -4946,7 +4946,7 @@ line: 5, column: 2, length: 1, text: A
 token-type: enumMember
 
 line: 5, column: 4, length: 4, text: name
-token-type: method
+token-type: property
 "#,
     );
 }
