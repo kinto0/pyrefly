@@ -587,6 +587,20 @@ def alias(x: Alias) -> None: ...
     }
 
     #[test]
+    fn api_resolves_inherited_method_and_property() {
+        let (result, _) = query(
+            "class _Base:\n    @property\n    def size(self) -> int: ...\n    def method(self, *, flag: bool = ...) -> str: ...\nclass Child(_Base): ...\n",
+            "import library as _api\nreceiver: _api.Child\napi_class = _api.Child\napi_size = receiver.size\napi_method = receiver.method\n",
+            &[],
+        ).unwrap();
+        assert_eq!(result["symbols"]["api_size"]["type"], "int");
+        assert_eq!(
+            result["symbols"]["api_method"]["signatures"][0]["return_type"],
+            "str"
+        );
+    }
+
+    #[test]
     fn api_missing_and_replaced_imports_have_no_origin() {
         let (result, _) = query(
             "def orders(x: int) -> int: ...\n",
