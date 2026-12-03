@@ -106,5 +106,24 @@ fn test_semantic_tokens_on_extra_connection() {
         "the extra connection should return the same tokens, got: {extra_response}"
     );
 
+    send(
+        &mut writer,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/semanticTokens/full/delta",
+            "params": {
+                "textDocument": { "uri": uri },
+                "previousResultId": extra_response["result"]["resultId"],
+            },
+        }),
+    );
+    let delta_response = receive(&mut reader);
+    assert_eq!(
+        delta_response["result"]["edits"],
+        json!([]),
+        "a delta request for an unchanged file should get no edits, got: {delta_response}"
+    );
+
     tsp.shutdown();
 }

@@ -604,7 +604,10 @@ pub trait TspInterface: Send + Sync + 'static {
         telemetry_event: &mut TelemetryEvent,
         uri: &Uri,
         range: Option<Range>,
-    ) -> Option<SemanticTokens>;
+    ) -> Option<Vec<SemanticToken>>;
+
+    /// Runs `send` on the semantic tokens sent to the client.
+    fn send_semantic_tokens<R>(&self, send: impl FnOnce(&mut SentSemanticTokens) -> R) -> R;
 
     /// Resolve a URI to a filesystem path.
     ///
@@ -7899,7 +7902,7 @@ impl TspInterface for Server {
         telemetry_event: &mut TelemetryEvent,
         uri: &Uri,
         range: Option<Range>,
-    ) -> Option<SemanticTokens> {
+    ) -> Option<Vec<SemanticToken>> {
         let include_syntax_tokens = !client_augments_syntax_tokens(&self.initialize_params);
         self.with_query_transaction(
             ide_transaction_manager,
@@ -7912,17 +7915,13 @@ impl TspInterface for Server {
                     }
                     None => None,
                 };
-                Some(SemanticTokens {
-                    result_id: None,
-                    data: transaction.semantic_tokens(
-                        handle,
-                        range,
-                        notebook_cell,
-                        include_syntax_tokens,
-                    )?,
-                })
+                transaction.semantic_tokens(handle, range, notebook_cell, include_syntax_tokens)
             },
         )
+    }
+
+    fn send_semantic_tokens<R>(&self, send: impl FnOnce(&mut SentSemanticTokens) -> R) -> R {
+        Self::send_semantic_tokens(self, send)
     }
 
     fn type_facts<'a>(

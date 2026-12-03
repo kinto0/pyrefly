@@ -20,6 +20,9 @@ use lsp_server::RequestId;
 use lsp_server::ResponseError;
 use lsp_types::InitializeParams;
 use lsp_types::Request as _;
+use lsp_types::SemanticTokens;
+use lsp_types::SemanticTokensDeltaParams;
+use lsp_types::SemanticTokensDeltaRequest;
 use lsp_types::SemanticTokensParams;
 use lsp_types::SemanticTokensRangeParams;
 use lsp_types::SemanticTokensRangeRequest;
@@ -330,10 +333,11 @@ impl<T: TspInterface> TspServer<T> {
         });
     }
 
-    /// Answer a `textDocument/semanticTokens/full` or `/range` request on the
-    /// connection that sent it. The LSP server can only answer on the main
-    /// connection, and Pylance asks for semantic tokens from a worker on an
-    /// extra connection, so every TSP connection answers these here.
+    /// Answer a `textDocument/semanticTokens/full`, `/full/delta` or `/range`
+    /// request on the connection that sent it. The LSP server can only answer
+    /// on the main connection, and Pylance asks for semantic tokens from a
+    /// worker on an extra connection, so every TSP connection answers these
+    /// here.
     fn handle_semantic_tokens<'a>(
         &'a self,
         ide_transaction_manager: &mut TransactionManager<'a>,
@@ -341,20 +345,52 @@ impl<T: TspInterface> TspServer<T> {
         request: &Request,
         reply: Reply,
     ) {
-        let params = if request.method == SemanticTokensRangeRequest::METHOD.as_str() {
-            serde_json::from_value::<SemanticTokensRangeParams>(request.params.clone())
-                .map(|params| (params.text_document.uri, Some(params.range)))
+        let inner = self.inner();
+        let id = request.id.clone();
+        let params = request.params.clone();
+        let result = if request.method == SemanticTokensRangeRequest::METHOD.as_str() {
+            serde_json::from_value::<SemanticTokensRangeParams>(params).map(|params| {
+                let data = inner.semantic_tokens(
+                    ide_transaction_manager,
+                    telemetry_event,
+                    &params.text_document.uri,
+                    Some(params.range),
+                );
+                reply.ok(
+                    id.clone(),
+                    data.map(|data| SemanticTokens {
+                        result_id: None,
+                        data,
+                    }),
+                );
+            })
+        } else if request.method == SemanticTokensDeltaRequest::METHOD.as_str() {
+            serde_json::from_value::<SemanticTokensDeltaParams>(params).map(|params| {
+                let uri = &params.text_document.uri;
+                let data =
+                    inner.semantic_tokens(ide_transaction_manager, telemetry_event, uri, None);
+                reply.ok(
+                    id.clone(),
+                    data.map(|data| {
+                        inner.send_semantic_tokens(|sent| {
+                            sent.send_delta(uri, &params.previous_result_id, data)
+                        })
+                    }),
+                );
+            })
         } else {
-            serde_json::from_value::<SemanticTokensParams>(request.params.clone())
-                .map(|params| (params.text_document.uri, None))
+            serde_json::from_value::<SemanticTokensParams>(params).map(|params| {
+                let uri = &params.text_document.uri;
+                let data =
+                    inner.semantic_tokens(ide_transaction_manager, telemetry_event, uri, None);
+                reply.ok(
+                    id.clone(),
+                    data.map(|data| inner.send_semantic_tokens(|sent| sent.send_full(uri, data))),
+                );
+            })
         };
-        match params {
-            Ok((uri, range)) => reply.ok(
-                request.id.clone(),
-                self.inner()
-                    .semantic_tokens(ide_transaction_manager, telemetry_event, &uri, range),
-            ),
-            Err(e) => reply.err(request.id.clone(), invalid_params_error(&e.to_string())),
+        if let Err(e) = result {
+            reply.err(id, invalid_params_error(&e.to_string()));
         }
     }
 
@@ -798,6 +834,7 @@ pub fn tsp_loop(
 
 fn is_semantic_tokens_request(request: &Request) -> bool {
     request.method == SemanticTokensRequest::METHOD.as_str()
+        || request.method == SemanticTokensDeltaRequest::METHOD.as_str()
         || request.method == SemanticTokensRangeRequest::METHOD.as_str()
 }
 
