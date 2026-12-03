@@ -497,6 +497,27 @@ def alias(x: Alias) -> None: ...
     }
 
     #[test]
+    fn api_direct_and_wildcard_clients_observe_different_names() {
+        let (result, _) = query(
+            "from builtins import int as exposed\n\
+             from builtins import str as str\n\
+             direct_only: bytes\n\
+             _explicit: float\n\
+             __all__ = ['exposed', '_explicit']\n",
+            "import library as _api\n\
+             from library import *\n\
+             api_direct = _api.direct_only\n\
+             api_star = _explicit\n\
+             api_hidden = direct_only\n",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result["symbols"]["api_direct"]["type"], "bytes");
+        assert_ne!(result["symbols"]["api_star"]["kind"], "unresolved");
+        assert_eq!(result["symbols"]["api_hidden"]["kind"], "unresolved");
+    }
+
+    #[test]
     fn api_missing_and_replaced_imports_have_no_origin() {
         let (result, _) = query(
             "def orders(x: int) -> int: ...\n",
