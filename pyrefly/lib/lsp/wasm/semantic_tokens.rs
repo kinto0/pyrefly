@@ -10,7 +10,6 @@ use lsp_types::SemanticTokenModifiers;
 use pyrefly_build::handle::Handle;
 use pyrefly_python::short_identifier::ShortIdentifier;
 use pyrefly_python::symbol_kind::SymbolKind;
-use pyrefly_types::type_alias::TypeAliasData;
 use pyrefly_types::types::Type;
 use ruff_python_ast::ExprContext;
 use ruff_python_ast::ExprName;
@@ -48,23 +47,6 @@ fn add_function_modifiers(ty: &Type, modifiers: &mut Vec<SemanticTokenModifiers>
 }
 
 impl Transaction<'_> {
-    /// Whether `key` names a type alias of `Literal` values. Pylance colors such an alias as a
-    /// variable, and other type aliases as classes.
-    fn is_literal_type_alias(&self, handle: &Handle, key: &Key) -> bool {
-        let Some(answers) = self.get_answers(handle) else {
-            return false;
-        };
-        let Some(Type::TypeAlias(alias)) = answers.get_type_at(answers.bindings().key_to_idx(key))
-        else {
-            return false;
-        };
-        let TypeAliasData::Value(alias) = alias.as_ref() else {
-            return false;
-        };
-        matches!(alias.as_type(), Type::Type(ty)
-            if ty.as_unions().iter().all(|ty| matches!(ty, Type::Literal(_))))
-    }
-
     pub fn semantic_tokens(
         &self,
         handle: &Handle,
@@ -138,13 +120,7 @@ impl Transaction<'_> {
                     let (def_module, symbol_kind) = if let Some((def_handle, export)) =
                         self.key_to_export_with_solver(&solver, handle, key, find_preference)
                     {
-                        let symbol_kind = match export.symbol_kind? {
-                            SymbolKind::TypeAlias if self.is_literal_type_alias(handle, key) => {
-                                SymbolKind::Variable
-                            }
-                            symbol_kind => symbol_kind,
-                        };
-                        (def_handle.module(), symbol_kind)
+                        (def_handle.module(), export.symbol_kind?)
                     } else if matches!(
                         find_definition_key_from(solver.bindings(), key),
                         Some(Key::ImplicitGlobal(_))

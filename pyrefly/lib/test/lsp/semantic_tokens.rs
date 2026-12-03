@@ -1483,7 +1483,7 @@ line: 1, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 1, column: 5, length: 1, text: A
-token-type: class, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 1, column: 9, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -1495,7 +1495,7 @@ line: 2, column: 8, length: 1, text: v
 token-type: parameter, token-modifiers: [declaration]
 
 line: 2, column: 11, length: 1, text: A
-token-type: class
+token-type: type
 
 line: 2, column: 17, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -1504,10 +1504,10 @@ line: 5, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 5, column: 5, length: 2, text: A2
-token-type: class, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 5, column: 10, length: 1, text: A
-token-type: class
+token-type: type
 "#,
     );
 }
@@ -1532,7 +1532,7 @@ line: 2, column: 0, length: 3, text: lib
 token-type: namespace
 
 line: 2, column: 4, length: 7, text: MyAlias
-token-type: class
+token-type: type
 
 
 # lib.py
@@ -1540,7 +1540,7 @@ line: 1, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 1, column: 5, length: 7, text: MyAlias
-token-type: class, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 1, column: 15, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -3493,7 +3493,7 @@ def read(base: Base, mixed: Base | Field, child: Child) -> None:
     }
 }
 
-// An explicit `TypeAlias` is a class, like other type aliases.
+// An explicit `TypeAlias` is a type, like other type aliases.
 #[test]
 fn explicit_type_alias_test() {
     let code = r#"
@@ -3512,7 +3512,7 @@ line: 1, column: 19, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 0, length: 5, text: Alias
-token-type: class, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 2, column: 7, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
@@ -3527,7 +3527,7 @@ line: 3, column: 0, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
 
 line: 3, column: 3, length: 5, text: Alias
-token-type: class
+token-type: type
 "#,
     );
 }
@@ -4309,7 +4309,7 @@ token-type: parameter, token-modifiers: [clsParameter]
     );
 }
 
-// A type alias is a class, and an alias of a `Literal` is a variable.
+// Every kind of type alias is a type.
 #[test]
 fn type_alias_kind_test() {
     let code = r#"
@@ -4330,13 +4330,13 @@ line: 1, column: 19, length: 7, text: Literal
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 0, length: 4, text: Mode
-token-type: variable, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 2, column: 7, length: 7, text: Literal
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 3, column: 0, length: 8, text: IntOrStr
-token-type: class, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 3, column: 11, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -4348,7 +4348,7 @@ line: 4, column: 0, length: 4, text: type
 token-type: keyword
 
 line: 4, column: 5, length: 3, text: New
-token-type: class, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 4, column: 11, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -4360,19 +4360,19 @@ line: 5, column: 6, length: 1, text: m
 token-type: parameter, token-modifiers: [declaration]
 
 line: 5, column: 9, length: 4, text: Mode
-token-type: variable
+token-type: type
 
 line: 5, column: 15, length: 1, text: i
 token-type: parameter, token-modifiers: [declaration]
 
 line: 5, column: 18, length: 8, text: IntOrStr
-token-type: class
+token-type: type
 
 line: 5, column: 28, length: 1, text: n
 token-type: parameter, token-modifiers: [declaration]
 
 line: 5, column: 31, length: 3, text: New
-token-type: class
+token-type: type
 "#,
     );
 }
@@ -4847,8 +4847,8 @@ token-type: function, token-modifiers: [declaration]
     );
 }
 
-// An alias of a class with a constant name is a class.
-// BUG: An explicit `TypeAlias` of a `Literal` should be a class.
+// An alias of a class with a constant name is a class. An explicit `TypeAlias` of a `Literal` is a
+// type.
 #[test]
 fn class_alias_test() {
     let code = r#"
@@ -4887,7 +4887,7 @@ line: 4, column: 4, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 0, length: 4, text: Mode
-token-type: variable, token-modifiers: [declaration]
+token-type: type, token-modifiers: [declaration]
 
 line: 5, column: 6, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
