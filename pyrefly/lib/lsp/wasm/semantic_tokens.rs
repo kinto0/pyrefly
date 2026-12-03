@@ -28,6 +28,23 @@ use crate::state::semantic_tokens::disabled_ranges_for_module;
 use crate::state::semantic_tokens::maybe_add_default_library_modifier;
 use crate::state::state::Transaction;
 
+/// Add the `async`, `static`, and `abstract` modifiers of a function or method type.
+fn add_function_modifiers(ty: &Type, modifiers: &mut Vec<SemanticTokenModifiers>) {
+    let Some(metadata) = ty.toplevel_func_metadata() else {
+        return;
+    };
+    let flags = &metadata.flags;
+    modifiers.extend(
+        [
+            (flags.is_async, SemanticTokenModifiers::Async),
+            (flags.is_staticmethod, SemanticTokenModifiers::Static),
+            (flags.is_abstract_method, SemanticTokenModifiers::Abstract),
+        ]
+        .into_iter()
+        .filter_map(|(is_set, modifier)| is_set.then_some(modifier)),
+    );
+}
+
 impl Transaction<'_> {
     /// Whether `key` names a type alias of `Literal` values. Pylance colors such an alias as a
     /// variable, and other type aliases as classes.
@@ -98,6 +115,9 @@ impl Transaction<'_> {
                     if symbol.is_readonly {
                         modifiers.push(SemanticTokenModifiers::Readonly);
                     }
+                    if let Some(ty) = solver.current().get_type_trace(attr.range()) {
+                        add_function_modifiers(&ty, &mut modifiers);
+                    }
                     Some((token_type, modifiers))
                 },
                 &|key: &Key| {
@@ -129,6 +149,11 @@ impl Transaction<'_> {
                     let (token_type, mut modifiers) =
                         symbol_kind.to_lsp_semantic_token_type_with_modifiers();
                     maybe_add_default_library_modifier(def_module, &mut modifiers);
+                    if let Some(idx) = solver.bindings().key_to_idx_hashed_opt(Hashed::new(key))
+                        && let Some(info) = solver.current().get_idx(idx)
+                    {
+                        add_function_modifiers(info.ty(), &mut modifiers);
+                    }
                     Some((token_type, modifiers))
                 },
                 &|level, name| {

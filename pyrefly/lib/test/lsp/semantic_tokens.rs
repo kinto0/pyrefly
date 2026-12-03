@@ -4531,7 +4531,7 @@ token-type: variable
     );
 }
 
-// BUG: An async, static, or abstract function has no `async`, `static`, or `abstract` modifier.
+// An async, static, or abstract function has the `async`, `static`, or `abstract` modifier.
 #[test]
 fn function_modifiers_test() {
     let code = r#"
@@ -4569,19 +4569,19 @@ line: 3, column: 5, length: 12, text: staticmethod
 token-type: class, token-modifiers: [decorator, defaultLibrary]
 
 line: 4, column: 8, length: 1, text: s
-token-type: method, token-modifiers: [declaration]
+token-type: method, token-modifiers: [declaration, static]
 
 line: 5, column: 5, length: 14, text: abstractmethod
 token-type: function, token-modifiers: [decorator]
 
 line: 6, column: 14, length: 1, text: a
-token-type: method, token-modifiers: [declaration]
+token-type: method, token-modifiers: [abstract, async, declaration]
 
 line: 6, column: 16, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 7, column: 10, length: 1, text: f
-token-type: function, token-modifiers: [declaration]
+token-type: function, token-modifiers: [async, declaration]
 
 line: 7, column: 12, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
@@ -4590,7 +4590,7 @@ line: 7, column: 15, length: 1, text: A
 token-type: class
 
 line: 8, column: 10, length: 1, text: f
-token-type: function
+token-type: function, token-modifiers: [async]
 
 line: 8, column: 12, length: 1, text: x
 token-type: parameter
@@ -4599,13 +4599,13 @@ line: 9, column: 4, length: 1, text: A
 token-type: class
 
 line: 9, column: 6, length: 1, text: s
-token-type: method
+token-type: method, token-modifiers: [static]
 
 line: 10, column: 10, length: 1, text: x
 token-type: parameter
 
 line: 10, column: 12, length: 1, text: a
-token-type: method
+token-type: method, token-modifiers: [abstract, async]
 "#,
     );
 }
