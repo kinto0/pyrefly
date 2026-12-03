@@ -335,6 +335,8 @@ class UserFactory(DjangoModelFactory):
 
 The other declaration decorators, such as `@factory.lazy_attribute` and `@factory.sequence`, do not receive the factory either. Their first parameter is `Any`, except for a sequence counter, which is an `int`.
 
+If a hook receives something other than the model at runtime, for example with the stub strategy or a custom `_create`, annotate its first parameter with the type it receives.
+
 </Since>
 
 ---
