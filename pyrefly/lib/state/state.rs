@@ -105,7 +105,6 @@ use crate::binding::binding::KeyClassMetadata;
 use crate::binding::binding::KeyClassMro;
 use crate::binding::binding::KeyClassSubscriptSymmetry;
 use crate::binding::binding::KeyClassSynthesizedFields;
-use crate::binding::binding::KeyDjangoRelations;
 use crate::binding::binding::KeyExport;
 use crate::binding::binding::KeyTParams;
 use crate::binding::binding::KeyVariance;
@@ -3992,7 +3991,7 @@ impl<'a> LookupAnswer for TransactionHandle<'a> {
         &self.module_data.handle
     }
 
-    fn django_model_modules(&self) -> Vec<(ModuleName, ModulePath)> {
+    fn django_model_modules(&self) -> Vec<ModuleKey> {
         let config = self.module_data.config.read().dupe();
         // An empty list is also a dependency: adding modules must rebuild this module.
         *self.module_data.django_model_modules.write() = Some(config.django_model_modules.clone());
@@ -4013,12 +4012,10 @@ impl<'a> LookupAnswer for TransactionHandle<'a> {
             .iter()
             .copied()
             .filter_map(|module| {
-                self.get_module(
-                    LookupModule::Import(module),
-                    ModuleDep::Key(KeyDjangoRelations.to_anykey()),
-                )
-                .finding()
-                .map(|module_data| (module, module_data.handle.path().dupe()))
+                // The caller records the dependency on each module's relation index.
+                self.get_module(LookupModule::Import(module), ModuleDep::Exists)
+                    .finding()
+                    .map(|module_data| ModuleKey::new(module, module_data.handle.path()))
             })
             .collect()
     }

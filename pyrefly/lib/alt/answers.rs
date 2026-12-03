@@ -1408,7 +1408,7 @@ pub trait LookupAnswer: Sized {
     fn handle(&self) -> &Handle;
 
     /// Return the configured Django model modules that can currently be resolved.
-    fn django_model_modules(&self) -> Vec<(ModuleName, ModulePath)>;
+    fn django_model_modules(&self) -> Vec<ModuleKey>;
 
     /// Look up the value of `k` in `module`.
     ///

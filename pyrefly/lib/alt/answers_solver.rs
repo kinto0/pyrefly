@@ -2555,21 +2555,21 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
 
         // Each module must record its own dependencies, even when another solve already
         // computed the relation index. Answer lookup memoizes the indices.
-        let configured =
-            self.answers
-                .django_model_modules()
-                .into_iter()
-                .filter_map(|(module, path)| {
-                    self.answers
-                        .get(
-                            LookupModule::Exact(ModuleKey::new(module, &path)),
-                            &KeyDjangoRelations,
-                            self.thread_state,
-                            self.answer_scope,
-                        )?
-                        .get(cls)
-                        .cloned()
-                });
+        let configured = self
+            .answers
+            .django_model_modules()
+            .into_iter()
+            .filter_map(|key| {
+                self.answers
+                    .get(
+                        LookupModule::Exact(key),
+                        &KeyDjangoRelations,
+                        self.thread_state,
+                        self.answer_scope,
+                    )?
+                    .get(cls)
+                    .cloned()
+            });
         current
             .into_iter()
             .chain(configured)
