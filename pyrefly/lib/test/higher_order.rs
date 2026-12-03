@@ -2096,6 +2096,35 @@ def go(v: Any) -> None:
     "#,
 );
 
+testcase!(
+    bug = "Overload capture loses the generic callback's parameter relation",
+    test_generic_overload_preserves_parameter_relation,
+    r#"
+from collections.abc import Callable, Iterable
+from typing import Any, assert_type, overload
+
+def apply[A, R](f: Callable[[A], R], value: A) -> R:
+    return f(value)
+
+@overload
+def make[T](value: Iterable[T], /) -> list[T]: ...
+@overload
+def make[T](value: T, /, *more: T) -> list[T]: ...
+def make(value: Any, /, *more: Any) -> list[Any]: ...
+
+@overload
+def make_item_first[T](value: T, /, *more: T) -> list[T]: ...
+@overload
+def make_item_first[T](value: Iterable[T], /) -> list[T]: ...
+def make_item_first(value: Any, /, *more: Any) -> list[Any]: ...
+
+def check(xs: list[int]) -> None:
+    assert_type(apply(make, xs), list[int])
+    assert_type(apply(make, 1), list[int])  # E: assert_type(list[T], list[int]) failed
+    assert_type(apply(make_item_first, xs), list[list[int]])  # E: assert_type(list[T], list[list[int]]) failed
+    "#,
+);
+
 // A soft error must not make a branch of an overloaded value look like it doesn't apply, whether
 // the value is read (`-w`) or assigned to an attribute (`c.w = ...`), and the soft errors of every
 // accepted branch are reported. A deprecated dunder is the soft error that arises inside each
