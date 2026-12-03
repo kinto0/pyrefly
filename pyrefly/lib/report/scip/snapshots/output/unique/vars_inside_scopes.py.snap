@@ -22,15 +22,15 @@ class X:
 #               ^^^^ definition  snapshot-util 0.1 vars_inside_scopes/X#my_func().(self)
         for x in self.items:
 #           ^ definition local 0
-#                ^^^^ reference  vars_inside_scopes . vars_inside_scopes/X#my_func().(self)
-#                     ^^^^^ reference  vars_inside_scopes . vars_inside_scopes/X#items.
+#                ^^^^ reference  snapshot-util 0.1 vars_inside_scopes/X#my_func().(self)
+#                     ^^^^^ reference  snapshot-util 0.1 vars_inside_scopes/X#items.
             y = x + 1  # noqa: F841
 #           ^ definition local 1
 #               ^ reference local 0
 
         if 5 in self.items:
-#               ^^^^ reference  vars_inside_scopes . vars_inside_scopes/X#my_func().(self)
-#                    ^^^^^ reference  vars_inside_scopes . vars_inside_scopes/X#items.
+#               ^^^^ reference  snapshot-util 0.1 vars_inside_scopes/X#my_func().(self)
+#                    ^^^^^ reference  snapshot-util 0.1 vars_inside_scopes/X#items.
             z = "oh ya"  # noqa: F841
 #           ^ definition local 2
 

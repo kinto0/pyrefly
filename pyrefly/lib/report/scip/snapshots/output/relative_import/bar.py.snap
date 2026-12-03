@@ -6,15 +6,15 @@
 # LICENSE file in the root directory of this source tree.
 
 from .foo import exported_function, this_class
-#    ^^^^ reference  foo . foo/__init__:
-#                ^^^^^^^^^^^^^^^^^ reference  foo . foo/exported_function().
-#                                   ^^^^^^^^^^ reference  foo . foo/this_class.
+#    ^^^^ reference  snapshot-util 0.1 foo/__init__:
+#                ^^^^^^^^^^^^^^^^^ reference  snapshot-util 0.1 foo/exported_function().
+#                                   ^^^^^^^^^^ reference  snapshot-util 0.1 foo/this_class.
 
 if True:
     exported_function()
-#   ^^^^^^^^^^^^^^^^^ reference  foo . foo/exported_function().
+#   ^^^^^^^^^^^^^^^^^ reference  snapshot-util 0.1 foo/exported_function().
 
     this_class.exported_function()
-#   ^^^^^^^^^^ reference  foo . foo/this_class.
-#              ^^^^^^^^^^^^^^^^^ reference  foo . foo/MyClass#exported_function().
+#   ^^^^^^^^^^ reference  snapshot-util 0.1 foo/this_class.
+#              ^^^^^^^^^^^^^^^^^ reference  snapshot-util 0.1 foo/MyClass#exported_function().
 

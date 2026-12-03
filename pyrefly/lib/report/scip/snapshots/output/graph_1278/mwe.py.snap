@@ -25,7 +25,7 @@ class X(Generic[_T_co]):
 #     ^ definition  snapshot-util 0.1 mwe/X#
 #     relationship implementation scip-python python python-stdlib 3.13 typing/Generic.
 #       ^^^^^^^ reference  python-stdlib 3.13 typing/Generic.
-#               ^^^^^ reference  mwe . mwe/_T_co.
+#               ^^^^^ reference  snapshot-util 0.1 mwe/_T_co.
     pass
 
 
@@ -33,19 +33,19 @@ def decorate(func: Callable[_P, Iterator[_T_co]]) -> Callable[_P, X[_T_co]]: ...
 #   ^^^^^^^^ definition  snapshot-util 0.1 mwe/decorate().
 #            ^^^^ definition  snapshot-util 0.1 mwe/decorate().(func)
 #                  ^^^^^^^^ reference  python-stdlib 3.13 typing/Callable.
-#                           ^^ reference  mwe . mwe/_P.
+#                           ^^ reference  snapshot-util 0.1 mwe/_P.
 #                               ^^^^^^^^ reference  python-stdlib 3.13 typing/Iterator#
-#                                        ^^^^^ reference  mwe . mwe/_T_co.
+#                                        ^^^^^ reference  snapshot-util 0.1 mwe/_T_co.
 #                                                    ^^^^^^^^ reference  python-stdlib 3.13 typing/Callable.
-#                                                             ^^ reference  mwe . mwe/_P.
-#                                                                 ^ reference  mwe . mwe/X#
-#                                                                   ^^^^^ reference  mwe . mwe/_T_co.
+#                                                             ^^ reference  snapshot-util 0.1 mwe/_P.
+#                                                                 ^ reference  snapshot-util 0.1 mwe/X#
+#                                                                   ^^^^^ reference  snapshot-util 0.1 mwe/_T_co.
 
 
 class Foo:
 #     ^^^ definition  snapshot-util 0.1 mwe/Foo#
     @decorate
-#    ^^^^^^^^ reference  mwe . mwe/decorate().
+#    ^^^^^^^^ reference  snapshot-util 0.1 mwe/decorate().
     def foo(self) -> Iterator[None]: ...
 #       ^^^ definition  snapshot-util 0.1 mwe/Foo#foo().
 #           ^^^^ definition  snapshot-util 0.1 mwe/Foo#foo().(self)
@@ -53,7 +53,7 @@ class Foo:
 
 
 @decorate
-#^^^^^^^^ reference  mwe . mwe/decorate().
+#^^^^^^^^ reference  snapshot-util 0.1 mwe/decorate().
 def noop():
 #   ^^^^ definition  snapshot-util 0.1 mwe/noop().
     yield
@@ -61,12 +61,12 @@ def noop():
 
 class FooImpl(Foo):
 #     ^^^^^^^ definition  snapshot-util 0.1 mwe/FooImpl#
-#     relationship implementation scip-python python mwe . mwe/Foo#
-#             ^^^ reference  mwe . mwe/Foo#
+#     relationship implementation scip-python python snapshot-util 0.1 mwe/Foo#
+#             ^^^ reference  snapshot-util 0.1 mwe/Foo#
     def foo(self):
 #       ^^^ definition  snapshot-util 0.1 mwe/FooImpl#foo().
-#       relationship implementation scip-python python mwe . mwe/Foo#foo().
+#       relationship implementation scip-python python snapshot-util 0.1 mwe/Foo#foo().
 #           ^^^^ definition  snapshot-util 0.1 mwe/FooImpl#foo().(self)
         return noop()
-#              ^^^^ reference  mwe . mwe/noop().
+#              ^^^^ reference  snapshot-util 0.1 mwe/noop().
 

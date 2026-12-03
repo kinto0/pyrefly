@@ -7,20 +7,20 @@
 
 # This test case derives from `unittest.TestCase` through a base in another module.
 from shapes_cases import ShapesCase
-#    ^^^^^^^^^^^^ reference  shapes_cases . shapes_cases/__init__:
-#                        ^^^^^^^^^^ reference  shapes_cases . shapes_cases/ShapesCase#
+#    ^^^^^^^^^^^^ reference  snapshot-util 0.1 shapes_cases/__init__:
+#                        ^^^^^^^^^^ reference  snapshot-util 0.1 shapes_cases/ShapesCase#
 
 
 class SquareCase(ShapesCase):
 #     ^^^^^^^^^^ definition test  snapshot-util 0.1 square_checks/SquareCase#
-#     relationship implementation scip-python python shapes_cases . shapes_cases/ShapesCase#
-#                ^^^^^^^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#
+#     relationship implementation scip-python python snapshot-util 0.1 shapes_cases/ShapesCase#
+#                ^^^^^^^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#
     def test_square(self) -> None:
 #       ^^^^^^^^^^^ definition test  snapshot-util 0.1 square_checks/SquareCase#test_square().
 #                   ^^^^ definition test  snapshot-util 0.1 square_checks/SquareCase#test_square().(self)
         self.assert_area(2, 2, 4)
-#       ^^^^ reference test  square_checks . square_checks/SquareCase#test_square().(self)
-#            ^^^^^^^^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#assert_area().
+#       ^^^^ reference test  snapshot-util 0.1 square_checks/SquareCase#test_square().(self)
+#            ^^^^^^^^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#assert_area().
 
 
 def unused() -> None:
@@ -31,19 +31,19 @@ def unused() -> None:
 def make_case() -> type[ShapesCase]:
 #   ^^^^^^^^^ definition  snapshot-util 0.1 square_checks/make_case().
 #                  ^^^^ reference  python-stdlib 3.13 builtins/type#
-#                       ^^^^^^^^^^ reference  shapes_cases . shapes_cases/ShapesCase#
+#                       ^^^^^^^^^^ reference  snapshot-util 0.1 shapes_cases/ShapesCase#
     # A test case defined inside a function is test code too, but the function is not.
     class GeneratedCase(ShapesCase):
 #         ^^^^^^^^^^^^^ definition test  snapshot-util 0.1 square_checks/make_case().GeneratedCase#
-#         relationship implementation scip-python python shapes_cases . shapes_cases/ShapesCase#
-#                       ^^^^^^^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#
+#         relationship implementation scip-python python snapshot-util 0.1 shapes_cases/ShapesCase#
+#                       ^^^^^^^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#
         def test_generated(self) -> None:
 #           ^^^^^^^^^^^^^^ definition test  snapshot-util 0.1 square_checks/make_case().GeneratedCase#test_generated().
 #                          ^^^^ definition test  snapshot-util 0.1 square_checks/make_case().GeneratedCase#test_generated().(self)
             self.assert_area(1, 1, 1)
-#           ^^^^ reference test  square_checks . square_checks/make_case().GeneratedCase#test_generated().(self)
-#                ^^^^^^^^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#assert_area().
+#           ^^^^ reference test  snapshot-util 0.1 square_checks/make_case().GeneratedCase#test_generated().(self)
+#                ^^^^^^^^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#assert_area().
 
     return GeneratedCase
-#          ^^^^^^^^^^^^^ reference  square_checks . square_checks/make_case().GeneratedCase#
+#          ^^^^^^^^^^^^^ reference  snapshot-util 0.1 square_checks/make_case().GeneratedCase#
 

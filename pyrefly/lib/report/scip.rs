@@ -787,7 +787,8 @@ impl Indexer<'_> {
     }
 
     /// Whether a module referenced from `handle` belongs to the project: it is under the project
-    /// root, and not in a site-packages directory there, such as a virtual environment's.
+    /// root, and not in a site-packages directory there, such as a virtual environment's. An
+    /// editable install's root holds project code, not installed packages.
     fn in_project(&self, module: &Module, handle: &Handle) -> bool {
         let path = module.path().as_path();
         path.starts_with(self.project_root)
@@ -795,7 +796,7 @@ impl Indexer<'_> {
                 .transaction
                 .get_config(handle)
                 .iter()
-                .flat_map(|config| config.site_package_path())
+                .flat_map(|config| config.site_package_path_excluding_editable())
                 .any(|root| path.starts_with(root))
     }
 
@@ -1280,15 +1281,9 @@ mod tests {
             .into_iter()
             .map(|x| x.symbol)
             .collect();
-        // TODO(#5869): the project's own symbols should not be external.
         assert_eq!(
             symbols,
             [
-                "scip-python python class_nohint . class_nohint/Example#__init__().(in_val)",
-                "scip-python python class_nohint . class_nohint/Example#__init__().(self)",
-                "scip-python python class_nohint . class_nohint/Example#something().(self)",
-                "scip-python python class_nohint . class_nohint/Example#x.",
-                "scip-python python class_nohint . class_nohint/Example#y.",
                 "scip-python python python-stdlib 3.13 builtins/int#",
                 "scip-python python python-stdlib 3.13 builtins/print().",
             ]

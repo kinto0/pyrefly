@@ -10,5 +10,5 @@ var = ", world!"
 
 print(f"var: hello {var}")
 #^^^^ reference  python-stdlib 3.13 builtins/print().
-#                   ^^^ reference  fstring . fstring/var.
+#                   ^^^ reference  snapshot-util 0.1 fstring/var.
 

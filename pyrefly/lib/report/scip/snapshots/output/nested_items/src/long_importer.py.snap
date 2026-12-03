@@ -6,12 +6,12 @@
 # LICENSE file in the root directory of this source tree.
 
 import foo.bar.baz.mod
-#      ^^^^^^^^^^^^^^^ reference  foo . `foo.bar.baz.mod`/__init__:
+#      ^^^^^^^^^^^^^^^ reference  snapshot-util 0.1 `foo.bar.baz.mod`/__init__:
 
 print(foo.bar.baz.mod.SuchNestedMuchWow)
 #^^^^ reference  python-stdlib 3.13 builtins/print().
-#     ^^^ reference  foo . foo/__init__:
-#         ^^^ reference  foo . `foo.bar`/__init__:
-#                 ^^^ reference  foo . `foo.bar.baz.mod`/__init__:
-#                     ^^^^^^^^^^^^^^^^^ reference  foo . `foo.bar.baz.mod`/SuchNestedMuchWow#
+#     ^^^ reference  snapshot-util 0.1 foo/__init__:
+#         ^^^ reference  snapshot-util 0.1 `foo.bar`/__init__:
+#                 ^^^ reference  snapshot-util 0.1 `foo.bar.baz.mod`/__init__:
+#                     ^^^^^^^^^^^^^^^^^ reference  snapshot-util 0.1 `foo.bar.baz.mod`/SuchNestedMuchWow#
 

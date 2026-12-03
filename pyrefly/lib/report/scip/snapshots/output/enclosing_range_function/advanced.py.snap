@@ -16,19 +16,19 @@ def decorator(func):
 #                ^^^^ definition  snapshot-util 0.1 advanced/decorator().wrapper().(args)
 #                        ^^^^^^ definition  snapshot-util 0.1 advanced/decorator().wrapper().(kwargs)
         return func(*args, **kwargs)
-#              ^^^^ reference  advanced . advanced/decorator().(func)
-#                    ^^^^ reference  advanced . advanced/decorator().wrapper().(args)
-#                            ^^^^^^ reference  advanced . advanced/decorator().wrapper().(kwargs)
+#              ^^^^ reference  snapshot-util 0.1 advanced/decorator().(func)
+#                    ^^^^ reference  snapshot-util 0.1 advanced/decorator().wrapper().(args)
+#                            ^^^^^^ reference  snapshot-util 0.1 advanced/decorator().wrapper().(kwargs)
 #   ^ end enclosing_range scip-python python snapshot-util 0.1 advanced/decorator().wrapper().
 
     return wrapper
-#          ^^^^^^^ reference  advanced . advanced/decorator().wrapper().
+#          ^^^^^^^ reference  snapshot-util 0.1 advanced/decorator().wrapper().
 # < end enclosing_range scip-python python snapshot-util 0.1 advanced/decorator().
 
 
 # < start enclosing_range scip-python python snapshot-util 0.1 advanced/func().
 @decorator
-#^^^^^^^^^ reference  advanced . advanced/decorator().
+#^^^^^^^^^ reference  snapshot-util 0.1 advanced/decorator().
 def func(x: float) -> float:
 #   ^^^^ definition  snapshot-util 0.1 advanced/func().
 #        ^ definition  snapshot-util 0.1 advanced/func().(x)
@@ -36,7 +36,7 @@ def func(x: float) -> float:
 #                     ^^^^^ reference  python-stdlib 3.13 builtins/float#
     test = x
 #   ^^^^ definition local 0
-#          ^ reference  advanced . advanced/func().(x)
+#          ^ reference  snapshot-util 0.1 advanced/func().(x)
 
     return test
 #          ^^^^ reference local 0

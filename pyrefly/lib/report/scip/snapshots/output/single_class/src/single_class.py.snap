@@ -32,15 +32,15 @@ class ExampleClass:
 #       ^^^^^^^ definition local 0
 
         self.a = a
-#       ^^^^ reference  single_class . single_class/ExampleClass#__init__().(self)
-#            ^ reference  single_class . single_class/ExampleClass#a.
-#                ^ reference  single_class . single_class/ExampleClass#__init__().(a)
+#       ^^^^ reference  snapshot-util 0.1 single_class/ExampleClass#__init__().(self)
+#            ^ reference  snapshot-util 0.1 single_class/ExampleClass#a.
+#                ^ reference  snapshot-util 0.1 single_class/ExampleClass#__init__().(a)
         self.b = b
-#       ^^^^ reference  single_class . single_class/ExampleClass#__init__().(self)
-#            ^ reference  single_class . single_class/ExampleClass#b.
-#                ^ reference  single_class . single_class/ExampleClass#__init__().(b)
+#       ^^^^ reference  snapshot-util 0.1 single_class/ExampleClass#__init__().(self)
+#            ^ reference  snapshot-util 0.1 single_class/ExampleClass#b.
+#                ^ reference  snapshot-util 0.1 single_class/ExampleClass#__init__().(b)
         self.c = "hello" + local_c
-#       ^^^^ reference  single_class . single_class/ExampleClass#__init__().(self)
-#            ^ reference  single_class . single_class/ExampleClass#c.
+#       ^^^^ reference  snapshot-util 0.1 single_class/ExampleClass#__init__().(self)
+#            ^ reference  snapshot-util 0.1 single_class/ExampleClass#c.
 #                          ^^^^^^^ reference local 0
 

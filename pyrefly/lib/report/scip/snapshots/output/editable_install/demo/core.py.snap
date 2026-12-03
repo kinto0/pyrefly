@@ -12,5 +12,5 @@ def greet(name: str) -> str:
 #               ^^^ reference  python-stdlib 3.13 builtins/str#
 #                       ^^^ reference  python-stdlib 3.13 builtins/str#
     return "hello " + name
-#                     ^^^^ reference  demo-pkg 0.1.0 `demo.core`/greet().(name)
+#                     ^^^^ reference  demo-pkg 0.2.0 `demo.core`/greet().(name)
 

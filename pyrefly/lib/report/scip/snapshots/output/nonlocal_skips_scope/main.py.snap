@@ -22,9 +22,9 @@ def outer():
 #                  ^ reference local 0
 
         return inner
-#              ^^^^^ reference  main . main/outer().middle().inner().
+#              ^^^^^ reference  snapshot-util 0.1 main/outer().middle().inner().
 
     return x, middle
 #          ^ reference local 0
-#             ^^^^^^ reference  main . main/outer().middle().
+#             ^^^^^^ reference  snapshot-util 0.1 main/outer().middle().
 

@@ -1352,7 +1352,7 @@ impl ConfigFile {
     /// Site-package paths that should be excluded from the project check: every
     /// configured and interpreter-provided site-package path, except the PEP 610
     /// editable roots, which stay eligible so their sources are still checked.
-    fn site_package_path_excluding_editable(&self) -> impl Iterator<Item = &PathBuf> + Clone {
+    pub fn site_package_path_excluding_editable(&self) -> impl Iterator<Item = &PathBuf> + Clone {
         // we can use unwrap here, because the value in the root config must
         // be set in `ConfigFile::configure()`.
         self.python_environment
