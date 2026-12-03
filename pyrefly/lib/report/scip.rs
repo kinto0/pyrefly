@@ -1136,7 +1136,10 @@ mod tests {
                 env.sys_info(),
             ));
         }
-        let env = env.with_site_package_paths(vec![site_packages, snapshots.join("site-packages")]);
+        // As with `pip install -e`, the interpreter reports the project root as an editable root.
+        let env = env
+            .with_site_package_paths(vec![site_packages, snapshots.join("site-packages")])
+            .with_editable_paths(vec![input_dir.clone()]);
         let state = State::new(env.config_finder(), TEST_THREAD_COUNT);
         let mut transaction = state.new_transaction(Require::Exports, None);
         let scip = ScipWriter::new(
@@ -1277,9 +1280,15 @@ mod tests {
             .into_iter()
             .map(|x| x.symbol)
             .collect();
+        // TODO(#5869): the project's own symbols should not be external.
         assert_eq!(
             symbols,
             [
+                "scip-python python class_nohint . class_nohint/Example#__init__().(in_val)",
+                "scip-python python class_nohint . class_nohint/Example#__init__().(self)",
+                "scip-python python class_nohint . class_nohint/Example#something().(self)",
+                "scip-python python class_nohint . class_nohint/Example#x.",
+                "scip-python python class_nohint . class_nohint/Example#y.",
                 "scip-python python python-stdlib 3.13 builtins/int#",
                 "scip-python python python-stdlib 3.13 builtins/print().",
             ]
@@ -1303,6 +1312,7 @@ mod tests {
         class_nohint,
         comprehensions,
         dunder_vars,
+        editable_install,
         empty_project_name_version,
         enclosing_range_class,
         enclosing_range_function,

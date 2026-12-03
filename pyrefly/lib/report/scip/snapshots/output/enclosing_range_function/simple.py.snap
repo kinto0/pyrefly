@@ -11,6 +11,6 @@ def simple(x):
 #   ^^^^^^ definition  snapshot-util 0.1 simple/simple().
 #          ^ definition  snapshot-util 0.1 simple/simple().(x)
     return x
-#          ^ reference  snapshot-util 0.1 simple/simple().(x)
+#          ^ reference  simple . simple/simple().(x)
 # < end enclosing_range scip-python python snapshot-util 0.1 simple/simple().
 

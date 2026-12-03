@@ -11,8 +11,8 @@ import unittest
 #      ^^^^^^^^ reference  python-stdlib 3.13 unittest/__init__:
 
 from shapes import area
-#    ^^^^^^ reference  snapshot-util 0.1 shapes/__init__:
-#                  ^^^^ reference  snapshot-util 0.1 shapes/area().
+#    ^^^^^^ reference  shapes . shapes/__init__:
+#                  ^^^^ reference  shapes . shapes/area().
 
 
 class ShapesCase(unittest.TestCase):
@@ -30,12 +30,12 @@ class ShapesCase(unittest.TestCase):
 #                                                  ^^^^^^^^ definition test  snapshot-util 0.1 shapes_cases/ShapesCase#assert_area().(expected)
 #                                                            ^^^ reference test  python-stdlib 3.13 builtins/int#
         self.assertEqual(area(width, height), expected)
-#       ^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#assert_area().(self)
+#       ^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#assert_area().(self)
 #            ^^^^^^^^^^^ reference test  python-stdlib 3.13 `unittest.case`/TestCase#assertEqual().
-#                        ^^^^ reference test  snapshot-util 0.1 shapes/area().
-#                             ^^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#assert_area().(width)
-#                                    ^^^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#assert_area().(height)
-#                                             ^^^^^^^^ reference test  snapshot-util 0.1 shapes_cases/ShapesCase#assert_area().(expected)
+#                        ^^^^ reference test  shapes . shapes/area().
+#                             ^^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#assert_area().(width)
+#                                    ^^^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#assert_area().(height)
+#                                             ^^^^^^^^ reference test  shapes_cases . shapes_cases/ShapesCase#assert_area().(expected)
 
 
 class TestNotACase:

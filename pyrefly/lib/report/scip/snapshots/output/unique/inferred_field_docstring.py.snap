@@ -61,10 +61,16 @@ class ClassWithInferredField:
 #                                     > ```  
 #                                     > 4
         self.b = b
-#       ^^^^ reference  snapshot-util 0.1 inferred_field_docstring/ClassWithInferredField#__init__().(self)
+#       ^^^^ reference  inferred_field_docstring . inferred_field_docstring/ClassWithInferredField#__init__().(self)
+#       external documentation ```python
+#                   > (parameter) self: Self@ClassWithInferred...
+#                   > ```
 #            ^ definition  snapshot-util 0.1 inferred_field_docstring/ClassWithInferredField#b.
 #            documentation ```python
 #                        > (attribute) b: int
 #                        > ```
-#                ^ reference  snapshot-util 0.1 inferred_field_docstring/ClassWithInferredField#__init__().(b)
+#                ^ reference  inferred_field_docstring . inferred_field_docstring/ClassWithInferredField#__init__().(b)
+#                external documentation ```python
+#                            > (parameter) b: int
+#                            > ```
 

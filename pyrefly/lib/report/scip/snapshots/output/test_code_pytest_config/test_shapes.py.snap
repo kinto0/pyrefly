@@ -16,6 +16,6 @@ def area(width: int, height: int) -> int:
 #                            ^^^ reference  python-stdlib 3.13 builtins/int#
 #                                    ^^^ reference  python-stdlib 3.13 builtins/int#
     return width * height
-#          ^^^^^ reference  snapshot-util 0.1 test_shapes/area().(width)
-#                  ^^^^^^ reference  snapshot-util 0.1 test_shapes/area().(height)
+#          ^^^^^ reference  test_shapes . test_shapes/area().(width)
+#                  ^^^^^^ reference  test_shapes . test_shapes/area().(height)
 

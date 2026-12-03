@@ -7,8 +7,8 @@
 
 # pytest collects tests from this module, so all of it is test code.
 from shapes import area
-#    ^^^^^^ reference test  snapshot-util 0.1 shapes/__init__:
-#                  ^^^^ reference test  snapshot-util 0.1 shapes/area().
+#    ^^^^^^ reference test  shapes . shapes/__init__:
+#                  ^^^^ reference test  shapes . shapes/area().
 
 
 def make_square(side: int) -> tuple[int, int]:
@@ -19,8 +19,8 @@ def make_square(side: int) -> tuple[int, int]:
 #                                   ^^^ reference test  python-stdlib 3.13 builtins/int#
 #                                        ^^^ reference test  python-stdlib 3.13 builtins/int#
     return side, side
-#          ^^^^ reference test  snapshot-util 0.1 test_shapes/make_square().(side)
-#                ^^^^ reference test  snapshot-util 0.1 test_shapes/make_square().(side)
+#          ^^^^ reference test  test_shapes . test_shapes/make_square().(side)
+#                ^^^^ reference test  test_shapes . test_shapes/make_square().(side)
 
 
 def test_area(side: int) -> None:
@@ -28,9 +28,9 @@ def test_area(side: int) -> None:
 #             ^^^^ definition test  snapshot-util 0.1 test_shapes/test_area().(side)
 #                   ^^^ reference test  python-stdlib 3.13 builtins/int#
     assert area(*make_square(side)) == side * side
-#          ^^^^ reference test  snapshot-util 0.1 shapes/area().
-#                ^^^^^^^^^^^ reference test  snapshot-util 0.1 test_shapes/make_square().
-#                            ^^^^ reference test  snapshot-util 0.1 test_shapes/test_area().(side)
-#                                      ^^^^ reference test  snapshot-util 0.1 test_shapes/test_area().(side)
-#                                             ^^^^ reference test  snapshot-util 0.1 test_shapes/test_area().(side)
+#          ^^^^ reference test  shapes . shapes/area().
+#                ^^^^^^^^^^^ reference test  test_shapes . test_shapes/make_square().
+#                            ^^^^ reference test  test_shapes . test_shapes/test_area().(side)
+#                                      ^^^^ reference test  test_shapes . test_shapes/test_area().(side)
+#                                             ^^^^ reference test  test_shapes . test_shapes/test_area().(side)
 
