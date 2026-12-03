@@ -434,6 +434,9 @@ pub enum ErrorKind {
     OrderedDataclassInheritance,
     /// An error related to parsing or syntax.
     ParseError,
+    /// A returned value is assignable to a fully static declared return type only through an
+    /// `Any` nested inside its type, such as `list[Any]`.
+    PartiallyAnyReturn,
     /// A value whose type is not itself `Any` but contains an implicit `Any`,
     /// such as `list[Unknown]` or `Unknown | None`.
     PartiallyUnknownType,
@@ -788,6 +791,7 @@ impl ErrorKind {
             ErrorKind::UnknownFromError => Severity::Ignore,
             ErrorKind::UnknownReturnType => Severity::Ignore,
             ErrorKind::UnknownVariableType => Severity::Ignore,
+            ErrorKind::PartiallyAnyReturn => Severity::Ignore,
             ErrorKind::PartiallyUnknownType => Severity::Ignore,
             ErrorKind::UnnecessaryComparison => Severity::Warn,
             ErrorKind::UnnecessaryTypeConversion => Severity::Warn,

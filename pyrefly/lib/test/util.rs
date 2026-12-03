@@ -312,6 +312,7 @@ pub struct TestEnv {
     no_any_return_error: bool,
     no_any_return_explicit_error: bool,
     no_any_return_implicit_error: bool,
+    partially_any_return_error: bool,
     implicit_any_lambda_error: bool,
     unnecessary_type_var_error: bool,
     deprecated_error: bool,
@@ -407,6 +408,7 @@ impl TestEnv {
             no_any_return_error: false,
             no_any_return_explicit_error: false,
             no_any_return_implicit_error: false,
+            partially_any_return_error: false,
             implicit_any_lambda_error: false,
             unnecessary_type_var_error: false,
             deprecated_error: false,
@@ -805,6 +807,11 @@ impl TestEnv {
         self
     }
 
+    pub fn enable_partially_any_return_error(mut self) -> Self {
+        self.partially_any_return_error = true;
+        self
+    }
+
     pub fn enable_implicit_any_lambda_error(mut self) -> Self {
         self.implicit_any_lambda_error = true;
         self
@@ -1114,6 +1121,9 @@ impl TestEnv {
         }
         if self.no_any_return_implicit_error {
             errors.set_error_severity(ErrorKind::NoAnyReturnImplicit, Severity::Error);
+        }
+        if self.partially_any_return_error {
+            errors.set_error_severity(ErrorKind::PartiallyAnyReturn, Severity::Error);
         }
         if self.non_exhaustive_match_open_type_error {
             errors.set_error_severity(ErrorKind::NonExhaustiveMatchOpenType, Severity::Error);

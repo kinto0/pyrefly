@@ -1539,15 +1539,88 @@ def f() -> int:
 );
 
 testcase!(
-    bug = "A return that is assignable only through a nested `Any` is not reported",
-    test_unsound_return_partial_any,
-    crate::test::util::TestEnv::new().enable_no_any_return_error(),
+    test_partially_any_return_list,
+    crate::test::util::TestEnv::new().enable_partially_any_return_error(),
     r#"
 from typing import Any
 
 def get_rows() -> list[Any]: ...
 
 def usernames() -> list[str]:
+    return get_rows()  # E: Returned type `list[Any]` contains `Any`, so it is not fully checked against declared return type `list[str]`
+"#,
+);
+
+testcase!(
+    test_partially_any_return_nested,
+    crate::test::util::TestEnv::new().enable_partially_any_return_error(),
+    r#"
+from typing import Any, Callable, Generator
+
+def get_rows() -> list[Any]: ...
+
+def g(x: Callable[..., int]) -> Callable[[int], int]:
+    return x  # E: Returned type `(...) -> int` contains `Any`, so it is not fully checked against declared return type `(int) -> int`
+
+def h() -> Generator[int, None, list[str]]:
+    yield 1
+    return get_rows()  # E: Returned type `list[Any]` contains `Any`, so it is not fully checked against declared return type `list[str]`
+
+def k(x: Any) -> tuple[bool, bytes]:
+    return (False, x)  # E: Returned type `tuple[Literal[False], Any]` contains `Any`, so it is not fully checked against declared return type `tuple[bool, bytes]`
+"#,
+);
+
+testcase!(
+    test_partially_any_return_no_error,
+    crate::test::util::TestEnv::new().enable_partially_any_return_error(),
+    r#"
+from typing import Any, TypeIs
+
+def get_any() -> Any: ...
+def get_rows() -> list[Any]: ...
+
+# A top-level `Any`, alone or in a union, is left to `no-any-return`.
+def top(x: Any) -> int:
+    return x
+
+def top_union(x: bytes | Any) -> bytes:
+    return x
+
+def is_int_any(x: Any) -> TypeIs[int]:
+    return x
+
+# A declared type that contains `Any` is not checked.
+def f1() -> list[Any]:
+    return get_any()
+
+def f2() -> int | Any:
+    return get_any()
+
+# Every materialization of `list[Any]` is a subtype of `object`.
+def f3() -> object:
+    return get_rows()
+
+def f4() -> list[int] | object:
+    return get_rows()
+
+# A return type without `Any` is a subtype of the declared type.
+def f5() -> list[int]:
+    return [1]
+
+def is_int(x: object) -> TypeIs[int]:
+    return isinstance(x, int)
+
+# A return that is not assignable is reported only as `bad-return`.
+def f6() -> list[int]:
+    return [""]  # E: `list[str]` is not assignable to declared return type `list[int]`
+
+# An `Any` from error recovery is not reported again.
+def f7() -> list[int]:
+    return [undefined]  # E: Could not find name `undefined`
+
+# Unannotated functions are not checked.
+def f8():
     return get_rows()
 "#,
 );
