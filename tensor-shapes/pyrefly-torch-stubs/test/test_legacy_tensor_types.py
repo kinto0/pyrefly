@@ -6,7 +6,7 @@
 from typing import assert_type
 
 import torch
-from shape_extensions import assert_shape, IntTuple
+from shape_extensions import assert_shape
 from torch import Tensor
 
 
@@ -29,21 +29,18 @@ def test_legacy_constructors() -> None:
     assert tuple(from_size.shape) == (2, 3)
 
 
-# TODO: BUG: Torch defines these legacy classes in `torch._C`, but the overlay
-# does not re-export them.
 def test_remaining_legacy_constructors() -> None:
     tensors = {
-        torch.uint8: torch.ByteTensor([1, 2]),  # E: No attribute `ByteTensor`
-        torch.int8: torch.CharTensor([1, 2]),  # E: No attribute `CharTensor`
-        torch.int16: torch.ShortTensor([1, 2]),  # E: No attribute `ShortTensor`
-        torch.int32: torch.IntTensor([1, 2]),  # E: No attribute `IntTensor`
-        torch.float16: torch.HalfTensor([1, 2]),  # E: No attribute `HalfTensor`
-        # E: No attribute `BFloat16Tensor`
+        torch.uint8: torch.ByteTensor([1, 2]),
+        torch.int8: torch.CharTensor([1, 2]),
+        torch.int16: torch.ShortTensor([1, 2]),
+        torch.int32: torch.IntTensor([1, 2]),
+        torch.float16: torch.HalfTensor([1, 2]),
         torch.bfloat16: torch.BFloat16Tensor([1, 2]),
-        torch.float64: torch.DoubleTensor([1, 2]),  # E: No attribute `DoubleTensor`
+        torch.float64: torch.DoubleTensor([1, 2]),
     }
     for dtype, tensor in tensors.items():
-        assert_shape(tensor.shape, IntTuple, runtime=(2,))
+        assert_shape(tensor.shape, (2,))
         assert tensor.dtype == dtype
         assert type(tensor) is torch.Tensor
 
