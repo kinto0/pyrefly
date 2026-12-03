@@ -4007,6 +4007,31 @@ x: "list[Box]"
     );
 }
 
+// Bug: a string inside a string annotation is also a forward reference, so `Box` should get a
+// class token.
+#[test]
+fn nested_string_annotation_test() {
+    let code = r#"
+class Box: ...
+x: "list['Box']"
+"#;
+    let tokens: Vec<_> = decoded_semantic_tokens(code, true, None)
+        .into_iter()
+        .filter(|(line, ..)| *line == 2)
+        .map(|(_, _, text, token_type)| format!("{text}: {token_type}"))
+        .collect();
+    assert_eq!(
+        tokens,
+        [
+            "x: variable",
+            ":: operator",
+            "\": string",
+            "list: class",
+            "['Box']\": string",
+        ]
+    );
+}
+
 // A dictionary key in a type position is a field name, not a forward reference, so it gets no
 // token.
 #[test]
