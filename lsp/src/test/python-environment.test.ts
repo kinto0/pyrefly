@@ -46,7 +46,6 @@ suite('PythonEnvironment', () => {
   test('Python Environments extension that exports no API', async () => {
     PythonEnvironments.api = async () => undefined as never;
     const env = new PythonEnvironment(context);
-    // BUG: this should fall back to the Python extension and return `fallback`.
-    await assert.rejects(env.getInterpreterPath(), TypeError);
+    assert.strictEqual(await env.getInterpreterPath(), fallback);
   });
 });

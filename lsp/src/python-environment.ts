@@ -36,9 +36,13 @@ export class PythonEnvironment {
   }
 
   private async tryResolveProvider(): Promise<InterpreterProvider | undefined> {
-    // Prefer vscode-python-environments if available
+    // Prefer vscode-python-environments if available. An old version can be
+    // installed but export no API, and then we fall back to ms-python.python.
     try {
       const api = await PythonEnvironments.api();
+      if (api === undefined) {
+        throw new Error('Python Environments extension exports no API');
+      }
       return {
         async getPath(uri?: vscode.Uri) {
           const env = await api.getEnvironment(uri);
