@@ -23,6 +23,8 @@ from typing import cast, NotRequired, TypedDict
 from resolved_compat import (
     ordinary_contract,
     sample_calls,
+    samples,
+    scalar_annotation,
     structural_witnesses,
     Symbol,
     Verdict,
@@ -75,12 +77,15 @@ class ModuleAudit(TypedDict):
     upstream_wildcard_names: int
     wildcard_complete: bool
     gaps: list[ExportGap]
+    shared_public_names: list[str]
+    symbol_outcomes: dict[str, int]
 
 
 @dataclass(frozen=True)
 class Target:
     module: str
     name: str
+    class_access: bool = False
 
     @property
     def id(self) -> str:
@@ -93,7 +98,7 @@ class Target:
         ):
             raise ValueError(f"Invalid target: {self.id}")
         owner, dot, member = self.name.rpartition(".")
-        if not dot:
+        if not dot or self.class_access:
             return "", f"_api.{self.name}"
         return f"{receiver}: _api.{owner}\n", f"{receiver}.{member}"
 
@@ -259,6 +264,7 @@ TYPED_ERRORS: frozenset[str] = (
             "bad-assignment",
             "bad-return",
             "bad-specialization",
+            "read-only",
             "not-callable",
         }
     )
@@ -292,6 +298,13 @@ def suggested_probes(target: Target, old: Symbol, new: Symbol) -> list[Probe]:
     if new["kind"] == "unresolved":
         return [generated_probe(target, Witness("missing", expression))]
     forms = structural_witnesses(old, new, expression)
+    if (scalar := old.get("ordinary_value")) and (
+        annotation := scalar_annotation(scalar)
+    ):
+        if scalar != new.get("ordinary_value"):
+            forms.append(Witness("result", f"_result: {annotation} = {expression}"))
+        if "." in target.name and (values := samples(annotation)):
+            forms.append(Witness("result", f"{expression} = {values[0]}"))
     formulas_are_ordinary = all(o.get("ordinary", False) for o in new["signatures"])
     typed = (
         w
@@ -331,7 +344,15 @@ def evaluate(
         path = config.parent / f"witness_{index}.py"
         path.write_text(probe.source, encoding="utf-8")
         paths.append(path)
-    baseline, overlay = (check_probes(pyrefly, env, paths, config) for env in envs)
+
+    def check_in_batches(env: Environment) -> list[list[Diagnostic]]:
+        return [
+            group
+            for start in range(0, len(paths), 512)
+            for group in check_probes(pyrefly, env, paths[start : start + 512], config)
+        ]
+
+    baseline, overlay = (check_in_batches(env) for env in envs)
     for probe, old, new in zip(probes, baseline, overlay, strict=True):
         finding = findings[probe.target]
         disproved = rejected(probe, old, new)
@@ -465,7 +486,55 @@ def audit_module(
         "wildcard_complete": old_exports["wildcard_complete"]
         and new_exports["wildcard_complete"],
         "gaps": gaps,
+        "shared_public_names": sorted(
+            name
+            for name, entry in old_exports["direct"].items()
+            if entry["public"]
+            and name in new_exports["direct"]
+            and new_exports["direct"][name]["public"]
+        ),
+        "symbol_outcomes": {},
     }
+
+
+def discover_targets(
+    pyrefly: str, upstream: Environment, module: str, audit: ModuleAudit, config: Path
+) -> list[Target]:
+    exports = [
+        Target(module, name)
+        for name in audit["shared_public_names"]
+        if name.isidentifier() and not keyword.iskeyword(name)
+    ]
+    if not exports:
+        return []
+    source = config.parent / "surface.py"
+    source.write_text(inventory_source(module, exports), encoding="utf-8")
+    data = inventory(pyrefly, upstream, source, config)
+    validate_audit_origins(module, (data,), (audit["upstream_origin"],))
+    members = [
+        Target(module, f"{target.name}.{name}", class_access=info["class_var"])
+        for index, target in enumerate(exports)
+        for name, info in data["symbols"][f"api_{index}"].get("members", {}).items()
+        if name.isidentifier()
+        and not keyword.iskeyword(name)
+        and (not name.startswith("_") or name.startswith("__") and name.endswith("__"))
+        and name not in {"__init__", "__new__"}
+    ]
+    return [*exports, *members]
+
+
+def validate_audit_origins(
+    module: str, inventories: Sequence[Inventory], expected_paths: Sequence[str]
+) -> list[str]:
+    paths = []
+    for data, expected in zip(inventories, expected_paths, strict=True):
+        origin = data["imports"].get("_api")
+        if origin is None or Path(origin).resolve() != Path(expected).resolve():
+            raise ValueError(
+                f"{module}: expected {expected!r}, got {origin!r} during symbol comparison"
+            )
+        paths.append(origin)
+    return paths
 
 
 def compare(
@@ -476,6 +545,7 @@ def compare(
     tmp: Path,
     *,
     modules: Sequence[str] = (),
+    exports_only: bool = False,
 ) -> dict[str, object]:
     config = tmp / "pyrefly.toml"
     config.touch()
@@ -483,8 +553,21 @@ def compare(
         module: audit_module(pyrefly, envs, module, config)
         for module in dict.fromkeys(modules)
     }
+    if not exports_only:
+        # Preserve explicit targets, but use the discovered access style for
+        # overlapping names (in particular, ClassVars).
+        discovered = {
+            target.id: target
+            for module, audit in audits.items()
+            for target in discover_targets(pyrefly, envs[0], module, audit, config)
+        }
+        targets = list(
+            {**{target.id: target for target in targets}, **discovered}.values()
+        )
+    curated_by_name: dict[str, list[Probe]] = {}
+    for probe in curated:
+        curated_by_name.setdefault(probe.target.id, []).append(probe)
     findings = {target: Finding() for target in targets}
-    all_probes = []
     origins = {}
     facts = {}
     for module in sorted({target.module for target in targets}):
@@ -492,12 +575,21 @@ def compare(
         source = tmp / "surface.py"
         source.write_text(inventory_source(module, group), encoding="utf-8")
         upstream, overlay = (inventory(pyrefly, env, source, config) for env in envs)
-        origins[module] = [
-            validate_origin(data, env, side)
-            for data, env, side in zip(
-                (upstream, overlay), envs, ("upstream", "overlay"), strict=True
+        origins[module] = (
+            [
+                validate_origin(data, env, side)
+                for data, env, side in zip(
+                    (upstream, overlay), envs, ("upstream", "overlay"), strict=True
+                )
+            ]
+            if module not in audits
+            else validate_audit_origins(
+                module,
+                (upstream, overlay),
+                (audits[module]["upstream_origin"], audits[module]["overlay_origin"]),
             )
-        ]
+        )
+        all_probes = []
         for index, target in enumerate(group):
             old, new = (data["symbols"][f"api_{index}"] for data in (upstream, overlay))
             facts[target.id] = {"upstream": old, "overlay": new}
@@ -505,10 +597,17 @@ def compare(
                 all_probes.append(proof)
             all_probes.extend(suggested_probes(target, old, new))
             if old["kind"] != "unresolved":
-                all_probes.extend(probe for probe in curated if probe.target == target)
+                all_probes.extend(
+                    Probe(target, probe.kind, probe.source, probe.line)
+                    for probe in curated_by_name.get(target.id, [])
+                )
             else:
                 findings[target].reason = "the upstream symbol could not be resolved"
-    evaluate(pyrefly, envs, all_probes, config, findings)
+        evaluate(pyrefly, envs, all_probes, config, findings)
+    for target, finding in findings.items():
+        if (audit := audits.get(target.module)) is not None:
+            counts = audit["symbol_outcomes"]
+            counts[finding.verdict] = counts.get(finding.verdict, 0) + 1
     return {
         "schema_version": 1,
         "origins": origins,
@@ -565,7 +664,12 @@ def main() -> int:
         "--module",
         action="append",
         default=[],
-        help="audit a module's public names and re-exports; repeat to audit several",
+        help="audit a module’s public names and resolved types; repeat to audit several",
+    )
+    parser.add_argument(
+        "--exports-only",
+        action="store_true",
+        help="skip automatic signature and member comparison",
     )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -592,6 +696,7 @@ def main() -> int:
                 probes,
                 Path(tmp),
                 modules=args.module,
+                exports_only=args.exports_only,
             )
         report["pyrefly"] = subprocess.check_output(
             [pyrefly, "--version"], text=True, timeout=15
@@ -604,8 +709,8 @@ def main() -> int:
         report["outcomes"]
         if not args.module
         else {
-            "modules": report["module_outcomes"],
-            "selected_symbols": report["outcomes"],
+            "export_gaps": report["module_outcomes"],
+            "symbols": report["outcomes"],
         }
     )
     print(json.dumps(summary, sort_keys=True), file=sys.stderr)

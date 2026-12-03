@@ -63,6 +63,10 @@ are non-generic builtin scalars (`bool`, `bytes`, `complex`, `float`, `int`, `ob
 `None`, including transparent aliases normalized to those types. Retained alias wrappers,
 unions, literals, gradual types, and shape types outside that resolved fragment are not
 certified. Type strings are display evidence, not a general machine-readable type model.
+A resolved class declaration also reports `members`, a map of declared and
+inherited member names (excluding `object`), with a `class_var` flag. Resolve a
+member via a separate assignment to obtain its bound type. For a resolved
+builtin scalar or `None` value, `ordinary_value` gives its canonical type name.
 With `--exports`, the query additionally includes an `exports` map keyed by import alias.
 For each resolved import, `direct` maps names to public status and re-export source, and
 `wildcard` lists the names available through `from module import *`. `wildcard_complete`

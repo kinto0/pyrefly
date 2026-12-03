@@ -8,6 +8,7 @@
 //! A structural inventory of explicit client expressions, without compatibility policy.
 
 use std::collections::BTreeMap;
+use std::iter;
 use std::path::PathBuf;
 
 use anyhow::Context as _;
@@ -106,6 +107,10 @@ enum SymbolKind {
 struct Symbol {
     kind: SymbolKind,
     signatures: Vec<Signature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    members: Option<BTreeMap<String, Member>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ordinary_value: Option<String>,
     #[serde(rename = "type")]
     ty: String,
 }
@@ -198,11 +203,18 @@ fn ordinary_type(ty: &Type) -> bool {
     }
 }
 
+#[derive(Serialize)]
+struct Member {
+    class_var: bool,
+}
+
 fn symbol(transaction: &Transaction, handle: &Handle, ty: Option<Type>) -> Symbol {
     let Some(ty) = ty else {
         return Symbol {
             kind: SymbolKind::Unresolved,
             signatures: Vec::new(),
+            members: None,
+            ordinary_value: None,
             ty: String::new(),
         };
     };
@@ -212,9 +224,33 @@ fn symbol(transaction: &Transaction, handle: &Handle, ty: Option<Type>) -> Symbo
         return Symbol {
             kind: SymbolKind::Unresolved,
             signatures: Vec::new(),
+            members: None,
+            ordinary_value: None,
             ty: display,
         };
     }
+    let members = if let Type::ClassDef(class) = &ty {
+        transaction.ad_hoc_solve(handle, "api_class_members", |solver| {
+            let mut members = BTreeMap::new();
+            for base in iter::once(class).chain(
+                solver
+                    .get_mro_for_class(class)
+                    .ancestors_no_object()
+                    .iter()
+                    .map(|base| base.class_object()),
+            ) {
+                for (name, field) in solver.get_class_field_map(base) {
+                    members.entry(name.to_string()).or_insert_with(|| Member {
+                        class_var: field.is_class_var(),
+                    });
+                }
+            }
+            members
+        })
+    } else {
+        None
+    };
+    let ordinary_value = ordinary_type(&ty).then(|| display.clone());
     let callable = transaction.coerce_type_to_callable(handle, ty);
     // Binding may specialize away a method's type parameters. Do not certify that as a
     // monomorphic declaration, even if the resulting types happen to be ordinary.
@@ -233,6 +269,8 @@ fn symbol(transaction: &Transaction, handle: &Handle, ty: Option<Type>) -> Symbo
         return Symbol {
             kind: SymbolKind::Unresolved,
             signatures: Vec::new(),
+            members: None,
+            ordinary_value: None,
             ty: display,
         };
     };
@@ -281,6 +319,8 @@ fn symbol(transaction: &Transaction, handle: &Handle, ty: Option<Type>) -> Symbo
     Symbol {
         kind,
         signatures,
+        members,
+        ordinary_value,
         ty: display,
     }
 }
@@ -593,7 +633,14 @@ def alias(x: Alias) -> None: ...
             "import library as _api\nreceiver: _api.Child\napi_class = _api.Child\napi_size = receiver.size\napi_method = receiver.method\n",
             &[],
         ).unwrap();
-        assert_eq!(result["symbols"]["api_size"]["type"], "int");
+        let symbols = &result["symbols"];
+        assert_eq!(symbols["api_size"]["type"], "int");
+        assert_eq!(symbols["api_size"]["ordinary_value"], "int");
+        assert_eq!(
+            symbols["api_class"]["members"]["method"]["class_var"],
+            false
+        );
+        assert_eq!(symbols["api_class"]["members"]["size"]["class_var"], false);
         assert_eq!(
             result["symbols"]["api_method"]["signatures"][0]["return_type"],
             "str"

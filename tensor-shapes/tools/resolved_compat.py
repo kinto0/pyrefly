@@ -30,10 +30,16 @@ class Overload(TypedDict):
     parameter_list_kind: NotRequired[str]
 
 
+class Member(TypedDict):
+    class_var: bool
+
+
 class Symbol(TypedDict):
     kind: str
     type: str
     signatures: list[Overload]
+    members: NotRequired[dict[str, Member]]
+    ordinary_value: NotRequired[str]
 
 
 Verdict = Literal["good", "bad", "ambiguous"]

@@ -119,3 +119,69 @@ class CompatibilityIntegrationTest(unittest.TestCase):
         )
         self.assertTrue(audits["sample.detail"]["uses_upstream_fallback"])
         self.assertEqual(audits["sample.detail"]["gaps"], [])
+
+    def test_module_discovers_callable_and_inherited_members_by_default(self) -> None:
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            base, overlay = root / "base", root / "overlay"
+            original, shaped = base / "sample", overlay / "sample-stubs"
+            for package in (original, shaped):
+                package.mkdir(parents=True)
+            (original / "py.typed").touch()
+            (shaped / "py.typed").write_text("partial\n", encoding="utf-8")
+            (original / "__init__.pyi").write_text(
+                "from typing import ClassVar\n"
+                "def f(x: int, *, axis: int = ...) -> int: ...\n"
+                "def unchanged(x: str) -> int: ...\n"
+                "class _Base:\n"
+                "    def method(self, *, flag: bool = ...) -> str: ...\n"
+                "    vanished: int\n"
+                "    version: ClassVar[int]\n"
+                "    @property\n    def size(self) -> int: ...\n"
+                "class Child(_Base): ...\n",
+                encoding="utf-8",
+            )
+            (shaped / "__init__.pyi").write_text(
+                "def f(x: int) -> int: ...\n"
+                "def unchanged(x: str) -> int: ...\n"
+                "class Child:\n"
+                "    def method(self) -> str: ...\n"
+                "    @property\n    def size(self) -> str: ...\n",
+                encoding="utf-8",
+            )
+            envs = (
+                Environment("3.12", (base,), base),
+                Environment("3.12", (overlay, base), overlay),
+            )
+            report = compare(
+                os.environ["STUB_COMPAT_PYREFLY"],
+                envs,
+                [],
+                [],
+                root,
+                modules=["sample"],
+            )
+            only_exports = compare(
+                os.environ["STUB_COMPAT_PYREFLY"],
+                envs,
+                [],
+                [],
+                root,
+                modules=["sample"],
+                exports_only=True,
+            )
+        self.assertEqual(only_exports["symbols"], {})
+        results = cast(dict[str, dict[str, object]], report["symbols"])
+        self.assertEqual(results["sample.unchanged"]["verdict"], "good")
+        for name in (
+            "f",
+            "Child.method",
+            "Child.vanished",
+            "Child.version",
+            "Child.size",
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(results[f"sample.{name}"]["verdict"], "bad")
+        self.assertIn(
+            "_api.Child.version", str(results["sample.Child.version"]["witnesses"])
+        )

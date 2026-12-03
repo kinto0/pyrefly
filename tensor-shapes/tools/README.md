@@ -20,8 +20,13 @@ Each module report separates missing definitions, missing re-exports, names
 that are still accessible but no longer public, and losses from `import *`.
 Reports include the resolved paths (including upstream fallback) and a small
 repro plus diagnostics for each candidate. An unresolved `__all__` is not
-scored for wildcard losses. Module mode does not enumerate class members or
-compare every signature.
+scored for wildcard losses. By default, the audit also compares shared public
+symbols and discovers public members of exported classes, including inherited
+members and protocol dunders. It checks callable signatures and looks for
+incompatible reads or writes of scalar attributes. Unsupported contracts are
+reported as ambiguous; constructor contracts, synthesized members, and nested
+classes are not recursively inventoried. Use `--exports-only` to skip the
+automatically discovered symbol and member checks.
 
 Use `--targets tensor-shapes/tools/numpy_probes.toml` with or without `--module`
 for focused signature comparisons. A `[[target]]` names a module and a symbol such as `sum` or `ndarray.reshape`
