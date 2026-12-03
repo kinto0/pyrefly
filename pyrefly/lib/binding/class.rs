@@ -1098,14 +1098,19 @@ impl<'a> BindingsBuilder<'a> {
                     IllegalIdentifierHandling::Rename => member_name = format!("_{idx}"),
                 }
             }
-            let member_name = Name::new(member_name);
+            let mut member_name = Name::new(member_name);
             if fields.contains_key(&member_name) {
-                self.error(
-                    range,
-                    ErrorKind::BadClassDefinition,
-                    format!("Duplicate field `{member_name}`"),
-                );
-                continue;
+                match illegal_identifier_handling {
+                    IllegalIdentifierHandling::Rename => member_name = Name::new(format!("_{idx}")),
+                    IllegalIdentifierHandling::Allow | IllegalIdentifierHandling::Error => {
+                        self.error(
+                            range,
+                            ErrorKind::BadClassDefinition,
+                            format!("Duplicate field `{member_name}`"),
+                        );
+                        continue;
+                    }
+                }
             }
             // Synthesized fields for named tuples are always considered annotated
             fields.insert(

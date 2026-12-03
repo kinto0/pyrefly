@@ -314,24 +314,22 @@ NT4(_0="", ghi="")
 );
 
 testcase!(
-    bug = "Duplicate fields are rejected instead of renamed",
     test_named_tuple_functional_duplicate_rename,
     r#"
 from collections import namedtuple
-Point = namedtuple("Point", ["x", "x"], rename=True)  # E: Duplicate field `x`
-p = Point(x=1, _1=2)  # E: Unexpected keyword argument `_1`
-p._replace(_1=3)  # E: Unexpected keyword argument `_1`
+Point = namedtuple("Point", ["x", "x"], rename=True)
+p = Point(x=1, _1=2)
+p._replace(_1=3)
 p._replace(_2=3)  # E: Unexpected keyword argument `_2`
     "#,
 );
 
 testcase!(
-    bug = "Duplicate fields do not preserve their renamed positions",
     test_named_tuple_functional_mixed_rename,
     r#"
 from collections import namedtuple
-Mixed = namedtuple("Mixed", ["x", "x", "_1", "class", "x"], rename=True)  # E: Duplicate field `x`  # E: Duplicate field `x`
-Mixed(x=1, _1=2, _2=3, _3=4, _4=5)  # E: Unexpected keyword argument `_1`  # E: Unexpected keyword argument `_4`
+Mixed = namedtuple("Mixed", ["x", "x", "_1", "class", "x"], rename=True)
+Mixed(x=1, _1=2, _2=3, _3=4, _4=5)
     "#,
 );
 
