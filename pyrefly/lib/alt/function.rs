@@ -620,6 +620,18 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }));
 
         let mut decorator_param_hints = self.decorator_param_hints(&decorators);
+        // The innermost decorator receives the function as written. A factory-boy declaration
+        // decorator calls it without the factory, so the function has no implicit receiver.
+        if let Some(cls) = &defining_cls
+            && let Some((decorator, _)) = decorators.last()
+            && let Some(positional) = self.factory_boy_declaration_param_types(cls, decorator)
+        {
+            flags.is_staticmethod = true;
+            decorator_param_hints = Some(DecoratorParamHints {
+                positional,
+                next_positional: 0,
+            });
+        }
         let mut parent_param_hints = if flags.is_override {
             defining_cls.as_ref().and_then(|cls| {
                 self.inherited_method_signature(cls, &def.name.id).and_then(

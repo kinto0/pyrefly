@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use std::iter;
+
 use pyrefly_python::dunder;
 use pyrefly_types::callable::Callable;
 use pyrefly_types::callable::Param;
@@ -88,6 +90,47 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         );
 
         Some(ClassSynthesizedFields::new(fields))
+    }
+
+    /// The types of the positional arguments that factory-boy passes to a function wrapped by
+    /// `decorator` in the body of the factory `cls`, or `None` if `decorator` is not one of
+    /// the `factory.helpers` declaration decorators. None of them passes the factory, so
+    /// the wrapped function has no implicit receiver.
+    pub fn factory_boy_declaration_param_types(
+        &self,
+        cls: &Class,
+        decorator: &Type,
+    ) -> Option<Vec<Type>> {
+        let kind = &decorator.toplevel_func_metadata()?.kind;
+        if kind.module_name().as_str() != "factory.helpers"
+            || !self.get_metadata_for_class(cls).is_factory_boy_factory()
+        {
+            return None;
+        }
+        // Attribute declarations receive a `factory.builder.Resolver`, whose attributes are the
+        // factory's declarations and call-time overrides rather than those of the model.
+        let resolver = self.heap.mk_any_implicit();
+        let int = self.heap.mk_class_type(self.stdlib.int().clone());
+        Some(match kind.function_name().as_str() {
+            "post_generation" => {
+                // A factory whose `Meta` does not set the model inherits it.
+                let mro = self.get_mro_for_class(cls);
+                let bases = mro.ancestors_no_object().iter().map(|x| x.class_object());
+                let model = iter::once(cls)
+                    .chain(bases)
+                    .find_map(|x| self.get_factory_model_type(x))
+                    .unwrap_or(resolver);
+                vec![model, self.heap.mk_class_type(self.stdlib.bool().clone())]
+            }
+            "lazy_attribute" => vec![resolver],
+            "lazy_attribute_sequence" => vec![resolver, int],
+            "container_attribute" => {
+                vec![resolver.clone(), self.heap.mk_unbounded_tuple(resolver)]
+            }
+            "sequence" => vec![int],
+            "iterator" => Vec::new(),
+            _ => return None,
+        })
     }
 
     /// Extract the model type from `class Meta: model = X` defined directly on this class.

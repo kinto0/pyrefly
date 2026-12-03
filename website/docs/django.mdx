@@ -315,6 +315,28 @@ users = UserFactory.build_batch(3)
 assert_type(users, list[User])
 ```
 
+<Since version="1.6.0">
+
+### Declaration decorators
+
+factory_boy calls a function decorated with `@factory.post_generation` with the built object rather than the factory, so Pyrefly types its first parameter as the model:
+
+```python
+import factory
+
+class UserFactory(DjangoModelFactory):
+    class Meta:
+        model = User
+
+    @factory.post_generation
+    def groups(self, create, extracted, **kwargs):
+        assert_type(self, User)
+```
+
+The other declaration decorators, such as `@factory.lazy_attribute` and `@factory.sequence`, do not receive the factory either. Their first parameter is `Any`, except for a sequence counter, which is an `int`.
+
+</Since>
+
 ---
 
 ## Differences from Mypy
