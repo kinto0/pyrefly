@@ -5040,6 +5040,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     expr.range(),
                     errors,
                 );
+                self.check_partially_any_return(hint.as_ref(), &return_ty, expr.range(), errors);
                 return_ty
             } else if let Some(hint) = hint {
                 let none = self.heap.mk_none();
@@ -5056,6 +5057,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             if let Some(expr) = &x.expr {
                 let return_ty = self.expr_check(expr, hint.as_ref().map(|t| (t, tcc)), errors);
                 self.check_any_return(true, declared_hint, &return_ty, expr.range(), errors);
+                self.check_partially_any_return(hint.as_ref(), &return_ty, expr.range(), errors);
                 return_ty
             } else if let Some(hint) = hint {
                 let none = self.heap.mk_none();
@@ -5079,6 +5081,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     expr.range(),
                     errors,
                 );
+                self.check_partially_any_return(hint.as_ref(), &return_ty, expr.range(), errors);
                 return_ty
             } else if let Some(hint) = hint {
                 let none = self.heap.mk_none();
@@ -5183,6 +5186,48 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
             _ => {}
         }
+    }
+
+    /// Report a return whose value is assignable to the fully static type `want` only through
+    /// an `Any` nested inside the returned type, which means that some materialization of the
+    /// returned type is not a subtype of `want`. A top-level `Any`, alone or as a union member, is
+    /// left to `no-any-return`; typeshed also uses `X | Any` on purpose. A return that is not
+    /// assignable at all is already reported as `bad-return`, and an `Any` from error recovery
+    /// comes from an error that is already reported.
+    fn check_partially_any_return(
+        &self,
+        want: Option<&Type>,
+        got: &Type,
+        range: TextRange,
+        errors: &ErrorCollector,
+    ) {
+        let Some(want) = want else {
+            return;
+        };
+        let top_level_any = match got {
+            Type::Union(u) => u.members.iter().any(Type::is_any),
+            _ => got.is_any(),
+        };
+        let materialized = got.materialize();
+        if top_level_any
+            || materialized == *got
+            || *want != want.materialize()
+            || got.any(|ty| matches!(ty, Type::Any(style) if style.is_error()))
+            || !self.is_subset_eq(got, want)
+            || self.is_subset_eq(&materialized, want)
+        {
+            return;
+        }
+        self.error(
+            errors,
+            range,
+            ErrorKind::PartiallyAnyReturn,
+            format!(
+                "Returned type `{}` contains `Any`, so it is not fully checked against declared return type `{}`",
+                self.display(got.clone()),
+                self.display(want.clone()),
+            ),
+        );
     }
 
     /// Whether an exception raised inside a `with` body may be suppressed by the

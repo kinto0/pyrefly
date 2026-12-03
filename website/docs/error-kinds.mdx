@@ -2202,6 +2202,24 @@ Child(1) < Parent(2)  # TypeError
 
 An error related to parsing or syntax. This covers a variety of cases, such as function calls with duplicate keyword args, some poorly defined functions, and so on.
 
+<Since version="1.6.0">
+
+## partially-any-return
+
+Default severity: `ignore`
+
+The returned type contains a nested `Any`, such as `list[Any]`, so it is not fully checked against the declared return type. This error is reported only when the declared return type contains no `Any`. A top-level `Any`, alone or in a union such as `bytes | Any`, is reported by [`no-any-return`](#no-any-return) instead.
+
+```python
+import sqlite3
+
+def usernames(db: sqlite3.Connection) -> list[str]:
+    # partially-any-return: Returned type `list[Any]` contains `Any`, so it is not fully checked against declared return type `list[str]`
+    return db.execute("SELECT username FROM users").fetchall()
+```
+
+</Since>
+
 <Since version="1.5.0">
 
 ## partially-unknown-type
