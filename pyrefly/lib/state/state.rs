@@ -105,6 +105,7 @@ use crate::binding::binding::KeyClassMetadata;
 use crate::binding::binding::KeyClassMro;
 use crate::binding::binding::KeyClassSubscriptSymmetry;
 use crate::binding::binding::KeyClassSynthesizedFields;
+use crate::binding::binding::KeyDjangoRelations;
 use crate::binding::binding::KeyExport;
 use crate::binding::binding::KeyTParams;
 use crate::binding::binding::KeyVariance;
@@ -720,6 +721,8 @@ struct ModuleData {
     /// are not a dependency of every module; only its resolvability affects the
     /// `tensor_shapes` bit. `None` means "not yet computed".
     tensor_shapes: Option<bool>,
+    /// The Django model module list read during solving, tracked as a find-only dependency.
+    django_model_modules: Option<Vec<ModuleName>>,
 }
 
 #[derive(Debug)]
@@ -752,6 +755,8 @@ struct ModuleDataMut {
     /// are not a dependency of every module; only its resolvability affects the
     /// `tensor_shapes` bit. `None` means "not yet computed".
     tensor_shapes: RwLock<Option<bool>>,
+    /// `None` means this module has not read the Django model module list during solving.
+    django_model_modules: RwLock<Option<Vec<ModuleName>>>,
 }
 
 impl ModuleData {
@@ -768,6 +773,7 @@ impl ModuleData {
             deps: RwLock::new(self.deps.dupe()),
             rdeps: Mutex::new(self.rdeps.dupe()),
             tensor_shapes: RwLock::new(self.tensor_shapes),
+            django_model_modules: RwLock::new(self.django_model_modules.clone()),
         }
     }
 }
@@ -783,6 +789,7 @@ impl ModuleDataMut {
             deps: Default::default(),
             rdeps: Default::default(),
             tensor_shapes: RwLock::new(None),
+            django_model_modules: RwLock::new(None),
         }
     }
 
@@ -797,6 +804,7 @@ impl ModuleDataMut {
             deps,
             rdeps,
             tensor_shapes,
+            django_model_modules,
         } = self;
         ModuleData {
             handle,
@@ -806,6 +814,7 @@ impl ModuleDataMut {
             deps: deps.into_inner(),
             rdeps: rdeps.into_inner(),
             tensor_shapes: tensor_shapes.into_inner(),
+            django_model_modules: django_model_modules.into_inner(),
         }
     }
 
@@ -1679,6 +1688,7 @@ impl<'a> Transaction<'a> {
             let mut deps_lock = module_data.deps.write();
             let _imports = mem::take(&mut *imports_lock);
             let deps = mem::take(&mut *deps_lock);
+            *module_data.django_model_modules.write() = None;
             guard.rebuild(clear_ast, self.data.now, &mut module_data.old.lock());
             for dep_handle in deps.keys() {
                 let mut rdeps = self.get_module(dep_handle).rdeps.lock();
@@ -1783,6 +1793,16 @@ impl<'a> Transaction<'a> {
                     is_dirty = true;
                     break;
                 }
+            }
+
+            // The configured model list can change without changing any resolved imports.
+            if !is_dirty {
+                let config = module_data.config.read();
+                is_dirty = module_data
+                    .django_model_modules
+                    .read()
+                    .as_ref()
+                    .is_some_and(|previous| *previous != config.django_model_modules);
             }
 
             // Re-check the find-only `tensor_shapes` dependency: whether
@@ -3970,6 +3990,37 @@ impl<'a> LookupExport for TransactionHandle<'a> {
 impl<'a> LookupAnswer for TransactionHandle<'a> {
     fn handle(&self) -> &Handle {
         &self.module_data.handle
+    }
+
+    fn django_model_modules(&self) -> Vec<(ModuleName, ModulePath)> {
+        let config = self.module_data.config.read().dupe();
+        // An empty list is also a dependency: adding modules must rebuild this module.
+        *self.module_data.django_model_modules.write() = Some(config.django_model_modules.clone());
+        if config.django_model_modules.is_empty() {
+            return Vec::new();
+        }
+        self.transaction
+            .get_cached_loader(
+                &config,
+                self.module_data.handle.importer_site_package_path(),
+            )
+            .check_django_model_modules(
+                self.transaction.config_finder(),
+                self.module_data.handle.path(),
+            );
+        config
+            .django_model_modules
+            .iter()
+            .copied()
+            .filter_map(|module| {
+                self.get_module(
+                    LookupModule::Import(module),
+                    ModuleDep::Key(KeyDjangoRelations.to_anykey()),
+                )
+                .finding()
+                .map(|module_data| (module, module_data.handle.path().dupe()))
+            })
+            .collect()
     }
 
     fn get<'answer, K: Solve<Self> + Exported>(
