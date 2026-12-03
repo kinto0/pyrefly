@@ -69,6 +69,36 @@ def check(xs: tuple[int, str]) -> None:
 );
 
 testcase!(
+    bug = "Lambda signatures lose positional-only and keyword-only parameter kinds",
+    test_lambda_parameter_kinds,
+    r#"
+from typing import Callable, Protocol, assert_type
+
+pos_only = lambda value, /: value
+pos_only(1)
+pos_only(value=1)
+keyword_only = lambda value, *, required: value
+keyword_only(1, required=2)
+keyword_only(1, 2)
+variadic = lambda first, *rest, required: first
+variadic(1, 2, required=3)  # E: Multiple values for argument `required`
+variadic(1, 2)
+optional = lambda first, *, flag=False: first
+optional(1)
+optional(1, True)
+
+positional: Callable[[int, int], int] = lambda first, *, second: first + second
+class PosOrKeyword(Protocol):
+    def __call__(self, value: int) -> int: ...
+expects_keyword: PosOrKeyword = lambda value, /: value
+
+class Callback(Protocol):
+    def __call__(self, *args: int, value: int) -> int: ...
+callback: Callback = lambda *args, value: (assert_type(value, int), value)[1]  # E: is not assignable to `Callback`  # E: assert_type(Unknown, int) failed
+    "#,
+);
+
+testcase!(
     test_lambda,
     r#"
 from typing import Callable, reveal_type
