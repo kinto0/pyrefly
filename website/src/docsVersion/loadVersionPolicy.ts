@@ -21,6 +21,19 @@ import {
 const RELEASE_NOTES_RE = /^release-notes-v(.+)\.md$/;
 const VERSION_BZL_RE = /^VERSION = "([^"]+)"\s*$/m;
 
+/** Reads the Pyrefly version that `version.bzl` declares for the checkout. */
+export function loadPyreflyVersion(repoRoot: string): string {
+    const versionBzl = fs.readFileSync(
+        path.join(repoRoot, 'version.bzl'),
+        'utf8'
+    );
+    const version = VERSION_BZL_RE.exec(versionBzl)?.[1];
+    if (version == null) {
+        throw new Error('Could not find VERSION in version.bzl');
+    }
+    return version;
+}
+
 /**
  * Reads the released versions from the release notes and `version.bzl`, and
  * the next version from `version.bzl`. A release cut can land its release
@@ -28,14 +41,7 @@ const VERSION_BZL_RE = /^VERSION = "([^"]+)"\s*$/m;
  * counts as released on its own.
  */
 export function loadVersionPolicy(repoRoot: string): VersionPolicy {
-    const versionBzl = fs.readFileSync(
-        path.join(repoRoot, 'version.bzl'),
-        'utf8'
-    );
-    const currentVersion = VERSION_BZL_RE.exec(versionBzl)?.[1];
-    if (currentVersion == null) {
-        throw new Error('Could not find VERSION in version.bzl');
-    }
+    const currentVersion = loadPyreflyVersion(repoRoot);
     const released = new Set(
         fs
             .readdirSync(path.join(repoRoot, 'release_notes'))

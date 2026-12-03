@@ -47,17 +47,17 @@ exports[`Sandbox Component render sandbox correctly 1`] = `
           <option
             value=""
           >
-            Latest (bundled build)
+            Pyrefly 1.2.3-test (main, 123456789)
           </option>
         </select>
         <a
-          href="https://github.com/pyrefly-org/pyrefly/commit/123456789abcdef"
+          href="https://github.com/pyrefly-org/pyrefly/tree/123456789abcdef"
           id="pyrefly-build"
           rel="noopener noreferrer"
           target="_blank"
-          title="Pyrefly 1.2.3-test, commit 123456789abcdef"
+          title="View 123456789abcdef on GitHub"
         >
-          Pyrefly 1.2.3-test (commit 123456789)
+          ↗
         </a>
       </div>
     </div>

@@ -126,6 +126,34 @@ describe('PyreflyVersionSelector', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    test('links the selected build on GitHub', () => {
+        stubFetch(jest.fn(() => new Promise(() => {})));
+        process.env.PYREFLY_COMMIT = '123456789abcdef';
+        process.env.PYREFLY_VERSION = '1.2.3-test';
+        try {
+            const props = { onSelect: jest.fn(), disabled: false };
+            const { container, getByLabelText, rerender } = render(
+                <PyreflyVersionSelector selected={null} {...props} />
+            );
+            const link = container.querySelector('#pyrefly-build');
+            expect(getByLabelText('Select Pyrefly version')).toHaveTextContent(
+                'Pyrefly 1.2.3-test (main, 123456789)'
+            );
+            expect(link).toHaveAttribute(
+                'href',
+                'https://github.com/pyrefly-org/pyrefly/tree/123456789abcdef'
+            );
+            rerender(<PyreflyVersionSelector selected="1.2.0" {...props} />);
+            expect(link).toHaveAttribute(
+                'href',
+                'https://github.com/pyrefly-org/pyrefly/tree/1.2.0'
+            );
+        } finally {
+            delete process.env.PYREFLY_COMMIT;
+            delete process.env.PYREFLY_VERSION;
+        }
+    });
+
     test('falls back to the bundled build when the list fails', async () => {
         // The rejection is created per call, so that the stub never leaves
         // an unhandled rejection behind.

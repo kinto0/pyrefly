@@ -134,7 +134,6 @@ export default function Sandbox({
     const [isHovered, setIsHovered] = useState(false);
     const [pythonVersion, setPythonVersion] = useState('3.12');
     const [showParameterHints, setShowParameterHints] = useState(false);
-    const pyreflyCommit = process.env.PYREFLY_COMMIT;
     // The requested build can differ from the running checker while it loads.
     const [pyreflySource, setPyreflySource] = useState<string | null>(() =>
         isCodeSnippet ? null : getPyreflySourceFromURL()
@@ -604,13 +603,6 @@ export default function Sandbox({
                     onSelect={handlePyreflyVersionSelect}
                     disabled={false}
                 />
-                {pyreflyVersion && (
-                    <PyreflyBuildLink
-                        pyreflyVersion={pyreflyVersion}
-                        pyreflyCommit={pyreflyCommit}
-                        pyreflySource={activePyreflySource}
-                    />
-                )}
             </div>
         </div>
     );
@@ -1310,47 +1302,6 @@ function isMobile(): boolean {
     return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 }
 
-// Links to the build behind the loaded typechecker: the bundled commit, or
-// the release of a version chosen in the selector.
-function PyreflyBuildLink({
-    pyreflyVersion,
-    pyreflyCommit,
-    pyreflySource,
-}: {
-    pyreflyVersion: string;
-    pyreflyCommit: string | undefined;
-    pyreflySource: string | null;
-}): React.ReactElement | null {
-    if (pyreflySource === null) {
-        // A build without a GitHub commit, as in fbsource, links to `main`.
-        const commit = pyreflyCommit || 'main';
-        return (
-            <a
-                id="pyrefly-build"
-                href={`https://github.com/pyrefly-org/pyrefly/commit/${commit}`}
-                title={`Pyrefly ${pyreflyVersion}, commit ${commit}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                {...stylex.props(styles.commit)}
-            >
-                {`Pyrefly ${pyreflyVersion} (commit ${commit.slice(0, 9)})`}
-            </a>
-        );
-    }
-    return (
-        <a
-            id="pyrefly-build"
-            href={`https://github.com/pyrefly-org/pyrefly/releases/tag/${pyreflySource}`}
-            title={`Pyrefly ${pyreflyVersion}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            {...stylex.props(styles.commit)}
-        >
-            {`Pyrefly ${pyreflyVersion}`}
-        </a>
-    );
-}
-
 function getPyreflyEditor(
     isCodeSnippet: boolean,
     fileName: string,
@@ -1900,17 +1851,6 @@ const styles = stylex.create({
         cursor: 'pointer',
         whiteSpace: 'nowrap',
         userSelect: 'none',
-    },
-    commit: {
-        marginLeft: 'auto',
-        color: 'var(--color-text-secondary)',
-        fontSize: '12px',
-        padding: '7px 15px',
-        textDecoration: 'none',
-        whiteSpace: 'nowrap',
-        ':hover': {
-            textDecoration: 'underline',
-        },
     },
     actionButton: {
         border: 'none',

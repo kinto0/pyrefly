@@ -19,7 +19,7 @@ import fs from "fs";
 import { execSync } from "child_process";
 import remarkSandboxPlugin from "./src/sandbox/remarkSandboxPlugin";
 import remarkSincePlugin from "./src/docsVersion/remarkSincePlugin";
-import { loadPageSinceVersions, loadVersionPolicy } from "./src/docsVersion/loadVersionPolicy";
+import { loadPageSinceVersions, loadPyreflyVersion, loadVersionPolicy } from "./src/docsVersion/loadVersionPolicy";
 
 const BasePath = 'en/docs';
 
@@ -38,7 +38,8 @@ const baseUrl = process.env.DOCUSAURUS_BASE_URL || '/';
 
 const siteUrl = 'https://pyrefly.org';
 
-const versionPolicy = loadVersionPolicy(path.resolve(__dirname, '..'));
+const repoRoot = path.resolve(__dirname, '..');
+const versionPolicy = loadVersionPolicy(repoRoot);
 
 function getNavBarItems() {
     return [
@@ -311,6 +312,8 @@ const config: Config = {
                                 INTERNAL_STATIC_DOCS:
                                     process.env.INTERNAL_STATIC_DOCS === '1' || false,
                                 PYREFLY_COMMIT: pyreflyCommit,
+                                // The bundled build comes from this checkout, so it has this version.
+                                PYREFLY_VERSION: loadPyreflyVersion(repoRoot),
                                 PYREFLY_WASM_RELEASES_ENABLED: '',
                             }),
                         ],

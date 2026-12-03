@@ -43,10 +43,12 @@ describe('Sandbox Component', () => {
 
     beforeAll(() => {
         process.env.PYREFLY_COMMIT = pyreflyCommit;
+        process.env.PYREFLY_VERSION = '1.2.3-test';
     });
 
     afterAll(() => {
         delete process.env.PYREFLY_COMMIT;
+        delete process.env.PYREFLY_VERSION;
     });
 
     beforeEach(() => {
@@ -77,13 +79,12 @@ describe('Sandbox Component', () => {
             DEFAULT_SANDBOX_PROGRAM,
             false
         );
-        const buildLink = container.querySelector('#pyrefly-build');
-        expect(buildLink).toHaveTextContent(
-            'Pyrefly 1.2.3-test (commit 123456789)'
-        );
-        expect(buildLink).toHaveAttribute(
+        expect(
+            container.querySelector('#pyrefly-version-selector')
+        ).toHaveTextContent('Pyrefly 1.2.3-test (main, 123456789)');
+        expect(container.querySelector('#pyrefly-build')).toHaveAttribute(
             'href',
-            `https://github.com/pyrefly-org/pyrefly/commit/${pyreflyCommit}`
+            `https://github.com/pyrefly-org/pyrefly/tree/${pyreflyCommit}`
         );
 
         // Run test with --update-snapshot to update the snapshot if the test is failing after
@@ -177,13 +178,12 @@ describe('Sandbox Component', () => {
                 return container;
             });
 
-            const buildLink = container.querySelector('#pyrefly-build');
-            expect(buildLink).toHaveTextContent(
-                'Pyrefly 1.2.3-test (commit main)'
-            );
-            expect(buildLink).toHaveAttribute(
+            expect(
+                container.querySelector('#pyrefly-version-selector')
+            ).toHaveTextContent('Pyrefly 1.2.3-test (main)');
+            expect(container.querySelector('#pyrefly-build')).toHaveAttribute(
                 'href',
-                'https://github.com/pyrefly-org/pyrefly/commit/main'
+                'https://github.com/pyrefly-org/pyrefly/tree/main'
             );
         } finally {
             process.env.PYREFLY_COMMIT = pyreflyCommit;
@@ -327,12 +327,6 @@ describe('Sandbox Component', () => {
             );
             fireEvent.change(selector, { target: { value: '1.5.0' } });
             expect(result.getByText('No errors!')).toBeInTheDocument();
-            const link = result.container.querySelector('#pyrefly-build');
-            expect(link).toHaveTextContent('Pyrefly 1.2.3-test');
-            expect(link).toHaveAttribute(
-                'href',
-                `https://github.com/pyrefly-org/pyrefly/commit/${pyreflyCommit}`
-            );
             fireEvent.click(result.getByLabelText('report issue on GitHub'));
             const issue = new URL(open.mock.calls[0][0] as string);
             expect(issue.searchParams.get('description')).toContain(
@@ -349,7 +343,6 @@ describe('Sandbox Component', () => {
                     mod: { ...bundled.mod, version: () => '1.5.0' },
                 });
             });
-            expect(link).toHaveTextContent('Pyrefly 1.5.0');
             expect(
                 new URLSearchParams(window.location.search).get('pyrefly')
             ).toBe('1.5.0');
@@ -375,12 +368,9 @@ describe('Sandbox Component', () => {
         fireEvent.change(selector, { target: { value: '' } });
         await waitFor(() =>
             expect(
-                result.container.querySelector('#pyrefly-build')
-            ).toHaveTextContent('Pyrefly 1.2.3-test')
+                new URLSearchParams(window.location.search).get('pyrefly')
+            ).toBeNull()
         );
-        expect(
-            new URLSearchParams(window.location.search).get('pyrefly')
-        ).toBeNull();
     });
 
     test('recovers the running module rather than a pending release', async () => {
@@ -455,11 +445,7 @@ describe('Sandbox Component', () => {
             const result = render(
                 <Sandbox sampleFilename={SANDBOX_FILE_NAME} />
             );
-            await waitFor(() =>
-                expect(
-                    result.container.querySelector('#pyrefly-build')
-                ).toHaveTextContent('Pyrefly 1.2.3-test')
-            );
+            await result.findByText('No errors!');
             expect(window.location.hash).toBe('#sandbox-results-container');
             expect(window.history.state).toEqual(state);
             expect(replace).not.toHaveBeenCalled();
