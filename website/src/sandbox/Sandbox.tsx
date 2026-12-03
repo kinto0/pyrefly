@@ -481,117 +481,110 @@ export default function Sandbox({
     // defined here would get a new type on every render, remounting the
     // version selector (and its catalog fetch) on ordinary UI updates.
     const renderTabBar = () => (
-        <>
-            <div {...stylex.props(styles.tabBar)}>
-                {Array.from(models.keys()).map((fileName) => (
-                    <div key={fileName} {...stylex.props(styles.tabContainer)}>
-                        {renamingFile === fileName ? (
-                            <div
-                                {...stylex.props(
-                                    styles.renameContainer,
-                                    !isValidFilename(
-                                        renameInputValue,
-                                        fileName
-                                    ) && styles.invalidInput
-                                )}
-                            >
-                                <input
-                                    {...stylex.props(styles.renameInput)}
-                                    value={renameInputValue}
-                                    onChange={(e) =>
-                                        setRenameInputValue(e.target.value)
-                                    }
-                                    onKeyDown={(e) => {
-                                        if (
-                                            e.key === 'Enter' ||
-                                            (e.ctrlKey && e.key === 's')
-                                        ) {
-                                            e.preventDefault();
-                                            handleRenameSave();
-                                        } else if (e.key === 'Escape') {
-                                            setRenamingFile(null);
-                                            setRenameInputValue('');
-                                        }
-                                    }}
-                                    onBlur={handleRenameSave}
-                                    placeholder="Enter filename"
-                                    autoFocus
-                                />
-                                <span
-                                    {...stylex.props(styles.extensionLabel)}
-                                ></span>
-                            </div>
-                        ) : (
-                            <button
-                                onClick={() => switchToFile(fileName)}
-                                {...stylex.props(
-                                    styles.tabButton,
-                                    fileName === activeFileName &&
-                                        styles.tabButtonActive
-                                )}
-                            >
-                                {fileName}
-                            </button>
-                        )}
-                    </div>
-                ))}
-                <div {...stylex.props(styles.buttonGroup)}>
-                    <button
-                        onClick={() => deleteFile(activeFileName)}
-                        {...stylex.props(
-                            styles.actionButton,
-                            styles.deleteButton,
-                            activeFileName === 'sandbox.py' &&
-                                styles.disabledButton
-                        )}
-                        title={
-                            activeFileName === 'sandbox.py'
-                                ? 'Cannot delete sandbox.py'
-                                : renamingFile
-                                  ? 'Cancel'
-                                  : 'Delete file'
-                        }
-                        disabled={activeFileName === 'sandbox.py'}
-                        onMouseDown={(e) => {
-                            e.preventDefault();
-                        }}
-                    >
-                        ×
-                    </button>
-                    {renamingFile ? (
-                        <button
-                            onClick={handleRenameSave}
+        <div {...stylex.props(styles.tabBar)}>
+            {Array.from(models.keys()).map((fileName) => (
+                <div key={fileName} {...stylex.props(styles.tabContainer)}>
+                    {renamingFile === fileName ? (
+                        <div
                             {...stylex.props(
-                                styles.actionButton,
-                                styles.saveButton,
-                                !isValidFilename(
-                                    renameInputValue,
-                                    renamingFile
-                                ) && styles.disabledButton
+                                styles.renameContainer,
+                                !isValidFilename(renameInputValue, fileName) &&
+                                    styles.invalidInput
                             )}
-                            title={
-                                isValidFilename(renameInputValue, renamingFile)
-                                    ? 'Save file name'
-                                    : 'Invalid filename'
-                            }
-                            disabled={
-                                !isValidFilename(renameInputValue, renamingFile)
-                            }
                         >
-                            ✓
-                        </button>
+                            <input
+                                {...stylex.props(styles.renameInput)}
+                                value={renameInputValue}
+                                onChange={(e) =>
+                                    setRenameInputValue(e.target.value)
+                                }
+                                onKeyDown={(e) => {
+                                    if (
+                                        e.key === 'Enter' ||
+                                        (e.ctrlKey && e.key === 's')
+                                    ) {
+                                        e.preventDefault();
+                                        handleRenameSave();
+                                    } else if (e.key === 'Escape') {
+                                        setRenamingFile(null);
+                                        setRenameInputValue('');
+                                    }
+                                }}
+                                onBlur={handleRenameSave}
+                                placeholder="Enter filename"
+                                autoFocus
+                            />
+                            <span
+                                {...stylex.props(styles.extensionLabel)}
+                            ></span>
+                        </div>
                     ) : (
                         <button
-                            onClick={createNewTempFile}
-                            {...stylex.props(styles.actionButton)}
-                            title="Add new file"
+                            onClick={() => switchToFile(fileName)}
+                            {...stylex.props(
+                                styles.tabButton,
+                                fileName === activeFileName &&
+                                    styles.tabButtonActive
+                            )}
                         >
-                            +
+                            {fileName}
                         </button>
                     )}
                 </div>
+            ))}
+            <div {...stylex.props(styles.buttonGroup)}>
+                <button
+                    onClick={() => deleteFile(activeFileName)}
+                    {...stylex.props(
+                        styles.actionButton,
+                        styles.deleteButton,
+                        activeFileName === 'sandbox.py' && styles.disabledButton
+                    )}
+                    title={
+                        activeFileName === 'sandbox.py'
+                            ? 'Cannot delete sandbox.py'
+                            : renamingFile
+                              ? 'Cancel'
+                              : 'Delete file'
+                    }
+                    disabled={activeFileName === 'sandbox.py'}
+                    onMouseDown={(e) => {
+                        e.preventDefault();
+                    }}
+                >
+                    ×
+                </button>
+                {renamingFile ? (
+                    <button
+                        onClick={handleRenameSave}
+                        {...stylex.props(
+                            styles.actionButton,
+                            styles.saveButton,
+                            !isValidFilename(renameInputValue, renamingFile) &&
+                                styles.disabledButton
+                        )}
+                        title={
+                            isValidFilename(renameInputValue, renamingFile)
+                                ? 'Save file name'
+                                : 'Invalid filename'
+                        }
+                        disabled={
+                            !isValidFilename(renameInputValue, renamingFile)
+                        }
+                    >
+                        ✓
+                    </button>
+                ) : (
+                    <button
+                        onClick={createNewTempFile}
+                        {...stylex.props(styles.actionButton)}
+                        title="Add new file"
+                    >
+                        +
+                    </button>
+                )}
             </div>
-            <div {...stylex.props(styles.settingsBar)}>
+            <div {...stylex.props(styles.settingsGroup)}>
                 <label
                     {...stylex.props(styles.parameterHintToggle)}
                     title="Show parameter names at call sites"
@@ -619,7 +612,7 @@ export default function Sandbox({
                     />
                 )}
             </div>
-        </>
+        </div>
     );
 
     useEffect(() => {
@@ -1865,14 +1858,14 @@ const styles = stylex.create({
         borderTopLeftRadius: '0.25rem',
         borderTopRightRadius: '0.25rem',
         alignItems: 'center',
+        // On narrow screens, the settings group moves below the file tabs.
+        flexWrap: 'wrap',
     },
-    settingsBar: {
+    settingsGroup: {
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
-        background: 'var(--color-background)',
-        borderBottom: '1px solid var(--color-background-secondary)',
-        fontSize: '14px',
+        marginLeft: 'auto',
     },
     tabButton: {
         borderRight: '1px solid var(--color-background-secondary)',

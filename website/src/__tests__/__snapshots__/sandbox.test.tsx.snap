@@ -29,37 +29,37 @@ exports[`Sandbox Component render sandbox correctly 1`] = `
           +
         </button>
       </div>
-    </div>
-    <div>
-      <label
-        title="Show parameter names at call sites"
-      >
-        <input
-          id="parameter-hints-toggle"
-          type="checkbox"
-        />
-        Parameter hints
-      </label>
-      <select
-        aria-label="Select Pyrefly version"
-        id="pyrefly-version-selector"
-        title="Loading the Pyrefly version list"
-      >
-        <option
-          value=""
+      <div>
+        <label
+          title="Show parameter names at call sites"
         >
-          Latest (bundled build)
-        </option>
-      </select>
-      <a
-        href="https://github.com/pyrefly-org/pyrefly/commit/123456789abcdef"
-        id="pyrefly-build"
-        rel="noopener noreferrer"
-        target="_blank"
-        title="Pyrefly 1.2.3-test, commit 123456789abcdef"
-      >
-        Pyrefly 1.2.3-test (commit 123456789)
-      </a>
+          <input
+            id="parameter-hints-toggle"
+            type="checkbox"
+          />
+          Parameter hints
+        </label>
+        <select
+          aria-label="Select Pyrefly version"
+          id="pyrefly-version-selector"
+          title="Loading the Pyrefly version list"
+        >
+          <option
+            value=""
+          >
+            Latest (bundled build)
+          </option>
+        </select>
+        <a
+          href="https://github.com/pyrefly-org/pyrefly/commit/123456789abcdef"
+          id="pyrefly-build"
+          rel="noopener noreferrer"
+          target="_blank"
+          title="Pyrefly 1.2.3-test, commit 123456789abcdef"
+        >
+          Pyrefly 1.2.3-test (commit 123456789)
+        </a>
+      </div>
     </div>
     <div>
       <div
