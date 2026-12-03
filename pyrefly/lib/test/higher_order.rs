@@ -2125,7 +2125,6 @@ def check(xs: list[int]) -> None:
 );
 
 testcase!(
-    bug = "ParamSpec matching discards the captured overload parameter lists",
     test_generic_overload_matches_paramspec_tail,
     TestEnv::new_with_infer_with_first_use(false),
     r#"
@@ -2153,8 +2152,9 @@ def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.k
     return f(*args, **kwargs)
 
 def check(xs: list[int]) -> None:
-    assert_type(call(Bag, xs), Bag[int])  # E: assert_type(Bag[T], Bag[int]) failed
-    assert_type(forward(0, make, xs), list[int])  # E: assert_type(list[T], list[int]) failed
+    assert_type(call(Bag, xs), Bag[int])
+    assert_type(forward(0, make, xs), list[int])
+    assert_type(forward(0, make, 1, 2), list[int])
     "#,
 );
 

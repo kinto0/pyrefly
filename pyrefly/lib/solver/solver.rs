@@ -3706,6 +3706,51 @@ impl<'subset> CallContext<'subset> {
         }
     }
 
+    /// Concrete parameter lists contributed by one overloaded argument, in declaration order.
+    /// More than one contributing argument needs a joint solution rather than a local choice.
+    pub(crate) fn captured_paramspec(
+        &self,
+        var: Var,
+    ) -> Option<Vec<(ArgumentKey, usize, ParamList)>> {
+        let state = self.boundary?.state().lock();
+        let mut captures = state.captures.overload.iter().filter(|(_, branches)| {
+            branches
+                .iter()
+                .any(|branch| branch.values.contains_key(&var))
+        });
+        let (key, branches) = captures.next()?;
+        if captures.next().is_some() || branches.len() > MAX_OVERLOAD_ROWS {
+            return None;
+        }
+        branches
+            .iter()
+            .map(|branch| {
+                let Variable::Answer {
+                    ty: Type::ParamSpecValue(params),
+                    ..
+                } = branch.values.get(&var)?
+                else {
+                    return None;
+                };
+                Some((*key, branch.branch_index, params.clone()))
+            })
+            .collect()
+    }
+
+    pub(crate) fn select_paramspec_branch(&self, argument: ArgumentKey, index: usize) {
+        let mut state = self
+            .boundary
+            .expect("ParamSpec branch requires a call boundary")
+            .state()
+            .lock();
+        state
+            .captures
+            .overload
+            .get_mut(&argument)
+            .expect("selected branch must have been captured")
+            .retain(|branch| branch.branch_index == index);
+    }
+
     /// Returns the union of all captured vars across both overload and generic argument captures,
     /// without draining.
     pub(crate) fn captured_vars(&self) -> SmallSet<Var> {
