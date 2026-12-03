@@ -18,7 +18,6 @@ use crate::alt::answers::LookupAnswer;
 use crate::alt::answers_solver::AnswersSolver;
 use crate::error::collector::ErrorCollector;
 use crate::types::callable::Param;
-use crate::types::callable::Required;
 use crate::types::class::ClassType;
 use crate::types::literal::Lit;
 use crate::types::tuple::Tuple;
@@ -395,35 +394,26 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
     }
 
-    /// Extract resolved parameter and return types from a callable hint.
+    /// Extract parameter and return hints using the provided parameter layout.
+    /// Non-variadic hints preserve input order; variadic hints are returned separately.
     pub(crate) fn decompose_lambda(
         &self,
         hint: &Type,
-        param_names: &[&Name],
-        vararg_name: Option<&Name>,
-        kwarg_name: Option<&Name>,
+        mut params: Vec<Param>,
     ) -> (Vec<Option<Type>>, Option<Type>, Option<Type>, Option<Type>) {
-        let param_vars = param_names
-            .iter()
-            .map(|_| self.fresh_var())
-            .collect::<Vec<_>>();
-        let vararg_var = vararg_name.map(|_| self.fresh_var());
-        let kwarg_var = kwarg_name.map(|_| self.fresh_var());
+        let mut param_vars = Vec::with_capacity(params.len());
+        let mut vararg_var = None;
+        let mut kwarg_var = None;
+        for param in &mut params {
+            let var = self.fresh_var();
+            match param {
+                Param::Varargs(..) => vararg_var = Some(var),
+                Param::Kwargs(..) => kwarg_var = Some(var),
+                _ => param_vars.push(var),
+            }
+            *param.as_type_mut() = var.to_type(self.heap);
+        }
         let return_ty = self.fresh_var();
-        let mut params = Vec::with_capacity(
-            param_names.len()
-                + usize::from(vararg_name.is_some())
-                + usize::from(kwarg_name.is_some()),
-        );
-        params.extend(param_names.iter().zip(&param_vars).map(|(name, var)| {
-            Param::Pos((**name).clone(), var.to_type(self.heap), Required::Required)
-        }));
-        if let Some((name, var)) = vararg_name.zip(vararg_var) {
-            params.push(Param::Varargs(Some(name.clone()), var.to_type(self.heap)));
-        }
-        if let Some((name, var)) = kwarg_name.zip(kwarg_var) {
-            params.push(Param::Kwargs(Some(name.clone()), var.to_type(self.heap)));
-        }
         let callable_ty = self
             .heap
             .mk_callable_from_vec(params, return_ty.to_type(self.heap));

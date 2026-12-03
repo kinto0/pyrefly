@@ -1220,10 +1220,22 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 } else {
                     Vec::new()
                 };
-                let param_names = param_ids
-                    .iter()
-                    .map(|(name, _)| &name.id)
-                    .collect::<Vec<_>>();
+                let (positional_only_count, positional_count) =
+                    lambda.parameters.as_ref().map_or((0, 0), |parameters| {
+                        (
+                            parameters.posonlyargs.len(),
+                            parameters.posonlyargs.len() + parameters.args.len(),
+                        )
+                    });
+                let make_param = |index: usize, name: &Name, ty: Type, required: Required| {
+                    if index < positional_only_count {
+                        Param::PosOnly(Some(name.clone()), ty, required)
+                    } else if index < positional_count {
+                        Param::Pos(name.clone(), ty, required)
+                    } else {
+                        Param::KwOnly(name.clone(), ty, required)
+                    }
+                };
                 let vararg = lambda.parameters.as_ref().and_then(|parameters| {
                     parameters
                         .vararg
@@ -1267,14 +1279,49 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         };
                         let (param_hints, vararg_hint, kwarg_hint, return_hint) = cur_hint
                             .map_or_else(
-                                || (vec![None; param_names.len()], None, None, None),
+                                || (vec![None; param_ids.len()], None, None, None),
                                 |hint| {
-                                    self.decompose_lambda(
-                                        hint,
-                                        &param_names,
-                                        vararg.map(|(name, _)| &name.id),
-                                        kwarg.map(|(name, _)| &name.id),
-                                    )
+                                    // Match context against the same parameter layout as the inferred lambda.
+                                    let mut params = Vec::with_capacity(
+                                        param_ids.len()
+                                            + usize::from(vararg.is_some())
+                                            + usize::from(kwarg.is_some()),
+                                    );
+                                    params.extend(
+                                        param_ids
+                                            .iter()
+                                            .zip(&param_default_tys)
+                                            .enumerate()
+                                            .map(|(index, ((name, _), default_ty))| {
+                                                let required = if default_ty.is_some() {
+                                                    Required::Optional(None)
+                                                } else {
+                                                    Required::Required
+                                                };
+                                                make_param(
+                                                    index,
+                                                    &name.id,
+                                                    self.heap.mk_any_implicit(),
+                                                    required,
+                                                )
+                                            }),
+                                    );
+                                    if let Some((name, _)) = vararg {
+                                        params.insert(
+                                            positional_count,
+                                            Param::Varargs(
+                                                Some(name.id.clone()),
+                                                self.heap.mk_any_implicit(),
+                                            ),
+                                        );
+                                    }
+                                    if let Some((name, _)) = kwarg {
+                                        params.push(Param::Kwargs(
+                                            Some(name.id.clone()),
+                                            self.heap.mk_any_implicit(),
+                                        ));
+                                    }
+                                    self.decompose_lambda(hint, params)
                                 },
                             );
                         let mut params = Vec::with_capacity(
@@ -1288,7 +1335,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                                 .copied()
                                 .zip(param_hints)
                                 .zip(&param_default_tys)
-                                .map(|(((name, id), param_hint), default_ty)| {
+                                .enumerate()
+                                .map(|(index, (((name, id), param_hint), default_ty))| {
                                     let ty = if let Some(param_hint) = param_hint {
                                         param_hint
                                     } else if let Some(default_ty) = default_ty {
@@ -1319,7 +1367,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                                         }
                                         None => Required::Required,
                                     };
-                                    Param::Pos(name.id.clone(), ty, required)
+                                    make_param(index, &name.id, ty, required)
                                 }),
                         );
                         if let Some((name, id)) = vararg {
@@ -1330,7 +1378,10 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                                 _ => self.heap.mk_unbounded_tuple(ty.clone()),
                             };
                             self.set_lambda_param_type(id, body_ty);
-                            params.push(Param::Varargs(Some(name.id.clone()), ty));
+                            params.insert(
+                                positional_count,
+                                Param::Varargs(Some(name.id.clone()), ty),
+                            );
                         }
                         if let Some((name, id)) = kwarg {
                             let ty =
