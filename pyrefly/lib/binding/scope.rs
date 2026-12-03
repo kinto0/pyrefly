@@ -2469,9 +2469,13 @@ impl Scopes {
         } else {
             // If we are in any other scope, we want to pass `self` to `initialize`. To satisfy
             // the borrow checker, we pop the current scope first and then push it back after.
-            let mut current = self.pop();
-            initialize(&mut current, Some(self));
-            self.push(current);
+            // The scope is not finished, so it bypasses `pop`, which records it in the scope tree.
+            let mut current = self
+                .scopes
+                .pop()
+                .expect("a non-top-level scope has an enclosing scope");
+            initialize(&mut current.scope, Some(self));
+            self.scopes.push(current);
         }
     }
 
