@@ -5651,6 +5651,59 @@ This is a Foo class with useful functionality.
 }
 
 #[test]
+fn completion_with_annotated_doc_parameter_documentation() {
+    let lib = r#"
+from typing import Annotated
+
+class Doc:
+    def __init__(self, documentation: str, /) -> None: ...
+
+class App:
+    """The application."""
+    def __init__(self, title: Annotated[str, Doc("The title of the app.")]) -> None: ...
+    def route(self, path: Annotated[str, Doc("The URL path.")]) -> None: ...
+"#;
+    let main = r#"
+from lib import App
+A
+#^
+App("x").ro
+#          ^
+"#;
+    let report = get_batched_lsp_operations_report_allow_error(
+        &[("main", main), ("lib", lib)],
+        get_default_test_report(),
+    );
+    assert_eq!(
+        r#"
+# main.py
+3 | A
+     ^
+Completion Results:
+- (Class) App: type[App]
+The application.
+
+5 | App("x").ro
+               ^
+Completion Results:
+- (Method) route: def route(
+    self: App,
+    path: str
+) -> None: ...
+- (Method) __init__: def __init__(
+    self: App,
+    title: str
+) -> None: ...
+
+
+# lib.py
+"#
+        .trim(),
+        report.trim(),
+    );
+}
+
+#[test]
 fn completion_with_imported_function_docstring() {
     let lib = r#"
 def bar():
