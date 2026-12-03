@@ -271,18 +271,7 @@ impl HoverValue {
             } else {
                 "\n---\n"
             };
-            let docs = self
-                .parameter_docs
-                .iter()
-                .map(|(name, doc)| {
-                    format!(
-                        "**Parameter `{name}`**\n{}",
-                        doc.trim().replace('\n', "  \n")
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n\n");
-            format!("{prefix}{docs}")
+            format!("{prefix}{}", format_parameter_docs(&self.parameter_docs))
         };
         let kind_formatted = self
             .resolve_symbol_kind()
@@ -350,6 +339,20 @@ impl HoverValue {
             range: self.range,
         }
     }
+}
+
+/// Markdown for the `Doc` documentation of each parameter, one paragraph per parameter.
+pub(crate) fn format_parameter_docs(parameter_docs: &[(String, String)]) -> String {
+    parameter_docs
+        .iter()
+        .map(|(name, doc)| {
+            format!(
+                "**Parameter `{name}`**\n{}",
+                doc.trim().replace('\n', "  \n")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// Gets all suppressed errors that overlap with the given line.

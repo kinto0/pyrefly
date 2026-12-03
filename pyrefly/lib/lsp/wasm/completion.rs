@@ -18,6 +18,7 @@ use lsp_types::TextEdit;
 use pyrefly_build::handle::Handle;
 use pyrefly_python::ast::Ast;
 use pyrefly_python::deprecated_aliases::is_deprecated_stdlib_alias;
+use pyrefly_python::docstring::DocRanges;
 use pyrefly_python::docstring::Docstring;
 use pyrefly_python::dunder;
 use pyrefly_python::keywords::get_expression_keywords;
@@ -53,6 +54,7 @@ use crate::binding::binding::Key;
 use crate::config::error_kind::ErrorKind;
 use crate::export::exports::Export;
 use crate::export::exports::ExportLocation;
+use crate::lsp::wasm::hover::format_parameter_docs;
 use crate::lsp::wasm::override_completion::OverrideCompletion;
 use crate::lsp::wasm::signature_help::CallInfo;
 use crate::state::ide::common_alias_target_module;
@@ -90,6 +92,34 @@ pub(crate) struct RankedCompletion {
     item: CompletionItem,
     source: CompletionSource,
     is_incompatible: bool,
+}
+
+/// Markdown documentation for a completion item: the docstring of the definition, followed by
+/// the `Doc` documentation of its parameters, as hover shows them.
+fn completion_documentation(
+    doc_ranges: &DocRanges,
+    module: &Module,
+) -> Option<lsp_types::Documentation> {
+    let docstring = doc_ranges
+        .docstring()
+        .map(|range| Docstring(range, module.dupe()).resolve().trim().to_owned());
+    let parameter_docs = doc_ranges.parameter_docs(module).collect::<Vec<_>>();
+    let parameters = (!parameter_docs.is_empty()).then(|| format_parameter_docs(&parameter_docs));
+    let value = docstring
+        .into_iter()
+        .chain(parameters)
+        .filter(|section| !section.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n---\n");
+    if value.is_empty() {
+        return None;
+    }
+    Some(lsp_types::Documentation::MarkupContent(
+        lsp_types::MarkupContent {
+            kind: lsp_types::MarkupKind::Markdown,
+            value,
+        },
+    ))
 }
 
 impl RankedCompletion {
@@ -388,14 +418,8 @@ impl Transaction<'_> {
         export_info: Option<(Handle, Export)>,
     ) -> Option<lsp_types::Documentation> {
         let (definition_handle, export) = export_info?;
-        let docstring_range = export.doc_ranges.docstring()?;
         let def_module = self.get_module_info(&definition_handle)?;
-        let docstring = Docstring(docstring_range, def_module.clone()).resolve();
-        let documentation = lsp_types::Documentation::MarkupContent(lsp_types::MarkupContent {
-            kind: lsp_types::MarkupKind::Markdown,
-            value: docstring,
-        });
-        Some(documentation)
+        completion_documentation(&export.doc_ranges, &def_module)
     }
 
     /// Adds keyword argument completions (e.g., `arg=`) for function/method calls.
@@ -527,15 +551,7 @@ impl Transaction<'_> {
         );
 
         let (definition, doc_ranges) = attribute_definition?;
-        let docstring_range = doc_ranges.docstring()?;
-        let docstring = Docstring(docstring_range, definition.module);
-
-        Some(lsp_types::Documentation::MarkupContent(
-            lsp_types::MarkupContent {
-                kind: lsp_types::MarkupKind::Markdown,
-                value: docstring.resolve().trim().to_owned(),
-            },
-        ))
+        completion_documentation(&doc_ranges, &definition.module)
     }
 
     /// Adds completions from the builtins module, optionally filtered by fuzzy match.

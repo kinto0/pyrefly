@@ -5683,6 +5683,10 @@ Completion Results:
 - (Class) App: type[App]
 The application.
 
+---
+**Parameter `title`**
+The title of the app.
+
 5 | App("x").ro
                ^
 Completion Results:
@@ -5690,10 +5694,14 @@ Completion Results:
     self: App,
     path: str
 ) -> None: ...
+**Parameter `path`**
+The URL path.
 - (Method) __init__: def __init__(
     self: App,
     title: str
 ) -> None: ...
+**Parameter `title`**
+The title of the app.
 
 
 # lib.py
