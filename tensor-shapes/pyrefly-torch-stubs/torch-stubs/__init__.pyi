@@ -4746,6 +4746,27 @@ def randint[Shape: IntTuple](
     """Create a tensor of random integers. Shape is inferred from `size`."""
     ...
 
+@overload
+def randint(
+    high: builtins.int,
+    size: Sequence[builtins.int],
+    *,
+    generator: Any = None,
+    dtype: Any = None,
+    device: Any = None,
+    requires_grad: builtins.bool = False,
+) -> Tensor: ...
+@overload
+def randint(
+    low: builtins.int,
+    high: builtins.int,
+    size: Sequence[builtins.int],
+    *,
+    generator: Any = None,
+    dtype: Any = None,
+    device: Any = None,
+    requires_grad: builtins.bool = False,
+) -> Tensor: ...
 def randperm(
     n: int,
     *,
