@@ -2184,6 +2184,32 @@ forward(0, keyword, data='x')
     "#,
 );
 
+testcase!(
+    bug = "A contextual key prevents matching the captured ParamSpec tail",
+    test_overloaded_paramspec_contextual_key,
+    r#"
+from asyncio import to_thread
+from collections.abc import Callable, Iterable
+from heapq import nsmallest
+from typing import assert_type
+
+def ranked() -> Iterable[tuple[bool, str]]:
+    yield True, "x"
+
+def forward[**P, R](tag: int, f: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
+    return f(*args, **kwargs)
+
+async def check(limit: int) -> None:
+    standard = await to_thread(nsmallest, limit, ranked(), key=lambda item: (not item[0], item[1]))
+    prefixed = forward(0, nsmallest, limit, ranked(), key=lambda item: (not item[0], item[1]))
+    assert_type(standard, list[tuple[bool, str]])
+    assert_type(prefixed, list[tuple[bool, str]])  # E: assert_type(list[_S], list[tuple[bool, str]]) failed
+    assert_type(tuple(v for _, v in standard), tuple[str, ...])
+    unpacked = tuple(v for _, v in prefixed)  # E: Type `object` is not iterable
+    assert_type(unpacked, tuple[str, ...])  # E: assert_type(tuple[Unknown, ...], tuple[str, ...]) failed
+    "#,
+);
+
 // A soft error must not make a branch of an overloaded value look like it doesn't apply, whether
 // the value is read (`-w`) or assigned to an attribute (`c.w = ...`), and the soft errors of every
 // accepted branch are reported. A deprecated dunder is the soft error that arises inside each
