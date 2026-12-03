@@ -349,3 +349,57 @@ class NotAFactory:
         assert_type(self, Self)
 "#,
 );
+
+// At runtime the hook receives a `Special`, because `SpecialFactory` overrides the model.
+// The hook is checked once, against the model of the factory that defines it.
+factory_boy_testcase!(
+    test_post_generation_uses_defining_factory_model,
+    r#"
+from typing import assert_type
+
+import factory
+
+class Item:
+    name: str
+
+class Special:
+    title: str
+
+class ItemFactory(factory.Factory):
+    class Meta:
+        model = Item
+
+    @factory.post_generation
+    def hook(self, create, extracted, **kwargs):
+        assert_type(self, Item)
+
+class SpecialFactory(ItemFactory):
+    class Meta:
+        model = Special
+
+assert_type(SpecialFactory(), Special)
+"#,
+);
+
+// Binding decides which `self.<attr>` assignments define instance attributes before it knows
+// the decorator, so it still treats the first parameter of the hook as the receiver.
+factory_boy_testcase!(
+    bug = "The hook's `self.<attr>` assignment defines an attribute on the factory",
+    test_post_generation_self_assignment,
+    r#"
+import factory
+
+class Item:
+    name: str
+
+class ItemFactory(factory.Factory):
+    class Meta:
+        model = Item
+
+    @factory.post_generation
+    def hook(self, create, extracted, **kwargs):
+        self.extra = 1  # E: Object of class `Item` has no attribute `extra`
+
+ItemFactory.extra  # E: Instance-only attribute `extra` of class `ItemFactory` is not visible on the class
+"#,
+);
