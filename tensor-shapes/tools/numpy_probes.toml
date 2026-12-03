@@ -1,0 +1,82 @@
+# Shape correctness is outside this comparison. Use unshaped/gradual arrays
+# with concrete dtypes, or plain Python inputs, for the shape-related cases.
+
+[[target]]
+module = "numpy"
+name = "array"
+
+[[target]]
+module = "numpy"
+name = "asarray"
+
+[[target]]
+module = "numpy"
+name = "sum"
+
+[[target]]
+module = "numpy"
+name = "mean"
+
+[[target]]
+module = "numpy"
+name = "add"
+
+[[target]]
+module = "numpy"
+name = "ndarray.__array_namespace__"
+
+[[target]]
+module = "numpy"
+name = "ndarray.reshape"
+
+[[target]]
+module = "numpy"
+name = "dtype.itemsize"
+
+[[target]]
+module = "numpy"
+name = "stack"
+
+[[probe]]
+target = "numpy.array"
+source = '''
+import numpy as np
+np.array([1, 2], copy=None)  # witness
+'''
+
+[[probe]]
+target = "numpy.sum"
+source = '''
+import numpy as np
+import numpy.typing as npt
+
+def check(x: npt.NDArray[np.float64]) -> None:
+    np.sum(x, where=True, initial=1.0)  # witness
+'''
+
+[[probe]]
+target = "numpy.mean"
+source = '''
+import numpy as np
+np.mean([1.0, 2.0])  # witness
+'''
+
+[[probe]]
+target = "numpy.ndarray.__array_namespace__"
+source = '''
+import numpy as np
+import numpy.typing as npt
+
+def check(x: npt.NDArray[np.float64]) -> None:
+    x.__array_namespace__()  # witness
+'''
+
+[[probe]]
+target = "numpy.stack"
+source = '''
+import numpy as np
+import numpy.typing as npt
+
+def check(x: npt.NDArray[np.float64], axis: int) -> npt.NDArray[np.float64]:
+    return np.stack((x, x), axis=axis)  # witness
+'''
