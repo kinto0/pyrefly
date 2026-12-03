@@ -1,15 +1,17 @@
 # Partial stub compatibility
 
-Audit each module a partial overlay replaces, or compare selected signatures. It uses Pyrefly's resolved callable inventory instead of
-reading or importing the libraries itself. Use a Pyrefly build with
-`query api`.
+Audit each module a partial overlay replaces, or compare selected signatures.
+The tool uses Pyrefly's resolved callable inventory instead of reading or
+importing the libraries itself. Use a Pyrefly build with `query api`.
+The report is generated from the stubs supplied at run time; regenerate it
+with the current stubs rather than keeping a snapshot.
 
 For NumPy, install NumPy and `pyrefly-shape-extensions` together. Install only
 `pyrefly-numpy-stubs` into a separate directory (`pip install --no-deps --target`).
 From the Pyrefly repository root:
 
 ```sh
-python3.12 tensor-shapes/tools/stub_compat.py \
+python3.12 tensor-shapes/tools/stub_compat/stub_compat.py \
   --pyrefly /path/to/pyrefly --python-version 3.12 \
   --upstream-site "$BASE" --overlay-site "$OVERLAY" \
   --module numpy --module numpy.linalg --module numpy.random \
@@ -28,9 +30,10 @@ reported as ambiguous; constructor contracts, synthesized members, and nested
 classes are not recursively inventoried. Use `--exports-only` to skip the
 automatically discovered symbol and member checks.
 
-Use `--targets tensor-shapes/tools/numpy_probes.toml` with or without `--module`
-for focused signature comparisons. A `[[target]]` names a module and a symbol such as `sum` or `ndarray.reshape`
-(an instance member). An optional `[[probe]]` provides typed Python source and
+Use `--targets tensor-shapes/tools/stub_compat/numpy_probes.toml` with or without
+`--module` for focused signature comparisons. A `[[target]]` names a module and
+a symbol such as `sum` or `ndarray.reshape` (an instance member). An optional
+`[[probe]]` provides typed Python source and
 one `# witness` line. Use ordinary types or shape-gradual inputs and retain
 non-shape information such as dtype. The checker type-checks, but does not run,
 those files. Add probes for downstream uses as needed.
@@ -52,7 +55,8 @@ selected-symbol mode requires an overlay. The tool is a report, not a CI gate.
 To run the unit tests and the live synthetic-package test outside Buck:
 
 ```sh
-PYTHONPATH=tensor-shapes/tools python3.12 -m unittest discover -s tensor-shapes/tools/tests
-PYTHONPATH=tensor-shapes/tools STUB_COMPAT_PYREFLY=/path/to/pyrefly \
-  python3.12 -m unittest discover -s tensor-shapes/tools/tests -p stub_compat_smoke.py
+tool=tensor-shapes/tools/stub_compat
+PYTHONPATH="$tool" python3.12 -m unittest discover -s "$tool/tests"
+PYTHONPATH="$tool" STUB_COMPAT_PYREFLY=/path/to/pyrefly \
+  python3.12 -m unittest discover -s "$tool/tests" -p stub_compat_smoke.py
 ```
