@@ -946,7 +946,7 @@ impl<'a> BindingsBuilder<'a> {
                     let range = pattern.range();
                     if pattern.is_irrefutable() && idx != n_subpatterns - 1 {
                         self.error(
-                            pattern.range(),
+                            range,
                             ErrorKind::BadMatch,
                             "Only the last subpattern in MatchOr may be irrefutable".to_owned(),
                         )
