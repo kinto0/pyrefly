@@ -52,6 +52,7 @@ pub enum SpecialExport {
     All,
     Range,
     Bool,
+    OperatorTruth,
     BuiltinsType,
     BuiltinsObject,
     TypingType,
@@ -148,6 +149,7 @@ impl SpecialExport {
             "all" => Some(Self::All),
             "range" => Some(Self::Range),
             "bool" => Some(Self::Bool),
+            "truth" => Some(Self::OperatorTruth),
             "type" => Some(Self::BuiltinsType),
             "Type" => Some(Self::TypingType),
             "no_type_check" => Some(Self::NoTypeCheck),
@@ -292,6 +294,7 @@ impl SpecialExport {
             }
             Self::Exit => matches!(m.as_str(), "sys" | "builtins"),
             Self::OsExit => matches!(m.as_str(), "os"),
+            Self::OperatorTruth => matches!(m.as_str(), "operator" | "_operator"),
             Self::AbstractMethod | Self::AbstractClassMethod => matches!(m.as_str(), "abc"),
             Self::PydanticConfigDict => matches!(m.as_str(), "pydantic" | "pydantic.config"),
             Self::PydanticFieldValidator | Self::PydanticModelValidator => {

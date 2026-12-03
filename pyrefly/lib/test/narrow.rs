@@ -5925,3 +5925,14 @@ def all_keywords(values: tuple[int | None]):
         assert_type(values, tuple[int | None])
     "#,
 );
+
+testcase!(
+    test_operator_truth_type_narrowing,
+    r#"
+from typing import assert_type
+import operator
+def f(x: str | None):
+    if operator.truth(x):
+        assert_type(x, str)
+    "#,
+);

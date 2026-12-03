@@ -1381,8 +1381,10 @@ impl NarrowOps {
                     func,
                     arguments,
                 },
-            ) if builder.as_special_export(func) == Some(SpecialExport::Bool)
-                && arguments.args.len() == 1
+            ) if matches!(
+                builder.as_special_export(func),
+                Some(SpecialExport::Bool | SpecialExport::OperatorTruth)
+            ) && arguments.args.len() == 1
                 && arguments.keywords.is_empty() =>
             {
                 Self::from_single_narrow_op(
