@@ -1833,7 +1833,7 @@ line: 1, column: 0, length: 3, text: foo
 token-type: variable, token-modifiers: [declaration]
 
 line: 2, column: 0, length: 3, text: foo
-token-type: variable, token-modifiers: [declaration]
+token-type: variable
 
 line: 3, column: 0, length: 3, text: foo
 token-type: variable
@@ -1861,7 +1861,7 @@ line: 2, column: 7, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 3, column: 4, length: 1, text: x
-token-type: variable, token-modifiers: [declaration]
+token-type: variable
 
 line: 3, column: 7, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
@@ -2492,6 +2492,7 @@ fn attribute_range_skips_classification_but_visits_receiver() {
         let classified = RefCell::new(Vec::new());
         let mut builder = SemanticTokenBuilder::new(
             code,
+            &|_| false,
             &|_| false,
             Some(TextRange::new(TextSize::new(start), TextSize::new(end))),
             Vec::new(),
@@ -4245,7 +4246,7 @@ line: 1, column: 6, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
 
 line: 2, column: 4, length: 1, text: x
-token-type: parameter, token-modifiers: [declaration]
+token-type: parameter
 
 line: 2, column: 8, length: 3, text: str
 token-type: class, token-modifiers: [defaultLibrary]
@@ -4662,8 +4663,7 @@ token-type: property
     );
 }
 
-// BUG: Only the first definition of a name in its scope declares it, but every assignment has the
-// `declaration` modifier.
+// Only the first definition of a name in its scope has the `declaration` modifier.
 #[test]
 fn redefinition_declaration_test() {
     let code = r#"
@@ -4686,7 +4686,7 @@ line: 1, column: 3, length: 3, text: int
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 0, length: 1, text: x
-token-type: variable, token-modifiers: [declaration]
+token-type: variable
 
 line: 3, column: 0, length: 1, text: y
 token-type: variable, token-modifiers: [declaration]
@@ -4695,10 +4695,10 @@ line: 3, column: 4, length: 1, text: z
 token-type: variable, token-modifiers: [declaration]
 
 line: 4, column: 0, length: 1, text: y
-token-type: variable, token-modifiers: [declaration]
+token-type: variable
 
 line: 4, column: 4, length: 1, text: z
-token-type: variable, token-modifiers: [declaration]
+token-type: variable
 
 line: 5, column: 4, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
@@ -4707,7 +4707,7 @@ line: 6, column: 4, length: 1, text: a
 token-type: variable, token-modifiers: [declaration]
 
 line: 7, column: 4, length: 1, text: a
-token-type: variable, token-modifiers: [declaration]
+token-type: variable
 "#,
     );
 }

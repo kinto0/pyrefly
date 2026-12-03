@@ -1897,6 +1897,18 @@ impl ScopeTreeNode {
             collector.insert(key);
         });
     }
+
+    /// The first definition range of `name` in the innermost scope that contains `position` and
+    /// binds `name`. A scope's static table records the first definition of each name it binds.
+    fn first_definition_range(&self, name: &Name, position: TextSize) -> Option<TextRange> {
+        if !contains_inclusive(self.scope.range, position) {
+            return None;
+        }
+        self.children
+            .iter()
+            .find_map(|node| node.first_definition_range(name, position))
+            .or_else(|| self.scope.stat.0.get(name).map(|info| info.range))
+    }
 }
 
 /// The receiver, source identifier and receiver policy of a method attribute assignment.
@@ -4791,6 +4803,10 @@ impl ScopeTrace {
         self.0
             .collect_available_definitions(table, position, &mut collector);
         collector
+    }
+
+    pub fn first_definition_range(&self, name: &Name, position: TextSize) -> Option<TextRange> {
+        self.0.first_definition_range(name, position)
     }
 
     pub fn definition_at_position<'a>(

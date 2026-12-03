@@ -28,6 +28,7 @@ use ruff_python_ast::ExceptHandler;
 use ruff_python_ast::Expr;
 use ruff_python_ast::ExprAttribute;
 use ruff_python_ast::ExprContext;
+use ruff_python_ast::ExprName;
 use ruff_python_ast::Identifier;
 use ruff_python_ast::InterpolatedElement;
 use ruff_python_ast::InterpolatedStringElement;
@@ -455,6 +456,9 @@ pub struct SemanticTokenBuilder<'a> {
     source: &'a str,
     /// Whether the binding step parsed the string literal at a range as a forward reference.
     is_forward_ref: &'a dyn Fn(TextRange) -> bool,
+    /// Whether a name in `Store` context rebinds a name that an earlier definition in the same
+    /// scope binds. Only the first definition gets the `declaration` modifier.
+    is_redefinition: &'a dyn Fn(&ExprName) -> bool,
     tokens: Vec<SemanticTokenWithFullRange>,
     limit_range: Option<TextRange>,
     disabled_ranges: Vec<TextRange>,
@@ -466,6 +470,7 @@ impl<'a> SemanticTokenBuilder<'a> {
     pub fn new(
         source: &'a str,
         is_forward_ref: &'a dyn Fn(TextRange) -> bool,
+        is_redefinition: &'a dyn Fn(&ExprName) -> bool,
         limit_range: Option<TextRange>,
         mut disabled_ranges: Vec<TextRange>,
     ) -> Self {
@@ -477,6 +482,7 @@ impl<'a> SemanticTokenBuilder<'a> {
         Self {
             source,
             is_forward_ref,
+            is_redefinition,
             tokens: Vec::new(),
             limit_range,
             disabled_ranges,
@@ -764,7 +770,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                         &token_type,
                         &mut token_modifiers,
                     );
-                    if name.ctx == ExprContext::Store {
+                    if name.ctx == ExprContext::Store && !(self.is_redefinition)(name) {
                         token_modifiers.push(SemanticTokenModifiers::Declaration);
                     }
                     self.push_if_in_range(name.range, token_type, token_modifiers);

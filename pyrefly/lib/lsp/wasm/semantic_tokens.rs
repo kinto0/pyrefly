@@ -12,6 +12,7 @@ use pyrefly_python::short_identifier::ShortIdentifier;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::type_alias::TypeAliasData;
 use pyrefly_types::types::Type;
+use ruff_python_ast::ExprName;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use starlark_map::Hashed;
@@ -79,9 +80,11 @@ impl Transaction<'_> {
         // A module without answers has no solver, so it gets no tokens.
         self.ad_hoc_solve(handle, "semantic_tokens", |solver| {
             let is_forward_ref = |range| solver.bindings().is_forward_ref(range);
+            let is_redefinition = |name: &ExprName| solver.bindings().is_redefinition(name);
             let mut builder = SemanticTokenBuilder::new(
                 module_info.contents().as_str(),
                 &is_forward_ref,
+                &is_redefinition,
                 limit_range,
                 disabled_ranges,
             );
