@@ -9,11 +9,11 @@
 //! `typeServer/getComputedType`, and `typeServer/getExpectedType` TSP requests.
 
 use lsp_types::Uri;
+use pyrefly_tsp_types::DeclarationCategory;
+use pyrefly_tsp_types::DeclarationKind;
+use pyrefly_tsp_types::TypeFlags;
+use pyrefly_tsp_types::TypeKind;
 use tempfile::TempDir;
-use tsp_types::DeclarationCategory;
-use tsp_types::DeclarationKind;
-use tsp_types::TypeFlags;
-use tsp_types::TypeKind;
 
 use crate::module::bundled::BundledStub;
 use crate::module::typeshed::typeshed;

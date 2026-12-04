@@ -8,7 +8,7 @@
 //! Tests for the generated protocol types: enums, structs, Type hierarchy,
 //! and serialization round-trips.
 
-use tsp_types::*;
+use pyrefly_tsp_types::*;
 
 // ---------------------------------------------------------------------------
 // Enum serialization tests

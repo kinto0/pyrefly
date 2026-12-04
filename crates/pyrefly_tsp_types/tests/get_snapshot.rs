@@ -7,10 +7,10 @@
 
 //! Tests for GetSnapshotRequest type construction and serialization
 
-use tsp_types::GetSnapshotRequest;
-use tsp_types::GetSnapshotResponse;
-use tsp_types::LSPId;
-use tsp_types::TSPRequestMethods;
+use pyrefly_tsp_types::GetSnapshotRequest;
+use pyrefly_tsp_types::GetSnapshotResponse;
+use pyrefly_tsp_types::LSPId;
+use pyrefly_tsp_types::TSPRequestMethods;
 
 #[test]
 fn test_get_snapshot_request_construction() {

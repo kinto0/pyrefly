@@ -8,9 +8,9 @@
 //! Implementation of the `typeServer/getDeclaredType` TSP request.
 
 use lsp_server::ResponseError;
+use pyrefly_tsp_types::GetTypeParams;
+use pyrefly_tsp_types::Type;
 use pyrefly_util::telemetry::TelemetryEvent;
-use tsp_types::GetTypeParams;
-use tsp_types::Type;
 
 use crate::lsp::non_wasm::server::TspInterface;
 use crate::state::transaction_manager::TransactionManager;

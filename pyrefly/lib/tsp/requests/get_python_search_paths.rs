@@ -13,7 +13,7 @@
 
 use lsp_server::RequestId;
 use lsp_types::Uri;
-use tsp_types::protocol::GetPythonSearchPathsParams;
+use pyrefly_tsp_types::protocol::GetPythonSearchPathsParams;
 
 use crate::lsp::non_wasm::server::TspInterface;
 use crate::tsp::server::Reply;

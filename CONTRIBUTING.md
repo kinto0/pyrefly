@@ -105,7 +105,7 @@ Here's an overview of some important directories:
 - `crates/pyrefly_python` - Utilities around Python functionality that are reusable across Pyrefly
 - `crates/pyrefly_types` - Pyrefly internal representation of types
 - `crates/pyrefly_util` - General utilities that are reused across Pyrefly
-- `crates/tsp_types` - Utilities for type server protocol (TSP) functionality
+- `crates/pyrefly_tsp_types` - Utilities for type server protocol (TSP) functionality
 - `test` - Markdown end-to-end tests for CLI features
 - `website` - Source code for [pyrefly.org](https://pyrefly.org)
 

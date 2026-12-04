@@ -7,7 +7,7 @@
 
 //! Tests for TSP types - parameter construction, serialization, and type validation
 //!
-//! This module contains tests that focus purely on tsp_types functionality:
+//! This module contains tests that focus purely on pyrefly_tsp_types functionality:
 //! - Parameter type construction and validation
 //! - Serialization/deserialization round-trips
 //! - Flag and enum validation

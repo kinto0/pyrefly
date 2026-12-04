@@ -542,7 +542,7 @@ pub trait TspInterface: Send + Sync + 'static {
         uri: &str,
         line: u32,
         character: u32,
-    ) -> Option<tsp_types::Type>;
+    ) -> Option<pyrefly_tsp_types::Type>;
 
     /// Return the computed (inferred) type for a node spanning the given range,
     /// converted to the TSP wire format.
@@ -570,7 +570,7 @@ pub trait TspInterface: Send + Sync + 'static {
         start_character: u32,
         end_line: u32,
         end_character: u32,
-    ) -> Option<tsp_types::Type>;
+    ) -> Option<pyrefly_tsp_types::Type>;
 
     /// As [`TspInterface::type_at_position`], but returns the contextually
     /// expected type — a call argument's parameter type, an annotated target's
@@ -583,7 +583,7 @@ pub trait TspInterface: Send + Sync + 'static {
         uri: &str,
         line: u32,
         character: u32,
-    ) -> Option<tsp_types::Type>;
+    ) -> Option<pyrefly_tsp_types::Type>;
 
     /// Answer every query in [`TypeFactsQuery`] order against one transaction.
     /// `None` when `uri` is not a known file; a `None` entry when that query's
@@ -7808,7 +7808,7 @@ impl TspInterface for Server {
         uri: &str,
         line: u32,
         character: u32,
-    ) -> Option<tsp_types::Type> {
+    ) -> Option<pyrefly_tsp_types::Type> {
         // For TSP, return the raw declared type without coercing callees in
         // call position. This keeps the function's `Declaration::Regular`
         // intact on the wire, which TSP clients need to re-resolve the
@@ -7836,7 +7836,7 @@ impl TspInterface for Server {
         start_character: u32,
         end_line: u32,
         end_character: u32,
-    ) -> Option<tsp_types::Type> {
+    ) -> Option<pyrefly_tsp_types::Type> {
         self.with_query_transaction(
             ide_transaction_manager,
             telemetry_event,
@@ -7876,7 +7876,7 @@ impl TspInterface for Server {
         uri: &str,
         line: u32,
         character: u32,
-    ) -> Option<tsp_types::Type> {
+    ) -> Option<pyrefly_tsp_types::Type> {
         // Prefer the contextually expected type; fall back to the computed type
         // (preserving declarations) so the result is meaningful even outside an
         // expected-type context.

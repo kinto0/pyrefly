@@ -17,9 +17,9 @@ use lsp_server::ResponseError;
 use lsp_types::Uri;
 use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::module_path::ModulePath;
+use pyrefly_tsp_types::protocol::ResolveImportParams;
 use pyrefly_util::telemetry::TelemetryEvent;
 use ruff_python_ast::name::Name;
-use tsp_types::protocol::ResolveImportParams;
 
 use crate::lsp::module_helpers::to_real_path;
 use crate::lsp::non_wasm::server::TspInterface;

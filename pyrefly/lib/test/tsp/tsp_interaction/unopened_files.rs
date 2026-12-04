@@ -12,8 +12,8 @@
 //! editor is already holding in memory.
 
 use lsp_types::Uri;
+use pyrefly_tsp_types::TypeKind;
 use tempfile::TempDir;
-use tsp_types::TypeKind;
 
 use crate::test::tsp::tsp_interaction::object_model::TspInteraction;
 use crate::test::util::get_test_files_root;

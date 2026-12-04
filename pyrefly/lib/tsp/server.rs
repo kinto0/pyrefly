@@ -27,6 +27,12 @@ use lsp_types::SemanticTokensParams;
 use lsp_types::SemanticTokensRangeParams;
 use lsp_types::SemanticTokensRangeRequest;
 use lsp_types::SemanticTokensRequest;
+use pyrefly_tsp_types::ConnectionRequestParams;
+use pyrefly_tsp_types::ConnectionRequestResult;
+use pyrefly_tsp_types::ConnectionTransportKind;
+use pyrefly_tsp_types::GetTypeParams;
+use pyrefly_tsp_types::TSPNotificationMethods;
+use pyrefly_tsp_types::TSPRequests;
 use pyrefly_util::telemetry::QueueName;
 use pyrefly_util::telemetry::Telemetry;
 use pyrefly_util::telemetry::TelemetryEvent;
@@ -34,12 +40,6 @@ use pyrefly_util::telemetry::TelemetryEventKind;
 use serde::Serialize;
 use tracing::info;
 use tracing::warn;
-use tsp_types::ConnectionRequestParams;
-use tsp_types::ConnectionRequestResult;
-use tsp_types::ConnectionTransportKind;
-use tsp_types::GetTypeParams;
-use tsp_types::TSPNotificationMethods;
-use tsp_types::TSPRequests;
 
 use crate::commands::lsp::IndexingMode;
 use crate::lsp::non_wasm::initial_configuration::InitialConfigurationEvents;
@@ -404,7 +404,8 @@ impl<T: TspInterface> TspServer<T> {
         reply: Reply,
         handler: impl FnOnce(
             GetTypeParams,
-        ) -> Result<Option<tsp_types::Type>, lsp_server::ResponseError>,
+        )
+            -> Result<Option<pyrefly_tsp_types::Type>, lsp_server::ResponseError>,
     ) {
         let params: GetTypeParams = match serde_json::from_value::<GetTypeParams>(raw_params) {
             Ok(p) => p,
@@ -854,8 +855,8 @@ pub fn tsp_capabilities(
 
 #[cfg(test)]
 mod tests {
-    use tsp_types::ConnectionRequestParams;
-    use tsp_types::ConnectionTransportKind;
+    use pyrefly_tsp_types::ConnectionRequestParams;
+    use pyrefly_tsp_types::ConnectionTransportKind;
 
     use super::IpcTransportNames;
 

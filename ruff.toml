@@ -4,7 +4,7 @@ extend-exclude = [
     "**/*.md",
     "conformance/**",
     "crates/pyrefly_bundled/**",
-    "crates/tsp_types/**",
+    "crates/pyrefly_tsp_types/**",
     "pyrefly/lib/test/**",
     "test/**",
     "website/**",

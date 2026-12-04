@@ -2327,6 +2327,7 @@ dependencies = [
  "pyrefly_graph",
  "pyrefly_lsp_test",
  "pyrefly_python",
+ "pyrefly_tsp_types",
  "pyrefly_types",
  "pyrefly_util",
  "rayon",
@@ -2350,7 +2351,6 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
- "tsp_types",
  "uuid",
  "vec1",
  "web-time",
@@ -2505,6 +2505,16 @@ dependencies = [
  "toml",
  "unicode-ident",
  "vec1",
+]
+
+[[package]]
+name = "pyrefly_tsp_types"
+version = "1.6.0-dev.2"
+dependencies = [
+ "lsp-server",
+ "serde",
+ "serde_json",
+ "serde_repr",
 ]
 
 [[package]]
@@ -3624,16 +3634,6 @@ dependencies = [
  "thread_local",
  "tracing",
  "tracing-core",
-]
-
-[[package]]
-name = "tsp_types"
-version = "1.6.0-dev.2"
-dependencies = [
- "lsp-server",
- "serde",
- "serde_json",
- "serde_repr",
 ]
 
 [[package]]

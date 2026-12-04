@@ -81,6 +81,7 @@ pyrefly_derive = { path = "../crates/pyrefly_derive" }
 pyrefly_glean_schema = { path = "../crates/pyrefly_glean_schema" }
 pyrefly_graph = { path = "../crates/pyrefly_graph" }
 pyrefly_python = { path = "../crates/pyrefly_python" }
+pyrefly_tsp_types = { path = "../crates/pyrefly_tsp_types" }
 pyrefly_types = { path = "../crates/pyrefly_types" }
 pyrefly_util = { path = "../crates/pyrefly_util" }
 rayon = "1.11.0"
@@ -103,7 +104,6 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt"] }
 toml = { version = "1.2.1", features = ["preserve_order"] }
 tracing = { version = "0.1.41", features = ["attributes", "valuable"] }
-tsp_types = { path = "../crates/tsp_types" }
 uuid = { version = "1.29.1", features = ["rng-getrandom", "v4"] }
 vec1 = { version = "1.12.1", features = ["serde"] }
 web-time = "1.1.0"

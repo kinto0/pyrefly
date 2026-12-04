@@ -11,8 +11,8 @@
 //! resolving them to their parent notebook's filesystem path, rather than
 //! crashing with "URI must use the file:// scheme".
 
+use pyrefly_tsp_types::TypeKind;
 use tempfile::TempDir;
-use tsp_types::TypeKind;
 
 use crate::test::tsp::tsp_interaction::object_model::TspInteraction;
 use crate::test::tsp::tsp_interaction::object_model::get_current_snapshot;

@@ -7,8 +7,8 @@
 
 //! Implementation of the getSupportedProtocolVersion TSP request
 
-use tsp_types::TSP_PROTOCOL_VERSION;
-use tsp_types::protocol::TypeServerVersion;
+use pyrefly_tsp_types::TSP_PROTOCOL_VERSION;
+use pyrefly_tsp_types::protocol::TypeServerVersion;
 
 use crate::lsp::non_wasm::server::TspInterface;
 use crate::tsp::server::TspServer;
