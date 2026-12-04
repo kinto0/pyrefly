@@ -5,6 +5,7 @@ name = "pyrefly_types"
 version = "1.6.0-dev.2"
 authors = ["Meta"]
 edition = "2024"
+description = "Pyrefly's internal representation of Python types"
 repository = "https://github.com/pyrefly-org/pyrefly"
 license = "MIT"
 

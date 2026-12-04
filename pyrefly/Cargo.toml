@@ -5,6 +5,7 @@ name = "pyrefly"
 version = "1.6.0-dev.2"
 authors = ["Meta"]
 edition = "2024"
+description = "A fast type checker and language server for Python"
 repository = "https://github.com/pyrefly-org/pyrefly"
 license = "MIT"
 build = "test_laziness/build.rs"

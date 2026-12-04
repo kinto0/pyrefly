@@ -5,6 +5,7 @@ name = "pyrefly_glean_schema"
 version = "1.6.0-dev.2"
 authors = ["Meta"]
 edition = "2024"
+description = "Glean schema types for Pyrefly's code indexer"
 repository = "https://github.com/pyrefly-org/pyrefly"
 license = "MIT"
 

@@ -5,6 +5,7 @@ name = "pyrefly_python"
 version = "1.6.0-dev.2"
 authors = ["Meta"]
 edition = "2024"
+description = "Python AST and module utilities for Pyrefly"
 repository = "https://github.com/pyrefly-org/pyrefly"
 license = "MIT"
 

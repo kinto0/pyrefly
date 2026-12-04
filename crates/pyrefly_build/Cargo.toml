@@ -5,6 +5,7 @@ name = "pyrefly_build"
 version = "1.6.0-dev.2"
 authors = ["Meta"]
 edition = "2024"
+description = "Build system integration for Pyrefly"
 repository = "https://github.com/pyrefly-org/pyrefly"
 license = "MIT"
 

@@ -5,6 +5,7 @@ name = "pyrefly_tsp_types"
 version = "1.6.0-dev.2"
 authors = ["Meta"]
 edition = "2024"
+description = "Type Server Protocol (TSP) types for Pyrefly"
 repository = "https://github.com/pyrefly-org/pyrefly"
 license = "MIT"
 
