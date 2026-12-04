@@ -65,6 +65,8 @@ const KEYWORD_ARGUMENT_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("keywordArgument"));
 const DECORATOR_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("decorator"));
+const BUILTIN_MODIFIER: SemanticTokenModifiers =
+    SemanticTokenModifiers::Custom(Cow::Borrowed("builtin"));
 const BYTE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("byteString"));
 const ESCAPE_SEQUENCE_MODIFIER: SemanticTokenModifiers =
@@ -102,13 +104,17 @@ static PRINTF_PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// Adds the DEFAULT_LIBRARY modifier if the module is a standard library module
-/// (builtins, typing, typing_extensions).
+/// (builtins, typing, typing_extensions), and the `builtin` modifier, like Pylance's, if the
+/// module is `builtins`.
 pub(crate) fn maybe_add_default_library_modifier(
     module: ModuleName,
     modifiers: &mut Vec<SemanticTokenModifiers>,
 ) {
     if ["builtins", "typing", "typing_extensions"].contains(&module.as_str()) {
         modifiers.push(SemanticTokenModifiers::DefaultLibrary);
+    }
+    if module == ModuleName::builtins() {
+        modifiers.push(BUILTIN_MODIFIER.clone());
     }
 }
 
@@ -199,6 +205,7 @@ impl SemanticTokensLegends {
             MAGIC_FUNCTION_MODIFIER.clone(),
             KEYWORD_ARGUMENT_MODIFIER.clone(),
             DECORATOR_MODIFIER.clone(),
+            BUILTIN_MODIFIER.clone(),
         ]
     }
 

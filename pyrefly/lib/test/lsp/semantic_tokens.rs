@@ -172,7 +172,7 @@ line: 2, column: 0, length: 8, text: ALL_CAPS
 token-type: variable, token-modifiers: [declaration, readonly]
 
 line: 3, column: 0, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 4, length: 3, text: foo
 token-type: variable
@@ -219,7 +219,7 @@ line: 5, column: 0, length: 8, text: declared
 token-type: variable, token-modifiers: [declaration]
 
 line: 5, column: 10, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 0, length: 8, text: declared
 token-type: variable
@@ -273,10 +273,10 @@ line: 6, column: 0, length: 8, text: declared
 token-type: class, token-modifiers: [declaration]
 
 line: 6, column: 10, length: 4, text: type
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 15, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 0, length: 8, text: declared
 token-type: class
@@ -800,7 +800,7 @@ line: 2, column: 4, length: 5, text: child
 token-type: variable, token-modifiers: [declaration]
 
 line: 2, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 4, length: 6, text: unpack
 token-type: function, token-modifiers: [declaration]
@@ -1020,7 +1020,7 @@ line: 6, column: 4, length: 3, text: foo
 token-type: variable, token-modifiers: [declaration]
 
 line: 6, column: 9, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 8, column: 4, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
@@ -1105,10 +1105,10 @@ line: 1, column: 8, length: 1, text: v
 token-type: parameter, token-modifiers: [declaration]
 
 line: 1, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 1, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 0, length: 3, text: bar
 token-type: variable, token-modifiers: [declaration]
@@ -1157,7 +1157,7 @@ line: 2, column: 12, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 2, column: 21, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 8, length: 3, text: bar
 token-type: method, token-modifiers: [declaration]
@@ -1169,16 +1169,16 @@ line: 3, column: 18, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
 
 line: 3, column: 21, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 29, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 4, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
 
 line: 4, column: 7, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 0, length: 4, text: Test
 token-type: class
@@ -1491,7 +1491,7 @@ line: 1, column: 5, length: 1, text: A
 token-type: type, token-modifiers: [declaration]
 
 line: 1, column: 9, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 4, length: 3, text: foo
 token-type: function, token-modifiers: [declaration]
@@ -1503,7 +1503,7 @@ line: 2, column: 11, length: 1, text: A
 token-type: type
 
 line: 2, column: 17, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 0, length: 4, text: type
 token-type: keyword
@@ -1548,10 +1548,10 @@ line: 1, column: 5, length: 7, text: MyAlias
 token-type: type, token-modifiers: [declaration]
 
 line: 1, column: 15, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 1, column: 21, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 "#,
     );
 }
@@ -1570,7 +1570,7 @@ line: 1, column: 4, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
 
 line: 1, column: 9, length: 5, text: range
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 6, length: 1, text: y
 token-type: variable
@@ -1605,13 +1605,13 @@ with open("foo.txt") as f1, open("bar.txt") as f2:
         r#"
 # main.py
 line: 1, column: 5, length: 4, text: open
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [builtin, defaultLibrary]
 
 line: 1, column: 24, length: 2, text: f1
 token-type: variable, token-modifiers: [declaration]
 
 line: 1, column: 28, length: 4, text: open
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [builtin, defaultLibrary]
 
 line: 1, column: 47, length: 2, text: f2
 token-type: variable, token-modifiers: [declaration]
@@ -1644,7 +1644,7 @@ except Exception as e:
         r#"
 # main.py
 line: 3, column: 7, length: 9, text: Exception
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 20, length: 1, text: e
 token-type: variable, token-modifiers: [declaration]
@@ -1703,10 +1703,10 @@ line: 1, column: 7, length: 6, text: typing
 token-type: namespace, token-modifiers: [defaultLibrary]
 
 line: 3, column: 4, length: 5, text: print
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 4, length: 5, text: print
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [builtin, defaultLibrary]
 "#,
     );
 }
@@ -1733,7 +1733,7 @@ line: 1, column: 0, length: 1, text: b
 token-type: variable, token-modifiers: [declaration]
 
 line: 1, column: 3, length: 4, text: bool
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 3, length: 1, text: b
 token-type: variable
@@ -1742,13 +1742,13 @@ line: 4, column: 8, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
 
 line: 4, column: 15, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 8, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
 
 line: 7, column: 15, length: 4, text: bool
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 10, column: 0, length: 1, text: f
 token-type: function
@@ -1782,7 +1782,7 @@ line: 2, column: 18, length: 1, text: a
 token-type: parameter, token-modifiers: [declaration]
 
 line: 2, column: 21, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 4, length: 3, text: foo
 token-type: function, token-modifiers: [declaration]
@@ -1791,7 +1791,7 @@ line: 3, column: 8, length: 1, text: a
 token-type: parameter, token-modifiers: [declaration]
 
 line: 3, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 0, length: 3, text: foo
 token-type: function
@@ -1863,13 +1863,13 @@ line: 2, column: 4, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
 
 line: 2, column: 7, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 4, length: 1, text: x
 token-type: variable
 
 line: 3, column: 7, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 "#,
     );
 }
@@ -1983,7 +1983,7 @@ line: 4, column: 8, length: 1, text: a
 token-type: parameter, token-modifiers: [declaration]
 
 line: 4, column: 11, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 1, length: 8, text: overload
 token-type: function, token-modifiers: [decorator, defaultLibrary]
@@ -1995,7 +1995,7 @@ line: 6, column: 8, length: 1, text: a
 token-type: parameter, token-modifiers: [declaration]
 
 line: 6, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 4, length: 3, text: foo
 token-type: function, token-modifiers: [declaration]
@@ -2004,10 +2004,10 @@ line: 7, column: 8, length: 1, text: a
 token-type: parameter, token-modifiers: [declaration]
 
 line: 7, column: 11, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 17, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 "#,
     );
 }
@@ -2028,7 +2028,7 @@ line: 1, column: 0, length: 2, text: 名字
 token-type: variable, token-modifiers: [declaration]
 
 line: 2, column: 0, length: 5, text: print
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 6, length: 2, text: 名字
 token-type: variable
@@ -2137,7 +2137,7 @@ line: 1, column: 4, length: 7, text: version
 token-type: function, token-modifiers: [declaration]
 
 line: 1, column: 17, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 
 # mymod.submod.py
@@ -2205,7 +2205,7 @@ line: 3, column: 19, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 4, column: 7, length: 9, text: Exception
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 20, length: 1, text: e
 token-type: variable, token-modifiers: [declaration]
@@ -2235,7 +2235,7 @@ with open("foo.txt") as f:
         r#"
 # main.py
 line: 1, column: 5, length: 4, text: open
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [builtin, defaultLibrary]
 
 line: 1, column: 24, length: 1, text: f
 token-type: variable, token-modifiers: [declaration]
@@ -2247,7 +2247,7 @@ line: 3, column: 8, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
 
 line: 3, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 8, length: 9, text: with_func
 token-type: function, token-modifiers: [declaration]
@@ -2568,7 +2568,7 @@ line: 8, column: 0, length: 2, text: es
 token-type: variable, token-modifiers: [declaration]
 
 line: 8, column: 4, length: 4, text: list
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 8, column: 9, length: 1, text: E
 token-type: enum
@@ -2646,7 +2646,7 @@ line: 3, column: 20, length: 5, text: Final
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 3, column: 26, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 6, length: 1, text: C
 token-type: class, token-modifiers: [declaration]
@@ -2720,7 +2720,7 @@ line: 3, column: 5, length: 5, text: final
 token-type: function, token-modifiers: [decorator, defaultLibrary]
 
 line: 4, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 5, column: 8, length: 1, text: p
 token-type: property, token-modifiers: [declaration]
@@ -2729,7 +2729,7 @@ line: 5, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 5, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 5, length: 1, text: p
 token-type: property, token-modifiers: [decorator]
@@ -2747,7 +2747,7 @@ line: 7, column: 16, length: 5, text: value
 token-type: parameter, token-modifiers: [declaration]
 
 line: 7, column: 23, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 8, column: 0, length: 1, text: C
 token-type: class
@@ -2797,7 +2797,7 @@ line: 4, column: 0, length: 13, text: ANNOTATED_MAX
 token-type: variable, token-modifiers: [declaration, readonly]
 
 line: 4, column: 15, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 
 # main.py
@@ -2928,7 +2928,7 @@ line: 2, column: 6, length: 1, text: C
 token-type: class, token-modifiers: [declaration]
 
 line: 3, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 4, column: 8, length: 1, text: p
 token-type: property, token-modifiers: [declaration]
@@ -2937,7 +2937,7 @@ line: 4, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 4, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 5, length: 1, text: p
 token-type: property, token-modifiers: [decorator]
@@ -2955,7 +2955,7 @@ line: 6, column: 16, length: 5, text: value
 token-type: parameter, token-modifiers: [declaration]
 
 line: 6, column: 23, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 5, length: 15, text: cached_property
 token-type: class, token-modifiers: [decorator]
@@ -2967,7 +2967,7 @@ line: 8, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 8, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 9, column: 8, length: 1, text: m
 token-type: method, token-modifiers: [declaration]
@@ -2976,7 +2976,7 @@ line: 9, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 9, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 10, column: 0, length: 1, text: C
 token-type: class
@@ -3033,10 +3033,10 @@ line: 4, column: 4, length: 5, text: field
 token-type: variable, token-modifiers: [declaration]
 
 line: 4, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 7, column: 8, length: 5, text: label
 token-type: property, token-modifiers: [declaration, readonly]
@@ -3045,10 +3045,10 @@ line: 7, column: 14, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 7, column: 23, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 10, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 11, column: 8, length: 4, text: size
 token-type: property, token-modifiers: [declaration]
@@ -3057,7 +3057,7 @@ line: 11, column: 13, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 11, column: 22, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 14, column: 5, length: 4, text: size
 token-type: property, token-modifiers: [decorator]
@@ -3075,7 +3075,7 @@ line: 15, column: 19, length: 5, text: value
 token-type: parameter, token-modifiers: [declaration]
 
 line: 15, column: 26, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 17, column: 5, length: 15, text: cached_property
 token-type: class, token-modifiers: [decorator]
@@ -3087,7 +3087,7 @@ line: 18, column: 13, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 18, column: 22, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 21, column: 0, length: 3, text: box
 token-type: variable, token-modifiers: [declaration]
@@ -3158,7 +3158,7 @@ line: 5, column: 13, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 5, column: 22, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 "#,
     );
 }
@@ -3188,7 +3188,7 @@ line: 1, column: 6, length: 3, text: Box
 token-type: class, token-modifiers: [declaration]
 
 line: 2, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 3, column: 8, length: 5, text: value
 token-type: property, token-modifiers: [declaration]
@@ -3197,7 +3197,7 @@ line: 3, column: 14, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 3, column: 23, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 9, length: 5, text: value
 token-type: property, token-modifiers: [decorator]
@@ -3215,7 +3215,7 @@ line: 8, column: 24, length: 1, text: v
 token-type: parameter, token-modifiers: [declaration]
 
 line: 8, column: 27, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 11, column: 0, length: 3, text: box
 token-type: variable, token-modifiers: [declaration]
@@ -3280,7 +3280,7 @@ line: 3, column: 6, length: 3, text: Box
 token-type: class, token-modifiers: [declaration]
 
 line: 4, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 5, column: 8, length: 5, text: label
 token-type: property, token-modifiers: [declaration, readonly]
@@ -3289,7 +3289,7 @@ line: 5, column: 14, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 5, column: 23, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 8, column: 6, length: 3, text: Big
 token-type: class, token-modifiers: [declaration]
@@ -3322,7 +3322,7 @@ line: 13, column: 20, length: 5, text: value
 token-type: parameter, token-modifiers: [declaration]
 
 line: 13, column: 27, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 15, column: 6, length: 5, text: Crate
 token-type: class, token-modifiers: [declaration]
@@ -3331,7 +3331,7 @@ line: 16, column: 4, length: 5, text: label
 token-type: variable, token-modifiers: [declaration]
 
 line: 16, column: 11, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 18, column: 6, length: 6, text: Cached
 token-type: class, token-modifiers: [declaration]
@@ -3349,7 +3349,7 @@ line: 20, column: 13, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 20, column: 22, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 23, column: 4, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
@@ -3523,10 +3523,10 @@ line: 2, column: 7, length: 9, text: TypeAlias
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 2, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 25, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 0, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
@@ -3573,10 +3573,10 @@ line: 3, column: 6, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
 
 line: 3, column: 9, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 17, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 1, length: 8, text: overload
 token-type: function, token-modifiers: [decorator, defaultLibrary]
@@ -3588,10 +3588,10 @@ line: 5, column: 6, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
 
 line: 5, column: 9, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 17, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 4, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
@@ -3600,16 +3600,16 @@ line: 6, column: 6, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
 
 line: 6, column: 9, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 15, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 23, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 29, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 41, length: 1, text: x
 token-type: parameter
@@ -3863,7 +3863,7 @@ line: 4, column: 0, length: 1, text: y
 token-type: variable, token-modifiers: [declaration]
 
 line: 4, column: 4, length: 4, text: list
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 9, length: 3, text: Box
 token-type: class
@@ -3878,7 +3878,7 @@ line: 5, column: 10, length: 3, text: Box
 token-type: class
 
 line: 5, column: 16, length: 6, text: object
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 6, column: 0, length: 6, text: logger
 token-type: variable, token-modifiers: [declaration]
@@ -3931,7 +3931,7 @@ line: 5, column: 0, length: 1, text: y
 token-type: variable, token-modifiers: [declaration]
 
 line: 5, column: 4, length: 4, text: list
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 9, length: 3, text: mod
 token-type: namespace
@@ -3952,7 +3952,7 @@ line: 6, column: 14, length: 3, text: Box
 token-type: class
 
 line: 6, column: 20, length: 6, text: object
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 0, length: 1, text: w
 token-type: variable, token-modifiers: [declaration]
@@ -3967,7 +3967,7 @@ line: 7, column: 20, length: 8, text: Sequence
 token-type: class, token-modifiers: [defaultLibrary]
 
 line: 7, column: 29, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 8, column: 0, length: 1, text: u
 token-type: variable, token-modifiers: [declaration]
@@ -4083,7 +4083,7 @@ line: 4, column: 3, length: 8, text: __name__
 token-type: variable, token-modifiers: [readonly]
 
 line: 5, column: 4, length: 5, text: print
-token-type: function, token-modifiers: [defaultLibrary]
+token-type: function, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 10, length: 8, text: __name__
 token-type: variable, token-modifiers: [readonly]
@@ -4124,7 +4124,7 @@ line: 4, column: 4, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
 
 line: 4, column: 7, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 4, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
@@ -4243,7 +4243,7 @@ line: 4, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 4, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 0, length: 1, text: A
 token-type: class
@@ -4280,7 +4280,7 @@ line: 2, column: 4, length: 1, text: x
 token-type: parameter
 
 line: 2, column: 8, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 12, length: 1, text: x
 token-type: parameter
@@ -4326,7 +4326,7 @@ line: 1, column: 6, length: 1, text: A
 token-type: class, token-modifiers: [declaration]
 
 line: 2, column: 5, length: 11, text: classmethod
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 3, column: 8, length: 6, text: create
 token-type: method, token-modifiers: [declaration]
@@ -4370,10 +4370,10 @@ line: 3, column: 0, length: 8, text: IntOrStr
 token-type: type, token-modifiers: [declaration]
 
 line: 3, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 17, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 0, length: 4, text: type
 token-type: keyword
@@ -4382,7 +4382,7 @@ line: 4, column: 5, length: 3, text: New
 token-type: type, token-modifiers: [declaration]
 
 line: 4, column: 11, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 4, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
@@ -4431,7 +4431,7 @@ line: 2, column: 16, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 2, column: 25, length: 3, text: str
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 4, column: 0, length: 1, text: A
 token-type: class
@@ -4460,7 +4460,7 @@ line: 1, column: 6, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
 
 line: 1, column: 9, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 0, length: 1, text: f
 token-type: function
@@ -4506,7 +4506,7 @@ line: 4, column: 6, length: 1, text: A
 token-type: class, token-modifiers: [declaration]
 
 line: 5, column: 5, length: 12, text: staticmethod
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 6, column: 5, length: 9, text: functools
 token-type: namespace, token-modifiers: [decorator]
@@ -4549,7 +4549,7 @@ line: 2, column: 16, length: 1, text: x
 token-type: parameter, token-modifiers: [declaration]
 
 line: 2, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 3, column: 8, length: 1, text: y
 token-type: variable, token-modifiers: [declaration]
@@ -4598,7 +4598,7 @@ line: 2, column: 8, length: 3, text: ABC
 token-type: class
 
 line: 3, column: 5, length: 12, text: staticmethod
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 4, column: 8, length: 1, text: s
 token-type: method, token-modifiers: [declaration, static]
@@ -4769,7 +4769,7 @@ line: 1, column: 0, length: 1, text: x
 token-type: variable, token-modifiers: [declaration]
 
 line: 1, column: 3, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 0, length: 1, text: x
 token-type: variable
@@ -4825,7 +4825,7 @@ line: 2, column: 6, length: 1, text: A
 token-type: class, token-modifiers: [declaration]
 
 line: 3, column: 5, length: 8, text: property
-token-type: class, token-modifiers: [decorator, defaultLibrary]
+token-type: class, token-modifiers: [builtin, decorator, defaultLibrary]
 
 line: 4, column: 8, length: 1, text: p
 token-type: property, token-modifiers: [declaration]
@@ -4834,7 +4834,7 @@ line: 4, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 4, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 5, length: 1, text: p
 token-type: property, token-modifiers: [decorator]
@@ -4852,7 +4852,7 @@ line: 6, column: 16, length: 1, text: v
 token-type: parameter, token-modifiers: [declaration]
 
 line: 6, column: 19, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 7, column: 4, length: 5, text: outer
 token-type: function, token-modifiers: [declaration]
@@ -4915,7 +4915,7 @@ line: 4, column: 0, length: 1, text: X
 token-type: class, token-modifiers: [declaration]
 
 line: 4, column: 4, length: 3, text: int
-token-type: class, token-modifiers: [defaultLibrary]
+token-type: class, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 0, length: 4, text: Mode
 token-type: type, token-modifiers: [declaration]
