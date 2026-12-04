@@ -53,7 +53,6 @@ use crate::binding::binding::LinkedKey;
 use crate::binding::binding::NarrowUseLocation;
 use crate::binding::binding::PrivateAttributeAccessCheck;
 use crate::binding::binding::SuperStyle;
-use crate::binding::bindings::AwaitContext;
 use crate::binding::bindings::BindingsBuilder;
 use crate::binding::bindings::InitializationStatus;
 use crate::binding::bindings::LegacyTParamCollector;
@@ -578,15 +577,6 @@ impl<'a> BindingsBuilder<'a> {
             // the `in x` lookup.
             self.ensure_expr(&mut comp.iter, usage);
             if i == 0 {
-                // Async list/set/dict comprehensions must be inside an async def. Async generator
-                // expressions are allowed to stand alone because they can have deferred execution.
-                if comp.is_async && !is_generator && !self.scopes.is_in_async_def() {
-                    self.error(
-                        range,
-                        ErrorKind::InvalidSyntax,
-                        "`async` can only be used inside an async function".to_owned(),
-                    );
-                }
                 self.scopes.push(Scope::comprehension(range, is_generator));
             }
             // Incomplete nested comprehensions can have identical iterators
@@ -1211,37 +1201,27 @@ impl<'a> BindingsBuilder<'a> {
                 self.bind_lambda(x, usage, LambdaKind::Ordinary);
             }
             Expr::ListComp(x) => {
-                self.with_await_context(AwaitContext::General, |this| {
-                    this.bind_comprehensions(x.range, &mut x.generators, usage, false);
-                    this.ensure_expr(&mut x.elt, usage);
-                    this.scopes.pop();
-                });
+                self.bind_comprehensions(x.range, &mut x.generators, usage, false);
+                self.ensure_expr(&mut x.elt, usage);
+                self.scopes.pop();
             }
             Expr::SetComp(x) => {
-                self.with_await_context(AwaitContext::General, |this| {
-                    this.bind_comprehensions(x.range, &mut x.generators, usage, false);
-                    this.ensure_expr(&mut x.elt, usage);
-                    this.scopes.pop();
-                });
+                self.bind_comprehensions(x.range, &mut x.generators, usage, false);
+                self.ensure_expr(&mut x.elt, usage);
+                self.scopes.pop();
             }
             Expr::DictComp(x) => {
-                self.with_await_context(AwaitContext::General, |this| {
-                    this.bind_comprehensions(x.range, &mut x.generators, usage, false);
-                    if let Some(key) = &mut x.key {
-                        this.ensure_expr(key, usage);
-                    }
-                    this.ensure_expr(&mut x.value, usage);
-                    this.scopes.pop();
-                });
+                self.bind_comprehensions(x.range, &mut x.generators, usage, false);
+                if let Some(key) = &mut x.key {
+                    self.ensure_expr(key, usage);
+                }
+                self.ensure_expr(&mut x.value, usage);
+                self.scopes.pop();
             }
             Expr::Generator(x) => {
-                self.with_await_context(AwaitContext::General, |this| {
-                    this.bind_comprehensions(x.range, &mut x.generators, usage, true);
-                    this.with_await_context(AwaitContext::GeneratorElement, |this| {
-                        this.ensure_expr(&mut x.elt, usage);
-                    });
-                    this.scopes.pop();
-                });
+                self.bind_comprehensions(x.range, &mut x.generators, usage, true);
+                self.ensure_expr(&mut x.elt, usage);
+                self.scopes.pop();
             }
             Expr::Name(x) => {
                 let name = Ast::expr_name_identifier(x.clone());
@@ -1252,21 +1232,6 @@ impl<'a> BindingsBuilder<'a> {
             }
             Expr::YieldFrom(x) => {
                 self.record_yield_from(x.clone());
-            }
-            Expr::Await(x) => {
-                self.ensure_expr(&mut x.value, usage);
-                let in_async_def = self.scopes.is_in_async_def();
-                let in_generator_element = self.in_generator_await_context();
-                if !in_async_def
-                    && !in_generator_element
-                    && !self.module_info.allows_top_level_await()
-                {
-                    self.error(
-                        x.range(),
-                        ErrorKind::InvalidSyntax,
-                        "`await` can only be used inside an async function".to_owned(),
-                    );
-                }
             }
             _ => {
                 x.recurse_mut(&mut |x| self.ensure_expr(x, usage));

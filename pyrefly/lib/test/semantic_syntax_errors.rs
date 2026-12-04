@@ -11,7 +11,6 @@ use crate::test::util::TestEnv;
 use crate::testcase;
 
 testcase!(
-    bug = "Async placement checks skip inactive code",
     test_compile_time_placement_in_inactive_code,
     r#"
 import sys
@@ -22,14 +21,14 @@ if sys.version_info < (3, 0):
 
     async def outer():
         def nested():
-            await foo()
+            await foo()  # E: `await` can only be used inside an async function
 
     def async_statements_in_sync_function():
-        async for item in ():
+        async for item in ():  # E: `async for` can only be used inside an async function
             pass
-        async with context():
+        async with context():  # E: `async with` can only be used inside an async function
             pass
-        [item async for item in ()]
+        [item async for item in ()]  # E: `async` can only be used inside an async function
 
     unused = (yield 1)  # E: Invalid `yield` outside of a function
     other = (yield from [])  # E: Invalid `yield from` outside of a function

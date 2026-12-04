@@ -560,7 +560,6 @@ pub struct BindingsBuilder<'a> {
     pub metadata: BindingsMetadata,
     pub func_count: u32,
     type_alias_count: u32,
-    await_context: AwaitContext,
     errors: ErrorCollector,
     solver: &'a Solver,
     pub has_docstring: bool,
@@ -633,21 +632,6 @@ pub struct BindingsBuilder<'a> {
     /// Set while binding a statement that control passes only conditionally, and consumed by
     /// `stmts()` on the next statement, which is the first the condition can strand.
     pub(super) pending_gate: Option<GateCondition>,
-}
-
-/// An enum tracking whether we are in a generator expression
-/// like `(x for x in xs)` - used to allow `await` inside of generators
-/// even when a function is not async, for example (await x for x in xs).
-///
-/// This is legal because the resulting AsyncGenerator does not actually
-/// await until iterated (which can only be done in an `async def`).
-///
-/// In any other comprehension, `await` requires us to be in an `async def`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum AwaitContext {
-    #[default]
-    General,
-    GeneratorElement,
 }
 
 /// Sort `ranges` and merge the overlapping ones, so that containment can be checked by binary search.
@@ -1163,7 +1147,6 @@ impl Bindings {
             metadata: BindingsMetadata::new(&module_info),
             func_count: 0,
             type_alias_count: 0,
-            await_context: AwaitContext::General,
             has_docstring: Ast::has_docstring(&x),
             scopes: Scopes::module(x.range, enable_trace, module_info.path().is_interface()),
             track_classmethod_uses: false,
@@ -1828,22 +1811,6 @@ impl<'a> BindingsBuilder<'a> {
                 fields: fields.into_boxed_slice(),
             });
         }
-    }
-
-    pub(crate) fn with_await_context<R>(
-        &mut self,
-        ctx: AwaitContext,
-        f: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        let prev = self.await_context;
-        self.await_context = ctx;
-        let result = f(self);
-        self.await_context = prev;
-        result
-    }
-
-    pub(crate) fn in_generator_await_context(&self) -> bool {
-        matches!(self.await_context, AwaitContext::GeneratorElement)
     }
 
     /// Insert a binding into the bindings table using the current idx from a `CurrentIdx` wrapper.

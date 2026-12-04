@@ -1639,16 +1639,6 @@ impl<'a> BindingsBuilder<'a> {
                 }
             }
             Stmt::For(mut x) => {
-                if x.is_async
-                    && !self.scopes.is_in_async_def()
-                    && !self.module_info.allows_top_level_await()
-                {
-                    self.error(
-                        x.range(),
-                        ErrorKind::InvalidSyntax,
-                        "`async for` can only be used inside an async function".to_owned(),
-                    );
-                }
                 let mut loop_header_targets = SmallSet::new();
                 Ast::expr_lvalue(&x.target, &mut |name| {
                     loop_header_targets.insert(name.id.clone());
@@ -2015,16 +2005,6 @@ impl<'a> BindingsBuilder<'a> {
                 }
             }
             Stmt::With(x) => {
-                if x.is_async
-                    && !self.scopes.is_in_async_def()
-                    && !self.module_info.allows_top_level_await()
-                {
-                    self.error(
-                        x.range(),
-                        ErrorKind::InvalidSyntax,
-                        "`async with` can only be used inside an async function".to_owned(),
-                    );
-                }
                 let kind = IsAsync::new(x.is_async);
                 let with_range = x.range();
                 // Whether the `with` itself is reachable, which we must record before
