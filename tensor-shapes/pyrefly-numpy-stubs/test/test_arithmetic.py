@@ -11,6 +11,15 @@ import numpy as np
 from shape_extensions import assert_raises, assert_shape, IntTuple
 
 
+def test_ndarray_power_with_none_modulus() -> None:
+    array = np.full((2, 3), 3)
+    assert_shape(array.shape, (2, 3))
+    powered = array.__pow__(2, None)  # E: No matching overload
+    reflected = array.__rpow__(2, None)  # E: No matching overload
+    assert powered.tolist() == [[9, 9, 9], [9, 9, 9]]
+    assert reflected.tolist() == [[8, 8, 8], [8, 8, 8]]
+
+
 def test_matrix_arithmetic() -> None:
     a = np.ones((3, 4))
     b = np.full((3, 4), 2.0)
