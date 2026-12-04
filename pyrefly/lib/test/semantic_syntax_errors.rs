@@ -88,6 +88,37 @@ def f(xs: AsyncIterator[int]):
 "#,
 );
 
+testcase!(
+    bug = "A synchronous comprehension cannot contain an async comprehension on Python 3.10",
+    test_nested_async_comprehension_inside_async_function_python_310,
+    TestEnv::new_with_version(PythonVersion::new(3, 10, 0)),
+    r#"
+import sys
+
+if sys.version_info < (3, 0):
+    async def synchronous_outer(xs):
+        return [[x async for x in xs] for _ in ()]
+
+    async def explicitly_async_outer(xs):
+        return [[x async for x in xs] async for _ in xs]
+
+    async def outer_awaits(xs):
+        return ([[x async for x in xs], await predicate()] for _ in ())
+"#,
+);
+
+testcase!(
+    test_nested_async_comprehension_inside_async_function_python_312,
+    TestEnv::new_with_version(PythonVersion::new(3, 12, 0)),
+    r#"
+import sys
+
+if sys.version_info < (3, 0):
+    async def f(xs):
+        return [[x async for x in xs] for _ in ()]
+"#,
+);
+
 // LateFutureImport: `from __future__ import` statements must appear at the beginning of the file,
 // after the module docstring and any comments, but before any other code.
 testcase!(
