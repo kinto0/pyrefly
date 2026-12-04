@@ -11,14 +11,14 @@ use crate::test::util::TestEnv;
 use crate::testcase;
 
 testcase!(
-    bug = "Compile-time placement checks skip inactive code",
+    bug = "Async placement checks skip inactive code",
     test_compile_time_placement_in_inactive_code,
     r#"
 import sys
 
 if sys.version_info < (3, 0):
     class C:
-        return
+        return  # E: Invalid `return` outside of a function
 
     async def outer():
         def nested():
@@ -31,8 +31,8 @@ if sys.version_info < (3, 0):
             pass
         [item async for item in ()]
 
-    unused = (yield 1)
-    other = (yield from [])
+    unused = (yield 1)  # E: Invalid `yield` outside of a function
+    other = (yield from [])  # E: Invalid `yield from` outside of a function
 
     def valid_deferred_await():
         return (await foo() for _ in ())

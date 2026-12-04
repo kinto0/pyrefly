@@ -59,7 +59,7 @@ pub(super) fn check(
             && source_type != PySourceType::Stub
             && !future_annotations,
         local_annotation: false,
-        async_function: None,
+        scope: Scope::OutsideFunction,
     }
     .visit_body(&module.body);
 }
@@ -70,40 +70,53 @@ struct AsyncFunction {
     value_returns: Vec<TextRange>,
 }
 
+enum Scope {
+    OutsideFunction,
+    SyncFunction,
+    AsyncFunction(AsyncFunction),
+    Comprehension,
+}
+
 struct CompileTimeChecks<'a> {
     errors: &'a ErrorCollector,
     eager_annotations: bool,
     local_annotation: bool,
-    async_function: Option<AsyncFunction>,
+    scope: Scope,
 }
 
 impl<'ast> CompileTimeChecks<'_> {
-    fn visit_scoped_body(&mut self, body: &'ast [Stmt], is_async: bool) {
-        let enclosing = mem::replace(
-            &mut self.async_function,
-            is_async.then(AsyncFunction::default),
-        );
-        self.visit_body(body);
-        if let Some(function) = mem::replace(&mut self.async_function, enclosing)
-            && function.has_yield
-        {
-            for range in function.value_returns {
-                self.errors
-                    .error_builder(
-                        range,
-                        ErrorKind::BadReturn,
-                        "Return statement with value is not allowed in async generator".to_owned(),
-                    )
-                    .emit();
-            }
-        }
+    fn error(&self, range: TextRange, kind: ErrorKind, message: &str) {
+        self.errors
+            .error_builder(range, kind, message.to_owned())
+            .emit();
     }
 
-    fn visit_outer_iterable(&mut self, generators: &'ast [Comprehension]) {
+    fn with_scope(&mut self, scope: Scope, f: impl FnOnce(&mut Self)) -> Scope {
+        let enclosing = mem::replace(&mut self.scope, scope);
+        f(self);
+        mem::replace(&mut self.scope, enclosing)
+    }
+
+    fn visit_comprehension_scope(
+        &mut self,
+        generators: &'ast [Comprehension],
+        visit_element: impl FnOnce(&mut Self),
+    ) {
+        let Some((first, rest)) = generators.split_first() else {
+            return;
+        };
         // Only the first iterable is evaluated in the enclosing scope.
-        if let Some(first) = generators.first() {
-            self.visit_expr(&first.iter);
-        }
+        self.visit_expr(&first.iter);
+        self.with_scope(Scope::Comprehension, |this| {
+            this.visit_expr(&first.target);
+            for condition in &first.ifs {
+                this.visit_expr(condition);
+            }
+            for generator in rest {
+                this.visit_comprehension(generator);
+            }
+            visit_element(this);
+        });
     }
 }
 
@@ -130,7 +143,23 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
                 {
                     self.visit_annotation(returns);
                 }
-                self.visit_scoped_body(&def.body, def.is_async);
+                let scope = if def.is_async {
+                    Scope::AsyncFunction(AsyncFunction::default())
+                } else {
+                    Scope::SyncFunction
+                };
+                if let Scope::AsyncFunction(function) =
+                    self.with_scope(scope, |this| this.visit_body(&def.body))
+                    && function.has_yield
+                {
+                    for range in function.value_returns {
+                        self.error(
+                            range,
+                            ErrorKind::BadReturn,
+                            "Return statement with value is not allowed in async generator",
+                        );
+                    }
+                }
             }
             Stmt::ClassDef(def) => {
                 for decorator in &def.decorator_list {
@@ -139,29 +168,37 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
                 if let Some(arguments) = &def.arguments {
                     self.visit_arguments(arguments);
                 }
-                self.visit_scoped_body(&def.body, false);
+                self.with_scope(Scope::OutsideFunction, |this| this.visit_body(&def.body));
             }
             Stmt::TypeAlias(_) => {}
             Stmt::AnnAssign(stmt) => {
                 if let Some(value) = &stmt.value {
                     self.visit_expr(value);
                 }
-                if self.eager_annotations && self.async_function.is_some() {
-                    // The annotation is not evaluated, but its yields still
-                    // contribute to the enclosing function's generator status.
+                // In legacy Python, a function-local annotation is not
+                // evaluated, but its yields still determine generator status.
+                if self.eager_annotations && matches!(self.scope, Scope::AsyncFunction(_)) {
                     self.local_annotation = true;
                     self.visit_expr(&stmt.annotation);
                     self.local_annotation = false;
+                } else if matches!(self.scope, Scope::OutsideFunction) {
+                    self.visit_annotation(&stmt.annotation);
                 }
                 self.visit_expr(&stmt.target);
             }
             Stmt::Return(ret) => {
-                if let Some(function) = &mut self.async_function
+                if matches!(self.scope, Scope::OutsideFunction) {
+                    self.error(
+                        ret.range(),
+                        ErrorKind::InvalidSyntax,
+                        "Invalid `return` outside of a function",
+                    );
+                } else if let Scope::AsyncFunction(function) = &mut self.scope
                     && let Some(value) = &ret.value
                 {
                     function.value_returns.push(value.range());
-                    self.visit_expr(value);
                 }
+                walk_stmt(self, stmt);
             }
             _ => walk_stmt(self, stmt),
         }
@@ -174,20 +211,25 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
     }
 
     fn visit_expr(&mut self, expr: &'ast Expr) {
-        let Some(function) = &mut self.async_function else {
-            return;
-        };
         match expr {
             Expr::Yield(_) | Expr::YieldFrom(_) => {
-                function.has_yield = true;
-                if !self.local_annotation && matches!(expr, Expr::YieldFrom(_)) {
-                    self.errors
-                        .error_builder(
-                            expr.range(),
-                            ErrorKind::InvalidYield,
-                            "Invalid `yield from` in async function".to_owned(),
-                        )
-                        .emit();
+                let is_from = matches!(expr, Expr::YieldFrom(_));
+                let message = match &mut self.scope {
+                    Scope::AsyncFunction(function) => {
+                        function.has_yield = true;
+                        is_from.then_some("Invalid `yield from` in async function")
+                    }
+                    Scope::SyncFunction => None,
+                    Scope::OutsideFunction | Scope::Comprehension => Some(if is_from {
+                        "Invalid `yield from` outside of a function"
+                    } else {
+                        "Invalid `yield` outside of a function"
+                    }),
+                };
+                if !self.local_annotation
+                    && let Some(message) = message
+                {
+                    self.error(expr.range(), ErrorKind::InvalidYield, message);
                 }
                 walk_expr(self, expr);
             }
@@ -195,11 +237,23 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
                 if let Some(parameters) = &lambda.parameters {
                     self.visit_parameters(parameters);
                 }
+                self.with_scope(Scope::SyncFunction, |this| this.visit_expr(&lambda.body));
             }
-            Expr::ListComp(comp) => self.visit_outer_iterable(&comp.generators),
-            Expr::SetComp(comp) => self.visit_outer_iterable(&comp.generators),
-            Expr::DictComp(comp) => self.visit_outer_iterable(&comp.generators),
-            Expr::Generator(comp) => self.visit_outer_iterable(&comp.generators),
+            Expr::ListComp(comp) => {
+                self.visit_comprehension_scope(&comp.generators, |this| this.visit_expr(&comp.elt))
+            }
+            Expr::SetComp(comp) => {
+                self.visit_comprehension_scope(&comp.generators, |this| this.visit_expr(&comp.elt))
+            }
+            Expr::DictComp(comp) => self.visit_comprehension_scope(&comp.generators, |this| {
+                if let Some(key) = &comp.key {
+                    this.visit_expr(key);
+                }
+                this.visit_expr(&comp.value);
+            }),
+            Expr::Generator(comp) => {
+                self.visit_comprehension_scope(&comp.generators, |this| this.visit_expr(&comp.elt))
+            }
             _ => walk_expr(self, expr),
         }
     }

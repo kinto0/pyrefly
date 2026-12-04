@@ -8061,12 +8061,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 if let Some(expr) = x.value.as_ref() {
                     self.expr_infer(expr, errors);
                 }
-                self.error(
-                    errors,
-                    x.range,
-                    ErrorKind::InvalidYield,
-                    "Invalid `yield` outside of a function".to_owned(),
-                );
                 YieldResult::any_error(self.heap)
             }
             // Unreachable yields are not errors: the `return; yield` pattern is a
@@ -8153,12 +8147,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             }
             BindingYieldFrom::Invalid(x) => {
                 self.expr_infer(&x.value, errors);
-                self.error(
-                    errors,
-                    x.range,
-                    ErrorKind::InvalidYield,
-                    "Invalid `yield from` outside of a function".to_owned(),
-                );
                 YieldFromResult::any_error(self.heap)
             }
             // Unreachable yield-from is not an error: see comment on

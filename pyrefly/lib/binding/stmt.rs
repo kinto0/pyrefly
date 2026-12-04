@@ -988,15 +988,11 @@ impl<'a> BindingsBuilder<'a> {
             self.scopes.is_definitely_unreachable(),
             previous_stmt_expr,
         ) {
+            // Keep binding the expression on a top-level return so it is still type checked.
             match oops_top_level.value {
                 Some(v) => self.insert_binding_current(ret, Binding::Expr(None, v)),
                 None => self.insert_binding_current(ret, Binding::None),
             };
-            self.error(
-                oops_top_level.range,
-                ErrorKind::InvalidSyntax,
-                "Invalid `return` outside of a function".to_owned(),
-            );
         }
         self.scopes.record_try_exit(false);
         self.scopes.mark_flow_termination(TerminationKind::Jump);
