@@ -355,6 +355,7 @@ use crate::lsp::non_wasm::workspace::LspAnalysisConfig;
 use crate::lsp::non_wasm::workspace::ServerMode;
 use crate::lsp::non_wasm::workspace::Workspace;
 use crate::lsp::non_wasm::workspace::Workspaces;
+use crate::lsp::wasm::completion::AutoImportCompletionData;
 use crate::lsp::wasm::completion::CompletionOptions as CompletionRequestOptions;
 use crate::lsp::wasm::completion::supports_snippet_completions;
 use crate::lsp::wasm::document::OpenFile;
@@ -1178,6 +1179,14 @@ mod tests {
             );
         }
     }
+}
+
+/// The data of an auto-import completion item, with the document that the item completes in.
+#[derive(Serialize, Deserialize)]
+struct CompletionResolveData {
+    uri: Uri,
+    #[serde(flatten)]
+    auto_import: AutoImportCompletionData,
 }
 
 pub struct Server {
@@ -2604,7 +2613,8 @@ impl Server {
                         )
                     {
                         self.record_completion_mru(&params);
-                        self.send_response(new_response(x.id, Ok(params)));
+                        let item = self.completion_resolve(&transaction, params);
+                        self.send_response(new_response(x.id, Ok(item)));
                     }
                 } else if let Some(params) = as_request::<DocumentHighlightRequest>(&x) {
                     if let Some(params) = self
@@ -5340,7 +5350,7 @@ impl Server {
         let info = transaction
             .get_module_info(&handle)
             .ok_or(EmptyResponseReason::ModuleInfoNotFound)?;
-        let (items, is_incomplete) = transaction.completion_with_incomplete_mru(
+        let (mut items, is_incomplete) = transaction.completion_with_incomplete_mru(
             &handle,
             self.from_lsp_position(uri, &info, params.text_document_position_params.position),
             import_format,
@@ -5355,12 +5365,38 @@ impl Server {
             },
             Some(&self.lsp_thread_pool),
         );
+        for data in items.iter_mut().filter_map(|item| item.data.as_mut()) {
+            if let Ok(auto_import) = AutoImportCompletionData::deserialize(&*data) {
+                *data = serde_json::to_value(CompletionResolveData {
+                    uri: uri.clone(),
+                    auto_import,
+                })
+                .expect("a URI and auto-import data should serialize to JSON");
+            }
+        }
         Ok(CompletionResponse::CompletionList(CompletionList {
             is_incomplete,
             item_defaults: None,
             apply_kind: None,
             items,
         }))
+    }
+
+    /// Adds the documentation that completion leaves out of auto-import items.
+    fn completion_resolve(
+        &self,
+        transaction: &Transaction<'_>,
+        mut item: CompletionItem,
+    ) -> CompletionItem {
+        if let Some(data) = &item.data
+            && let Ok(CompletionResolveData { uri, auto_import }) =
+                CompletionResolveData::deserialize(data)
+            && let Ok(handle) =
+                self.make_handle_if_enabled(&uri, Some(CompletionRequest::METHOD.as_str()))
+        {
+            item.documentation = transaction.auto_import_documentation(&handle, &auto_import);
+        }
+        item
     }
 
     fn code_action(

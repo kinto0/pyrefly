@@ -44,6 +44,8 @@ use ruff_python_ast::token::TokenKind;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
+use serde::Deserialize;
+use serde::Serialize;
 use starlark_map::small_set::SmallSet;
 
 use crate::alt::answers_solver::AnswersSolver;
@@ -85,6 +87,24 @@ enum CompletionSource {
     AutoimportPublic,
     /// Auto-import from a private module path (segment starts with `_`).
     AutoimportPrivate,
+}
+
+/// Identifies the definition behind an auto-import completion item, so that
+/// `completionItem/resolve` can add its documentation. Completion leaves that documentation
+/// out because one request can return thousands of auto-import items.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct AutoImportCompletionData {
+    /// The module that the item imports from, or the module that the item imports.
+    module: ModuleName,
+    /// The name that the item imports from `module`, or `None` if the item imports `module`.
+    name: Option<Name>,
+}
+
+impl AutoImportCompletionData {
+    fn to_value(module: ModuleName, name: Option<Name>) -> serde_json::Value {
+        serde_json::to_value(Self { module, name })
+            .expect("a module name and a name should serialize to JSON")
+    }
 }
 
 /// A completion item paired with ranking metadata.
@@ -248,6 +268,7 @@ impl Transaction<'_> {
             item: CompletionItem {
                 label: completion_label.clone(),
                 detail: Some(import_text),
+                data: Some(AutoImportCompletionData::to_value(module_name, None)),
                 kind: Some(CompletionItemKind::Module),
                 additional_text_edits: Some(vec![import_text_edit]),
                 label_details: supports_completion_item_details.then_some(
@@ -392,6 +413,29 @@ impl Transaction<'_> {
         let (definition_handle, export) = export_info?;
         let def_module = self.get_module_info(&definition_handle)?;
         completion_documentation(&export.doc_ranges, &def_module)
+    }
+
+    /// Documentation for the auto-import completion item that `data` identifies.
+    pub(crate) fn auto_import_documentation(
+        &self,
+        handle: &Handle,
+        data: &AutoImportCompletionData,
+    ) -> Option<lsp_types::Documentation> {
+        let module_handle = self.import_handle(handle, data.module, None).finding()?;
+        match &data.name {
+            Some(name) => {
+                let exports = self.get_exports(&module_handle);
+                let export_info = self
+                    .export_from_location(&module_handle, name, exports.get(name)?)
+                    .map(|(handle, _, export)| (handle, export));
+                self.get_documentation_from_export(export_info)
+            }
+            None => {
+                let doc_ranges =
+                    DocRanges::of_docstring(self.get_module_docstring_range(&module_handle));
+                completion_documentation(&doc_ranges, &self.get_module_info(&module_handle)?)
+            }
+        }
     }
 
     /// Adds keyword argument completions (e.g., `arg=`) for function/method calls.
@@ -756,7 +800,8 @@ impl Transaction<'_> {
                 {
                     continue;
                 }
-                let module_description = handle_to_import_from.module().as_str().to_owned();
+                let import_from_module = handle_to_import_from.module();
+                let module_description = import_from_module.as_str().to_owned();
                 let (detail_text, additional_text_edits, imported_module) = {
                     let import_edit = insert_import_edit(
                         &ast,
@@ -788,6 +833,10 @@ impl Transaction<'_> {
                     item: CompletionItem {
                         label: name.to_string(),
                         detail: Some(detail_text),
+                        data: Some(AutoImportCompletionData::to_value(
+                            import_from_module,
+                            Some(name.clone()),
+                        )),
                         kind: export
                             .symbol_kind
                             .map_or(Some(CompletionItemKind::Variable), |k| {
@@ -833,6 +882,7 @@ impl Transaction<'_> {
                     completions.push(RankedCompletion {
                         item: CompletionItem {
                             label: submodule_name,
+                            data: Some(AutoImportCompletionData::to_value(module_name, None)),
                             // Use `display_text` so the detail stays human-readable
                             // ("from parent import submodule") even for merge edits.
                             detail: Some(format!("{}\n", import_edit.display_text)),
@@ -868,6 +918,7 @@ impl Transaction<'_> {
                         item: CompletionItem {
                             label: module_name_str.clone(),
                             detail: Some(import_text),
+                            data: Some(AutoImportCompletionData::to_value(module_name, None)),
                             kind: Some(CompletionItemKind::Module),
                             additional_text_edits,
                             label_details: supports_completion_item_details.then_some(

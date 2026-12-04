@@ -14,7 +14,10 @@ use lsp_types::CompletionRequest;
 use lsp_types::CompletionResolveRequest;
 use lsp_types::CompletionResponse;
 use lsp_types::DidChangeTextDocumentNotification;
+use lsp_types::Documentation;
 use lsp_types::InsertTextFormat;
+use lsp_types::MarkupContent;
+use lsp_types::MarkupKind;
 use lsp_types::Uri;
 use pyrefly_lsp_test::IndexingMode;
 use pyrefly_lsp_test::LspArgs;
@@ -525,14 +528,26 @@ fn test_completion_resolve_autoimport_documentation() {
         "documented_function_for_autoimport_resolve_test",
         CompletionItemKind::Function,
     );
-    assert_eq!(function.documentation, None);
+    assert_eq!(
+        function.documentation,
+        Some(Documentation::MarkupContent(MarkupContent {
+            kind: MarkupKind::Markdown,
+            value: "Function that documents its auto-import completion.".to_owned(),
+        }))
+    );
     let module = resolve(
         3,
         "documented_autoimport_provi",
         "documented_autoimport_provider",
         CompletionItemKind::Module,
     );
-    assert_eq!(module.documentation, None);
+    assert_eq!(
+        module.documentation,
+        Some(Documentation::MarkupContent(MarkupContent {
+            kind: MarkupKind::Markdown,
+            value: "Module that documents its auto-import completions.".to_owned(),
+        }))
+    );
 
     interaction.shutdown().unwrap();
 }
