@@ -5104,3 +5104,220 @@ fn test_semantic_tokens_delta_from_older_result() {
         "A delta request from tokens that are not the last tokens sent should get the full tokens"
     );
 }
+
+// BUG: The callee of a special form read through its module, like `typing.TypeVar(...)`, should be
+// a class, like `TypeVar` imported by name.
+#[test]
+fn special_form_callee_test() {
+    let code = r#"
+import enum
+import typing
+T = typing.TypeVar("T")
+P = typing.ParamSpec("P")
+N = typing.NewType("N", int)
+NT = typing.NamedTuple("NT", [("x", int)])
+TD = typing.TypedDict("TD", {"x": int})
+E = enum.Enum("E", "A B")
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 7, length: 4, text: enum
+token-type: namespace
+
+line: 2, column: 7, length: 6, text: typing
+token-type: namespace, token-modifiers: [defaultLibrary]
+
+line: 3, column: 0, length: 1, text: T
+token-type: typeParameter, token-modifiers: [declaration]
+
+line: 3, column: 4, length: 6, text: typing
+token-type: namespace, token-modifiers: [defaultLibrary]
+
+line: 3, column: 11, length: 7, text: TypeVar
+token-type: property
+
+line: 4, column: 0, length: 1, text: P
+token-type: typeParameter, token-modifiers: [declaration]
+
+line: 4, column: 4, length: 6, text: typing
+token-type: namespace, token-modifiers: [defaultLibrary]
+
+line: 4, column: 11, length: 9, text: ParamSpec
+token-type: property
+
+line: 5, column: 0, length: 1, text: N
+token-type: class, token-modifiers: [declaration]
+
+line: 5, column: 4, length: 6, text: typing
+token-type: namespace, token-modifiers: [defaultLibrary]
+
+line: 5, column: 11, length: 7, text: NewType
+token-type: property
+
+line: 5, column: 24, length: 3, text: int
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 6, column: 0, length: 2, text: NT
+token-type: class, token-modifiers: [declaration]
+
+line: 6, column: 5, length: 6, text: typing
+token-type: namespace, token-modifiers: [defaultLibrary]
+
+line: 6, column: 12, length: 10, text: NamedTuple
+token-type: property
+
+line: 6, column: 36, length: 3, text: int
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 7, column: 0, length: 2, text: TD
+token-type: class, token-modifiers: [declaration]
+
+line: 7, column: 5, length: 6, text: typing
+token-type: namespace, token-modifiers: [defaultLibrary]
+
+line: 7, column: 12, length: 9, text: TypedDict
+token-type: property
+
+line: 7, column: 34, length: 3, text: int
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 8, column: 0, length: 1, text: E
+token-type: enum, token-modifiers: [declaration]
+
+line: 8, column: 4, length: 4, text: enum
+token-type: namespace
+
+line: 8, column: 9, length: 4, text: Enum
+token-type: property
+"#,
+    );
+}
+
+// BUG: A method that an untyped decorator wraps is a method at its definition, but a function at
+// `Foo().d()`.
+#[test]
+fn decorated_method_reference_test() {
+    let code = r#"
+def method_dec(func):
+    def inner(self, *args, **kwargs):
+        return 1
+    return inner
+class Foo:
+    @method_dec
+    def d(self) -> None: ...
+Foo().d()
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 4, length: 10, text: method_dec
+token-type: function, token-modifiers: [declaration]
+
+line: 1, column: 15, length: 4, text: func
+token-type: parameter, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 5, text: inner
+token-type: function, token-modifiers: [declaration]
+
+line: 2, column: 14, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 2, column: 21, length: 4, text: args
+token-type: parameter, token-modifiers: [declaration]
+
+line: 2, column: 29, length: 6, text: kwargs
+token-type: parameter, token-modifiers: [declaration]
+
+line: 4, column: 11, length: 5, text: inner
+token-type: function
+
+line: 5, column: 6, length: 3, text: Foo
+token-type: class, token-modifiers: [declaration]
+
+line: 6, column: 5, length: 10, text: method_dec
+token-type: function, token-modifiers: [decorator]
+
+line: 7, column: 8, length: 1, text: d
+token-type: method, token-modifiers: [declaration]
+
+line: 7, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 8, column: 0, length: 3, text: Foo
+token-type: class
+
+line: 8, column: 6, length: 1, text: d
+token-type: function
+"#,
+    );
+}
+
+// BUG: An alias of a method in a class body is a function at its definition, but a method at
+// `Foo().alias()`.
+#[test]
+fn class_body_method_alias_test() {
+    let code = r#"
+class Foo:
+    def m(self) -> None: ...
+    alias = m
+Foo().alias()
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 3, text: Foo
+token-type: class, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 1, text: m
+token-type: method, token-modifiers: [declaration]
+
+line: 2, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 3, column: 4, length: 5, text: alias
+token-type: function, token-modifiers: [declaration]
+
+line: 3, column: 12, length: 1, text: m
+token-type: method
+
+line: 4, column: 0, length: 3, text: Foo
+token-type: class
+
+line: 4, column: 6, length: 5, text: alias
+token-type: method
+"#,
+    );
+}
+
+// BUG: Only the first definition of a name in its scope should have the `declaration` modifier, but
+// a `def` and an assignment of the same name both have it.
+#[test]
+fn function_redefinition_declaration_test() {
+    let code = r#"
+def f() -> None: ...
+f = lambda: None
+g = lambda: None
+def g() -> None: ...
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 4, length: 1, text: f
+token-type: function, token-modifiers: [declaration]
+
+line: 2, column: 0, length: 1, text: f
+token-type: function, token-modifiers: [declaration]
+
+line: 3, column: 0, length: 1, text: g
+token-type: function, token-modifiers: [declaration]
+
+line: 4, column: 4, length: 1, text: g
+token-type: function, token-modifiers: [declaration]
+"#,
+    );
+}
