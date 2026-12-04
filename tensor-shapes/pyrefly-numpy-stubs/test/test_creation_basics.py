@@ -30,6 +30,16 @@ def check_context_does_not_override_scalar_shape(
     assert_type(_x, np.ndarray[[2, 2], Any])
 
 
+def test_array_ndmax() -> None:
+    existing = np.ones((2, 3), dtype=np.float32)
+    assert_shape(existing.shape, (2, 3))
+    preserved = np.array(existing, ndmax=1)  # E: No matching overload
+    values = [[1, 2], [3, 4]]
+    truncated = np.array(values, dtype=object, ndmax=1)  # E: No matching overload
+    assert preserved.shape == (2, 3)
+    assert truncated.shape == (2,)
+
+
 def test_array_and_asarray_list_literals() -> None:
     assert_shape(np.array([1, 2, 3]).shape, (3,))
     assert_shape(np.array([[1, 2], [3, 4]]).shape, (2, 2))
