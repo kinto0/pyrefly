@@ -2207,15 +2207,20 @@ testcase!(
     "import foo",
 );
 
-// CPython validates these directives even when their entire suite is pruned.
+// CPython checks `global` and `nonlocal` using lexical scopes, even in code
+// Pyrefly prunes. This test records the current gaps. We defer adding that
+// analysis until a user reports a bug that needs it.
 testcase!(
-    bug = "Pruning hides lexical directive errors",
-    test_lexical_capture_pruned_directive_order,
+    bug = "Pruning hides lexical capture information",
+    test_lexical_captures_in_pruned_code,
     r#"
 import sys
-x = 0
 
-def outer():
+x = 0
+module_name = 0
+
+# Directive order, including reads that belong to a different scope.
+def directive_order():
     x = 0
     if sys.version_info < (3, 0):
         def read_before_global():
@@ -2244,15 +2249,9 @@ def outer():
         def comprehension_first_iterable():
             [item for item in x]
             global x
-"#,
-);
 
-testcase!(
-    bug = "Pruned assignments and declarations evade capture validation",
-    test_lexical_capture_pruned_assignments,
-    r#"
-x = 0
-def outer():
+# Assignments and declarations can be pruned independently.
+def assignments_before_directives():
     y = 0
     def global_after_dead_assignment():
         if False:
@@ -2270,15 +2269,9 @@ def outer():
         x = 1
         while False:
             global x  # E: This code is unreachable  # E: `x` was assigned in the current scope before the global declaration
-"#,
-);
 
-testcase!(
-    bug = "Pruned nonlocal directives evade enclosing-binding validation",
-    test_lexical_capture_pruned_nonlocal,
-    r#"
-module_name = 0
-def outer():
+# A pruned declaration can lack a valid enclosing target.
+def missing_nonlocal_targets():
     if False:
         def missing():  # E: This code is unreachable
             nonlocal absent
@@ -2291,26 +2284,16 @@ def outer():
     def inner():
         if False:
             nonlocal absent  # E: This code is unreachable
-"#,
-);
 
-testcase!(
-    bug = "Pruned enclosing bindings can satisfy nonlocal at compile time",
-    test_lexical_capture_dead_binding_control,
-    r#"
-def outer():
+# A pruned binding can still satisfy a nonlocal declaration in CPython.
+def pruned_nonlocal_target():
     if False:
         value = 1  # E: This code is unreachable
     def inner():
         nonlocal value  # E: Could not find name `value`
-"#,
-);
 
-testcase!(
-    test_lexical_capture_valid_controls,
-    r#"
-x = 0
-def outer(value):
+# Valid captures remain valid, including in pruned code.
+def valid_captures(value):
     class C:
         value = 1
         def method(self):
