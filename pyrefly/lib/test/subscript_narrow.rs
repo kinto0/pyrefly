@@ -358,6 +358,20 @@ def main(
 );
 
 testcase!(
+    bug = "`bytearray` and `memoryview` convert the stored value, so a read should give `int`",
+    test_subscript_assign_converting_container,
+    r#"
+from typing import Literal, assert_type
+
+def main(ba: bytearray, mv: memoryview[int]) -> None:
+    ba[0] = True
+    assert_type(ba[0], Literal[True])
+    mv[0] = True
+    assert_type(mv[0], Literal[True])
+"#,
+);
+
+testcase!(
     test_subscript_assign_explicit_any_does_not_narrow,
     r#"
 from typing import Any, assert_type
