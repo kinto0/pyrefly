@@ -67,6 +67,8 @@ const DECORATOR_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("decorator"));
 const BUILTIN_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("builtin"));
+const INVALID_MODIFIER: SemanticTokenModifiers =
+    SemanticTokenModifiers::Custom(Cow::Borrowed("invalid"));
 const BYTE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("byteString"));
 const ESCAPE_SEQUENCE_MODIFIER: SemanticTokenModifiers =
@@ -85,15 +87,16 @@ const TEMPLATE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("templateString"));
 
 // Mirrors the escape forms consumed by Ruff's string parser. Raw strings bypass these,
-// and byte strings use the subset without Unicode escapes.
+// and byte strings use the subset without Unicode escapes. Any other backslash and the
+// character after it form an invalid escape, which Python keeps as written.
 static STRING_ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"\\(?:\r\n?|\n|[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|N\{[^}\r\n]+\})"#,
+        r#"\\(?:\r\n?|\n|[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|N\{[^}\r\n]+\})|(?<invalid>\\.)"#,
     )
     .expect("string escape regex must be valid")
 });
 static BYTE_STRING_ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"\\(?:\r\n?|\n|[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2})"#)
+    Regex::new(r#"\\(?:\r\n?|\n|[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2})|(?<invalid>\\.)"#)
         .expect("byte string escape regex must be valid")
 });
 static PRINTF_PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
@@ -206,6 +209,7 @@ impl SemanticTokensLegends {
             KEYWORD_ARGUMENT_MODIFIER.clone(),
             DECORATOR_MODIFIER.clone(),
             BUILTIN_MODIFIER.clone(),
+            INVALID_MODIFIER.clone(),
         ]
     }
 
@@ -442,7 +446,7 @@ fn range_overlaps(limit_range: Option<TextRange>, range: TextRange) -> bool {
 
 struct StringContentRange {
     range: TextRange,
-    modifier: SemanticTokenModifiers,
+    modifiers: Vec<SemanticTokenModifiers>,
 }
 
 fn text_size(value: usize) -> TextSize {
@@ -463,13 +467,13 @@ fn regex_content_ranges(
                 range.start() + text_size(found.start()),
                 text_size(found.len()),
             ),
-            modifier: modifier.clone(),
+            modifiers: vec![modifier.clone()],
         })
         .collect()
 }
 
 /// The escape sequences in the content of a string token. A raw string has none, and a byte
-/// string uses the byte escape rules.
+/// string uses the byte escape rules. An invalid escape also has the `invalid` modifier.
 fn escape_sequence_ranges(
     flags: AnyStringFlags,
     content_range: TextRange,
@@ -483,12 +487,26 @@ fn escape_sequence_ranges(
     } else {
         &STRING_ESCAPE
     };
-    regex_content_ranges(
-        escape_regex,
-        content_range,
-        source,
-        &ESCAPE_SEQUENCE_MODIFIER,
-    )
+    let text = &source[content_range.start().to_usize()..content_range.end().to_usize()];
+    escape_regex
+        .captures_iter(text)
+        .map(|captures| {
+            let found = captures
+                .get(0)
+                .expect("a regex match has a whole-match group");
+            let mut modifiers = vec![ESCAPE_SEQUENCE_MODIFIER.clone()];
+            if captures.name("invalid").is_some() {
+                modifiers.push(INVALID_MODIFIER.clone());
+            }
+            StringContentRange {
+                range: TextRange::at(
+                    content_range.start() + text_size(found.start()),
+                    text_size(found.len()),
+                ),
+                modifiers,
+            }
+        })
+        .collect()
 }
 
 fn collect_interpolated_string_ranges(
@@ -535,7 +553,7 @@ fn collect_interpolated_string_ranges(
             content_ranges.extend(format_spec.elements.literals().map(|literal| {
                 StringContentRange {
                     range: literal.range,
-                    modifier: FORMAT_SPECIFIER_MODIFIER.clone(),
+                    modifiers: vec![FORMAT_SPECIFIER_MODIFIER.clone()],
                 }
             }));
             collect_interpolated_string_ranges(
@@ -635,10 +653,12 @@ impl<'a> SemanticTokenBuilder<'a> {
             let segment = TextRange::new(boundary[0], boundary[1]);
             let mut segment_modifiers = modifiers.clone();
             for content in content_ranges {
-                if content.range.contains_range(segment)
-                    && !segment_modifiers.contains(&content.modifier)
-                {
-                    segment_modifiers.push(content.modifier.clone());
+                if content.range.contains_range(segment) {
+                    for modifier in &content.modifiers {
+                        if !segment_modifiers.contains(modifier) {
+                            segment_modifiers.push(modifier.clone());
+                        }
+                    }
                 }
             }
             self.push_if_in_range(segment, SemanticTokenTypes::String, segment_modifiers);
@@ -664,11 +684,7 @@ impl<'a> SemanticTokenBuilder<'a> {
             };
             let content_range = TextRange::new(token.start() + prefix_len, token.end());
             for escape in escape_sequence_ranges(flags, content_range, source) {
-                self.push_if_in_range(
-                    escape.range,
-                    SemanticTokenTypes::String,
-                    vec![escape.modifier],
-                );
+                self.push_if_in_range(escape.range, SemanticTokenTypes::String, escape.modifiers);
             }
         }
     }
@@ -789,7 +805,7 @@ impl<'a> SemanticTokenBuilder<'a> {
                             .filter(|content| content.range.intersect(content_range).is_some())
                             .map(|content| StringContentRange {
                                 range: content.range,
-                                modifier: content.modifier.clone(),
+                                modifiers: content.modifiers.clone(),
                             }),
                     );
                     self.push_string_range(content_range, modifiers, &token_content_ranges);

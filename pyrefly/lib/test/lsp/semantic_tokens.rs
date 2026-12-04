@@ -587,7 +587,10 @@ token-type: string, token-modifiers: [byteString]
 line: 1, column: 2, length: 4, text: \x41
 token-type: string, token-modifiers: [byteString, escapeSequence]
 
-line: 1, column: 6, length: 6, text: \u1234
+line: 1, column: 6, length: 2, text: \u
+token-type: string, token-modifiers: [byteString, escapeSequence, invalid]
+
+line: 1, column: 8, length: 4, text: 1234
 token-type: string, token-modifiers: [byteString]
 
 line: 1, column: 12, length: 2, text: \n
@@ -5321,9 +5324,9 @@ token-type: function, token-modifiers: [declaration]
     );
 }
 
-// BUG: An invalid escape sequence, like `\P` in `"C:\Program Files"`, should get a token with an
-// `invalid` modifier, like Pylance's, so that a theme can flag it. A byte string has no `\N`, `\u`,
-// or `\U` escapes, and a raw string has no escapes.
+// An invalid escape sequence, like `\P` in `"C:\Program Files"`, gets a token with an `invalid`
+// modifier, like Pylance's, so that a theme can flag it. A byte string has no `\N`, `\u`, or `\U`
+// escapes, and a raw string has no escapes.
 #[test]
 fn invalid_escape_sequence_test() {
     let code = r#"
@@ -5339,11 +5342,17 @@ f = f"\d{s}"
 line: 1, column: 0, length: 1, text: s
 token-type: variable, token-modifiers: [declaration]
 
+line: 1, column: 7, length: 2, text: \P
+token-type: string, token-modifiers: [escapeSequence, invalid]
+
 line: 1, column: 21, length: 2, text: \n
 token-type: string, token-modifiers: [escapeSequence]
 
 line: 2, column: 0, length: 1, text: b
 token-type: variable, token-modifiers: [declaration]
+
+line: 2, column: 6, length: 2, text: \N
+token-type: string, token-modifiers: [escapeSequence, invalid]
 
 line: 2, column: 14, length: 4, text: \x00
 token-type: string, token-modifiers: [escapeSequence]
@@ -5354,13 +5363,16 @@ token-type: variable, token-modifiers: [declaration]
 line: 4, column: 0, length: 1, text: f
 token-type: variable, token-modifiers: [declaration]
 
+line: 4, column: 6, length: 2, text: \d
+token-type: string, token-modifiers: [escapeSequence, invalid]
+
 line: 4, column: 9, length: 1, text: s
 token-type: variable
 "#,
     );
 }
 
-// BUG: Like `invalid_escape_sequence_test`, for a client that does not augment syntax tokens.
+// Like `invalid_escape_sequence_test`, for a client that does not augment syntax tokens.
 #[test]
 fn invalid_escape_sequence_with_syntax_tokens_test() {
     let code = r#"
@@ -5377,7 +5389,13 @@ token-type: variable, token-modifiers: [declaration]
 line: 1, column: 2, length: 1, text: =
 token-type: operator
 
-line: 1, column: 4, length: 11, text: "C:\Program
+line: 1, column: 4, length: 3, text: "C:
+token-type: string
+
+line: 1, column: 7, length: 2, text: \P
+token-type: string, token-modifiers: [escapeSequence, invalid]
+
+line: 1, column: 9, length: 6, text: rogram
 token-type: string
 
 line: 1, column: 15, length: 2, text: \n
