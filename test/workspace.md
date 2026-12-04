@@ -113,10 +113,12 @@ ERROR src/m.py:1:* (glob)
 ## A directory that the config does not include matches no files
 
 The includes of the config still apply to the files under a given directory.
-`tests` is not in `project-includes`, so no file matches.
+`tests` is not in `project-includes`, so no file matches, and the error says how
+to check its files.
 
 ```scrut {output_stream: stderr}
 $ cd $TMPDIR/includes && $PYREFLY check tests --python-version 3.13.0 --output-format=min-text
+No Python files in `*/includes/tests` match the `project-includes` and `project-excludes` of its config. To check them, add the directory to `project-includes`, or pass `'*/includes/tests/**'` to check each file in single-file mode. (glob)
 No Python files matched pattern `*/includes/tests` (glob)
 [1]
 ```

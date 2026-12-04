@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::slice;
 use std::sync::Arc;
 
 use anyhow::Context as _;
@@ -500,7 +501,33 @@ impl Includes for PathIncludes {
             files.extend(explicit.matched_files()?);
         }
         if files.is_empty() {
-            return Err(self.paths.no_matched_files_error());
+            let error = self.paths.no_matched_files_error();
+            // A directory that has Python files, but whose config includes none of them.
+            let filtered_dirs = self
+                .projects
+                .iter()
+                .filter(|project| {
+                    let mut dir = Globs::empty();
+                    dir.append(slice::from_ref(&project.dir));
+                    let hidden_dir_filter =
+                        HiddenDirFilter::RelativeTo(vec![project.dir.as_path().to_path_buf()]);
+                    FilteredGlobs::new(dir, Globs::empty(), None, hidden_dir_filter)
+                        .files_iter_with_limit(1)
+                        .is_ok()
+                })
+                .map(|project| {
+                    let dir = project.dir.as_str();
+                    format!(
+                        "No Python files in `{dir}` match the `project-includes` and `project-excludes` of its config. \
+                        To check them, add the directory to `project-includes`, or pass `'{dir}/**'` to check each file in single-file mode."
+                    )
+                })
+                .collect::<Vec<_>>();
+            return Err(if filtered_dirs.is_empty() {
+                error
+            } else {
+                anyhow::anyhow!("{}\n{error}", filtered_dirs.join("\n"))
+            });
         }
         Ok(Box::new(files.into_iter()))
     }
