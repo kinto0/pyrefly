@@ -212,7 +212,6 @@ assert_type(Child().meth2(), str)
 
 // https://github.com/pyrefly-org/pyrefly/issues/5872
 testcase!(
-    bug = "A reassigned inherited method stays bound to the class that reassigns it",
     test_inherited_method_reassigned_in_method,
     r#"
 class Base:
@@ -229,10 +228,10 @@ class Middle(Base):
 
 class Child(Middle):
     def __init__(self, value: int) -> None:
-        super().__init__(value)  # E: Argument `Middle` is not assignable to parameter `self` with type `Self@Child`
-        super().foo(value)  # E: Argument `Middle` is not assignable to parameter `self` with type `Self@Child`
+        super().__init__(value)
+        super().foo(value)
 
-Child(1).foo(1)  # E: Argument `Middle` is not assignable to parameter `self` with type `Child`
+Child(1).foo(1)
 "#,
 );
 

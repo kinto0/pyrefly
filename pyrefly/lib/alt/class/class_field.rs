@@ -3651,7 +3651,8 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     Some(inherited_ty) if inferred_from_method => {
                         // Inherit the previous type of the attribute if the only declaration-like
                         // thing the current class does is assign to the attribute in a method.
-                        // If the attribute is a method, bind it to the current class.
+                        // If the attribute is a method, bind it to `Self`, so that each subclass
+                        // binds it to its own instances.
                         if inherited_ty
                             .toplevel_func_metadata()
                             .is_some_and(|m| m.flags.is_classmethod)
@@ -3666,7 +3667,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         } else {
                             make_bound_method(
                                 self,
-                                &Instance::of_class(
+                                &Instance::of_self_type(
                                     &self.promote_nontypeddict_silently_to_classtype(class),
                                 ),
                                 inherited_ty,
