@@ -57,7 +57,6 @@ if False:
 // Keep duplicate-keyword validation for compiled type parameter bounds, but not
 // for ordinary annotations stringized by the future import.
 testcase!(
-    bug = "Ruff skips compiled alias bounds in pruned code",
     test_ruff_pruned_annotation_keyword_calls,
     TestEnv::new_with_version(PythonVersion::new(3, 12, 0)),
     r#"
@@ -66,121 +65,114 @@ import sys
 
 if sys.version_info < (3, 0):
     def f(arg: g(x=1, x=2)): pass
-    type A[T: g(x=1, x=2)] = T
+    type A[T: g(x=1, x=2)] = T  # E: Duplicate keyword argument `x`
 "#,
 );
 
 testcase!(
-    bug = "Ruff compile-time checks skip statically pruned statements",
     test_ruff_pruned_statements,
     r#"
 if False:
-    break  # E: This code is unreachable
-    continue
-    *rest = ()
-    def f(x, x): pass
-    duplicate = lambda x, x: x
-    f(x=1, x=2)
-    class C(metaclass=int, metaclass=str): pass
-    def generic[T, T](): pass
-    class Generic[T, T]: pass
-    type Alias[T, T] = T
-    [(x := 1) for x in ()]
-    nonlocal missing
+    break  # E: This code is unreachable # E: `break` outside loop
+    continue  # E: `continue` outside loop
+    *rest = ()  # E: starred assignment target must be in a list or tuple
+    def f(x, x): pass  # E: Duplicate parameter "x"
+    duplicate = lambda x, x: x  # E: Duplicate parameter "x"
+    f(x=1, x=2)  # E: Duplicate keyword argument `x`
+    class C(metaclass=int, metaclass=str): pass  # E: Duplicate keyword argument `metaclass`
+    def generic[T, T](): pass  # E: duplicate type parameter
+    class Generic[T, T]: pass  # E: duplicate type parameter
+    type Alias[T, T] = T  # E: duplicate type parameter
+    [(x := 1) for x in ()]  # E: assignment expression cannot rebind comprehension variable
+    nonlocal missing  # E: nonlocal declaration not allowed at module level
 "#,
 );
 
 testcase!(
-    bug = "Ruff match checks skip a pruned match statement",
     test_ruff_pruned_patterns,
     r#"
 if False:
     match 0:  # E: This code is unreachable
-        case [x, x]: pass
+        case [x, x]: pass  # E: multiple assignments to name `x` in pattern
     match 0:
-        case [x] | [y]: pass
+        case [x] | [y]: pass  # E: alternative patterns bind different names
     match 0:
-        case x: pass
+        case x: pass  # E: name capture `x` makes remaining patterns unreachable
         case 1: pass
     match {}:
-        case {"a": x, "a": y}: pass
+        case {"a": x, "a": y}: pass  # E: mapping pattern checks duplicate key
     match 0:
-        case Point(x=a, x=b): pass
+        case Point(x=a, x=b): pass  # E: attribute name `x` repeated in class pattern
 "#,
 );
 
 testcase!(
-    bug = "Ruff import checks skip statically pruned statements",
     test_ruff_pruned_imports,
     r#"
 def f():
     if False:
-        from os import *  # E: This code is unreachable
+        from os import *  # E: This code is unreachable # E: `from os import *` only allowed at module level
 if False:
-    from __future__ import annotations  # E: This code is unreachable
+    from __future__ import annotations  # E: This code is unreachable # E: __future__ imports must be at the top of the file
 "#,
 );
 
 testcase!(
-    bug = "Ruff skips later branches after a statically chosen branch",
     test_ruff_pruned_later_branches,
     r#"
 if True:
     pass
-elif unknown(x=1, x=2):
-    def f(x, x): pass  # E: This code is unreachable
+elif unknown(x=1, x=2):  # E: Duplicate keyword argument `x`
+    def f(x, x): pass  # E: This code is unreachable # E: Duplicate parameter "x"
 else:
-    *rest = ()  # E: This code is unreachable
+    *rest = ()  # E: This code is unreachable # E: starred assignment target must be in a list or tuple
 "#,
 );
 
 testcase!(
-    bug = "Ruff skips inactive platform suites and ternary operands",
     test_ruff_pruned_platform,
     TestEnv::new_with_platform(PythonPlatform::linux()),
     r#"
 import sys
 if sys.platform == "win32":
-    def f(x, x): pass
-x = 0 if sys.platform == "linux" else unknown(x=1, x=2)
-y = (lambda x, x: x) if sys.platform == "win32" else 0
+    def f(x, x): pass  # E: Duplicate parameter "x"
+x = 0 if sys.platform == "linux" else unknown(x=1, x=2)  # E: Duplicate keyword argument `x`
+y = (lambda x, x: x) if sys.platform == "win32" else 0  # E: Duplicate parameter "x"
 "#,
 );
 
 testcase!(
-    bug = "Ruff skips inactive version and TYPE_CHECKING suites",
     test_ruff_pruned_configuration,
     r#"
 import sys
 from typing import TYPE_CHECKING
 if sys.version_info < (3, 0):
-    def f(x, x): pass
+    def f(x, x): pass  # E: Duplicate parameter "x"
 if not TYPE_CHECKING:
-    *rest = ()
+    *rest = ()  # E: starred assignment target must be in a list or tuple
 "#,
 );
 
 testcase!(
-    bug = "Ruff skips lazy imports in statically pruned suites",
     test_ruff_pruned_lazy_imports,
     TestEnv::new_with_version(PythonVersion::new(3, 15, 0)),
     r#"
 if False:
-    lazy from os import *  # E: This code is unreachable
-    lazy from __future__ import annotations
+    lazy from os import *  # E: This code is unreachable # E: lazy from ... import * is not allowed
+    lazy from __future__ import annotations  # E: lazy from __future__ import is not allowed
     def f():
-        lazy import json
-        lazy from os import *
+        lazy import json  # E: lazy import not allowed inside functions
+        lazy from os import *  # E: lazy from ... import not allowed inside functions
     class C:
-        lazy import json
+        lazy import json  # E: lazy import not allowed inside classes
     try:
-        lazy import json
+        lazy import json  # E: lazy import not allowed inside try/except blocks
     except ImportError:
-        lazy import os
+        lazy import os  # E: lazy import not allowed inside try/except blocks
     else:
-        lazy import sys
+        lazy import sys  # E: lazy import not allowed inside try/except blocks
     finally:
-        lazy import re
+        lazy import re  # E: lazy import not allowed inside try/except blocks
 "#,
 );
 
@@ -242,14 +234,13 @@ if False:
 
 // The decorator suppresses type checking, not compilation of the function body.
 testcase!(
-    bug = "Ruff body checks depend on no_type_check",
     test_ruff_unchecked_function_body,
     r#"
 from typing import no_type_check
 @no_type_check
 def f():
-    break
-    *rest = ()
+    break  # E: `break` outside loop
+    *rest = ()  # E: starred assignment target must be in a list or tuple
 "#,
 );
 

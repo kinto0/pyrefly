@@ -47,9 +47,6 @@ use ruff_python_ast::StmtFunctionDef;
 use ruff_python_ast::TypeParam;
 use ruff_python_ast::TypeParams;
 use ruff_python_ast::name::Name;
-use ruff_python_parser::semantic_errors::LazyImportContext;
-use ruff_python_parser::semantic_errors::SemanticSyntaxContext;
-use ruff_python_parser::semantic_errors::SemanticSyntaxError;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
@@ -140,7 +137,7 @@ use crate::export::exports::Exports;
 use crate::export::exports::LookupExport;
 use crate::export::special::SpecialExport;
 use crate::module::module_info::ModuleInfo;
-use crate::module::ruff_syntax::RuffSyntaxChecks;
+use crate::module::ruff_syntax;
 use crate::solver::solver::Solver;
 use crate::state::errors::ModuleRanges;
 use crate::state::loader::FindError;
@@ -576,7 +573,6 @@ pub struct BindingsBuilder<'a> {
     unused_imports: Vec<UnusedImport>,
     unused_variables: Vec<UnusedVariable>,
     django_relation_classes: Vec<DjangoRelationClass>,
-    pub(crate) ruff: RuffSyntaxChecks,
     pytest_info: Option<crate::binding::pytest::PytestBindingInfo>,
     /// Names that a function or class body declares `global`.
     global_declarations: SmallSet<Name>,
@@ -1155,7 +1151,6 @@ impl Bindings {
             unused_imports: Vec::new(),
             unused_variables: Vec::new(),
             django_relation_classes: Vec::new(),
-            ruff: RuffSyntaxChecks::new(),
             pytest_info,
             global_declarations: SmallSet::new(),
             environment_definitions: SmallMap::new(),
@@ -1236,8 +1231,6 @@ impl Bindings {
         let unused_imports = builder.scopes.collect_module_unused_imports();
         builder.record_unused_imports(unused_imports);
         let (scope_trace, unset_nodes) = builder.scopes.finish();
-
-        builder.ruff.finish(&builder.errors);
 
         let exported = exports.exports(lookup);
         let is_typing_extensions = module_info.name() == ModuleName::typing_extensions();
@@ -2318,6 +2311,10 @@ impl<'a> BindingsBuilder<'a> {
             }
         }
         None
+    }
+
+    pub(super) fn check_decoded_annotation(&self, expr: &Expr) {
+        ruff_syntax::check_decoded_annotation(expr, self.sys_info.version(), &self.errors);
     }
 
     pub fn error(&self, range: TextRange, kind: ErrorKind, msg: String) {
@@ -3798,98 +3795,6 @@ impl<'a> BindingsBuilder<'a> {
         let res = FuncDefIndex(self.func_count);
         self.func_count += 1;
         res
-    }
-}
-
-impl<'a> SemanticSyntaxContext for BindingsBuilder<'a> {
-    fn python_version(&self) -> ruff_python_ast::PythonVersion {
-        ruff_python_ast::PythonVersion {
-            major: self.sys_info.version().major as u8,
-            minor: self.sys_info.version().minor as u8,
-        }
-    }
-
-    fn source(&self) -> &str {
-        self.module_info.contents()
-    }
-
-    fn future_annotations_or_stub(&self) -> bool {
-        self.scopes.has_future_annotations()
-            || self.module_info.source_type() == ruff_python_ast::PySourceType::Stub
-    }
-
-    fn report_semantic_error(&self, error: SemanticSyntaxError) {
-        self.ruff.report(error);
-    }
-
-    fn global(&self, name: &str) -> Option<TextRange> {
-        self.scopes.get_global_declaration(name)
-    }
-
-    fn has_nonlocal_binding(&self, name: &str) -> bool {
-        self.scopes.has_nonlocal_binding(name)
-    }
-
-    fn in_async_context(&self) -> bool {
-        self.scopes.is_in_async_def()
-    }
-
-    fn in_await_allowed_context(&self) -> bool {
-        // await is allowed in functions, lambdas, and notebooks
-        self.scopes.in_function_scope() || self.in_notebook()
-    }
-
-    fn in_yield_allowed_context(&self) -> bool {
-        // yield is allowed in functions and lambdas, but not in comprehensions or classes
-        self.scopes.in_function_scope()
-    }
-
-    fn in_sync_comprehension(&self) -> bool {
-        self.scopes.in_sync_comprehension()
-    }
-
-    fn in_module_scope(&self) -> bool {
-        self.scopes.in_module_or_class_top_level() && !self.scopes.in_class_body()
-    }
-
-    fn in_function_scope(&self) -> bool {
-        self.scopes.in_function_scope()
-    }
-
-    fn in_generator_context(&self) -> bool {
-        self.scopes.in_generator_expression()
-    }
-
-    fn in_class_body_comprehension(&self) -> bool {
-        // Only used by ruff to emit `NamedExpressionInClassBodyComprehension`, which pyrefly
-        // does not currently enable (see `should_emit_semantic_syntax_error`). Returning `false`
-        // suppresses that check; revisit if pyrefly starts emitting it.
-        false
-    }
-
-    fn lazy_import_context(&self) -> Option<LazyImportContext> {
-        // CPython checks for a `try` statement in the current scope first.
-        if self.scopes.in_try() {
-            Some(LazyImportContext::TryExceptBlocks)
-        } else if self.scopes.in_class_body() {
-            Some(LazyImportContext::Class)
-        } else if self.scopes.in_function_scope() {
-            Some(LazyImportContext::Function)
-        } else {
-            None
-        }
-    }
-
-    fn in_notebook(&self) -> bool {
-        self.module_info.source_type() == ruff_python_ast::PySourceType::Ipynb
-    }
-
-    fn in_loop_context(&self) -> bool {
-        self.scopes.loop_depth() > 0
-    }
-
-    fn is_bound_parameter(&self, name: &str) -> bool {
-        self.scopes.is_bound_parameter(name)
     }
 }
 

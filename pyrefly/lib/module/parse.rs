@@ -20,6 +20,7 @@ use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
 use crate::error::style::ErrorStyle;
 use crate::module::compile_syntax;
+use crate::module::ruff_syntax;
 
 /// How deeply expressions may nest before we refuse to analyze a module.
 ///
@@ -111,6 +112,7 @@ pub fn module_parse(
         module.body.clear();
     } else if errors.style() != ErrorStyle::Never {
         compile_syntax::check(&module, version, source_type, errors);
+        ruff_syntax::source::check(&module, contents, version, errors);
     }
 
     (module, tokens, ignore)

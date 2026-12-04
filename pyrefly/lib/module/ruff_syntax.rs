@@ -5,13 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-use std::cell::RefCell;
-
-use ruff_python_ast::Expr;
 use ruff_python_ast::PythonVersion;
-use ruff_python_ast::Stmt;
-use ruff_python_parser::semantic_errors::SemanticSyntaxChecker;
-use ruff_python_parser::semantic_errors::SemanticSyntaxContext;
 use ruff_python_parser::semantic_errors::SemanticSyntaxError;
 use ruff_python_parser::semantic_errors::SemanticSyntaxErrorKind;
 use ruff_text_size::TextRange;
@@ -20,48 +14,8 @@ use starlark_map::small_set::SmallSet;
 use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
 
-#[cfg(test)]
 pub(super) mod source;
-
-/// Runs Ruff's semantic syntax checks over the nodes a caller hands it, collects
-/// everything Ruff reports, and emits the diagnostics Pyrefly enables.
-///
-/// The caller supplies the lexical facts through `SemanticSyntaxContext`, so the
-/// caller also owns the traversal that drives these checks.
-pub(crate) struct RuffSyntaxChecks {
-    /// Ruff visits through `&mut` and reports through the shared context, and
-    /// the value that reports is the value driving the visit, so both sides are
-    /// interior-mutable. Ruff reports from inside a visit and never visits from
-    /// inside a report, so the `checker` borrow never overlaps itself.
-    checker: RefCell<SemanticSyntaxChecker>,
-    errors: RefCell<Vec<SemanticSyntaxError>>,
-}
-
-impl RuffSyntaxChecks {
-    pub(crate) fn new() -> Self {
-        Self {
-            checker: RefCell::new(SemanticSyntaxChecker::new()),
-            errors: RefCell::new(Vec::new()),
-        }
-    }
-
-    pub(crate) fn visit_stmt(&self, stmt: &Stmt, context: &impl SemanticSyntaxContext) {
-        self.checker.borrow_mut().visit_stmt(stmt, context);
-    }
-
-    pub(crate) fn visit_expr(&self, expr: &Expr, context: &impl SemanticSyntaxContext) {
-        self.checker.borrow_mut().visit_expr(expr, context);
-    }
-
-    pub(crate) fn report(&self, error: SemanticSyntaxError) {
-        self.errors.borrow_mut().push(error);
-    }
-
-    /// Emit everything collected so far.
-    pub(crate) fn finish(&self, errors: &ErrorCollector) {
-        emit(self.errors.take(), errors);
-    }
-}
+pub(crate) use source::check_decoded_annotation;
 
 fn emit(collected: Vec<SemanticSyntaxError>, errors: &ErrorCollector) {
     // Ruff also reports `NonModuleImportStar` for a `lazy from x import *` outside module

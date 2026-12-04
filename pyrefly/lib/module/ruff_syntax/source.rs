@@ -26,8 +26,8 @@ use ruff_text_size::TextRange;
 
 use super::emit;
 use crate::error::collector::ErrorCollector;
+use crate::module::parse::expression_depth_error;
 
-#[expect(dead_code, reason = "The production driver moves in the cutover diff")]
 pub(in crate::module) fn check(
     module: &ModModule,
     source: &str,
@@ -35,6 +35,21 @@ pub(in crate::module) fn check(
     errors: &ErrorCollector,
 ) {
     emit(collect(module, source, version), errors);
+}
+
+/// Validate a forward reference after the type parser has decoded the string.
+pub(crate) fn check_decoded_annotation(
+    expr: &Expr,
+    version: TargetVersion,
+    errors: &ErrorCollector,
+) {
+    if !errors.is_active() || expression_depth_error(expr).is_some() {
+        return;
+    }
+    // Decoded expressions still have ranges relative to the original module.
+    let mut visitor = SourceSyntax::new(errors.module().contents(), version);
+    visitor.visit_expr(expr);
+    emit(visitor.context.errors.into_inner(), errors);
 }
 
 fn collect(module: &ModModule, source: &str, version: TargetVersion) -> Vec<SemanticSyntaxError> {
