@@ -5406,3 +5406,254 @@ token-type: string
 "#,
     );
 }
+
+// BUG: A module-level name bound to a bound method, like `random.choice` (`choice = _inst.choice`),
+// should be a function, since it is called like one (pylance-release#6866).
+#[test]
+fn module_bound_method_test() {
+    let lib = r#"
+class Random:
+    def choice(self, x: list[int]) -> int: ...
+_inst = Random()
+choice = _inst.choice
+"#;
+    let code = r#"
+import lib
+from lib import choice
+choice([1])
+lib.choice([1])
+"#;
+    assert_full_semantic_tokens(
+        &[("lib", lib), ("main", code)],
+        r#"
+# lib.py
+line: 1, column: 6, length: 6, text: Random
+token-type: class, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 6, text: choice
+token-type: method, token-modifiers: [declaration]
+
+line: 2, column: 15, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 2, column: 21, length: 1, text: x
+token-type: parameter, token-modifiers: [declaration]
+
+line: 2, column: 24, length: 4, text: list
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 2, column: 29, length: 3, text: int
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 2, column: 38, length: 3, text: int
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 3, column: 0, length: 5, text: _inst
+token-type: variable, token-modifiers: [declaration]
+
+line: 3, column: 8, length: 6, text: Random
+token-type: class
+
+line: 4, column: 0, length: 6, text: choice
+token-type: method, token-modifiers: [declaration]
+
+line: 4, column: 9, length: 5, text: _inst
+token-type: variable
+
+line: 4, column: 15, length: 6, text: choice
+token-type: method
+
+
+# main.py
+line: 1, column: 7, length: 3, text: lib
+token-type: namespace
+
+line: 2, column: 5, length: 3, text: lib
+token-type: namespace
+
+line: 2, column: 16, length: 6, text: choice
+token-type: method
+
+line: 3, column: 0, length: 6, text: choice
+token-type: method
+
+line: 4, column: 0, length: 3, text: lib
+token-type: namespace
+
+line: 4, column: 4, length: 6, text: choice
+token-type: method
+"#,
+    );
+}
+
+// BUG: A `def` or `class` statement should have the standard `definition` modifier beside
+// `declaration` (pylance-release#8052).
+#[test]
+fn definition_modifier_test() {
+    let code = r#"
+class C:
+    def m(self) -> None: ...
+def f() -> None: ...
+x = 1
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 1, text: C
+token-type: class, token-modifiers: [declaration]
+
+line: 2, column: 8, length: 1, text: m
+token-type: method, token-modifiers: [declaration]
+
+line: 2, column: 10, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 3, column: 4, length: 1, text: f
+token-type: function, token-modifiers: [declaration]
+
+line: 4, column: 0, length: 1, text: x
+token-type: variable, token-modifiers: [declaration]
+"#,
+    );
+}
+
+// BUG: A name in an `__all__` string should get the token of the name it exports
+// (pylance-release#2290).
+#[test]
+fn dunder_all_names_test() {
+    let code = r#"
+__all__ = ["func", "SomeClass"]
+__all__ += ["CONST"]
+def func() -> None: ...
+class SomeClass: ...
+CONST = 1
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 0, length: 7, text: __all__
+token-type: variable, token-modifiers: [declaration]
+
+line: 2, column: 0, length: 7, text: __all__
+token-type: variable
+
+line: 3, column: 4, length: 4, text: func
+token-type: function, token-modifiers: [declaration]
+
+line: 4, column: 6, length: 9, text: SomeClass
+token-type: class, token-modifiers: [declaration]
+
+line: 5, column: 0, length: 5, text: CONST
+token-type: variable, token-modifiers: [declaration, readonly]
+"#,
+    );
+}
+
+// BUG: An operator that calls a dunder method defined outside `builtins`, like `/` on a `Path`,
+// should get an `operator` token with an `overridden` modifier, like Pylance's, even when the client
+// augments syntax tokens.
+#[test]
+fn overridden_operator_test() {
+    let code = r#"
+from pathlib import Path
+class V:
+    def __add__(self, other: "V") -> "V": ...
+p = Path(".") / "x"
+v = V() + V()
+n = 1 + 2
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 5, length: 7, text: pathlib
+token-type: namespace
+
+line: 1, column: 20, length: 4, text: Path
+token-type: class
+
+line: 2, column: 6, length: 1, text: V
+token-type: class, token-modifiers: [declaration]
+
+line: 3, column: 8, length: 7, text: __add__
+token-type: method, token-modifiers: [declaration, magicFunction]
+
+line: 3, column: 16, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 3, column: 22, length: 5, text: other
+token-type: parameter, token-modifiers: [declaration]
+
+line: 3, column: 30, length: 1, text: V
+token-type: class
+
+line: 3, column: 38, length: 1, text: V
+token-type: class
+
+line: 4, column: 0, length: 1, text: p
+token-type: variable, token-modifiers: [declaration]
+
+line: 4, column: 4, length: 4, text: Path
+token-type: class
+
+line: 5, column: 0, length: 1, text: v
+token-type: variable, token-modifiers: [declaration]
+
+line: 5, column: 4, length: 1, text: V
+token-type: class
+
+line: 5, column: 10, length: 1, text: V
+token-type: class
+
+line: 6, column: 0, length: 1, text: n
+token-type: variable, token-modifiers: [declaration]
+"#,
+    );
+}
+
+// BUG: A backslash that continues a line inside a string is not an escape sequence, so it should get
+// no token.
+#[test]
+fn string_line_continuation_test() {
+    let code = "s = f\"\"\"\\\n{1}\n\"\"\"\nt = \"a\\\nb\"\n";
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 0, column: 0, length: 1, text: s
+token-type: variable, token-modifiers: [declaration]
+
+line: 0, column: 8, length: 1, text: \
+token-type: string, token-modifiers: [escapeSequence]
+
+line: 3, column: 0, length: 1, text: t
+token-type: variable, token-modifiers: [declaration]
+
+line: 3, column: 6, length: 1, text: \
+token-type: string, token-modifiers: [escapeSequence]
+"#,
+    );
+}
+
+// BUG: An assignment to an implicit module global, like `__package__ = ...`, should have the
+// `builtin` and `defaultLibrary` modifiers, like a read of it.
+#[test]
+fn implicit_global_assignment_test() {
+    let code = r#"
+__package__ = None
+__doc__ = "x"
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 0, length: 11, text: __package__
+token-type: variable
+
+line: 2, column: 0, length: 7, text: __doc__
+token-type: variable
+"#,
+    );
+}
