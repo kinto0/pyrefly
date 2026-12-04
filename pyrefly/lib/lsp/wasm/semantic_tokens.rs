@@ -35,6 +35,7 @@ use crate::state::lsp::is_readonly_property;
 use crate::state::semantic_tokens::SemanticTokenBuilder;
 use crate::state::semantic_tokens::SemanticTokensLegends;
 use crate::state::semantic_tokens::disabled_ranges_for_module;
+use crate::state::semantic_tokens::is_default_library;
 use crate::state::semantic_tokens::maybe_add_default_library_modifier;
 use crate::state::state::Transaction;
 use crate::state::state::TransactionHandle;
@@ -70,7 +71,7 @@ fn is_overridden_operator(
         (!members.is_empty()).then(|| {
             members
                 .iter()
-                .any(|member| member.defining_class.module_name() != ModuleName::builtins())
+                .any(|member| member.defining_class.module_name().as_str() != "builtins")
         })
     };
     defined_outside_builtins(&binop.left, binop.op.dunder())
@@ -161,9 +162,14 @@ impl Transaction<'_> {
                     let ty = solver.current().get_type_trace(attr.range());
                     // A method is defined where the class that declares it is, like `str.join` in
                     // `builtins`. A field that holds a function, like `self.handler = print`, is
-                    // defined where its class is, not where the function is.
+                    // defined where its class is, not where the function is. Only a library
+                    // function can be declared by a library class, so the class lookup runs only
+                    // for a library function.
                     let defining_module = symbol.defining_module.or_else(|| {
-                        ty.as_ref()?.toplevel_func_metadata()?;
+                        let metadata = ty.as_ref()?.toplevel_func_metadata()?;
+                        if !is_default_library(metadata.kind.module_name()) {
+                            return None;
+                        }
                         let base = solver.current().get_type_trace(attr.value.range())?;
                         solver
                             .lookup_attribute_members(&base, &attr.attr.id)?
@@ -202,7 +208,7 @@ impl Transaction<'_> {
                         let def_module = match key {
                             Key::Definition(id)
                                 if solver.bindings().rebinds_implicit_global(
-                                    &Name::new(&module_info.contents()[id.range()]),
+                                    &module_info.contents()[id.range()],
                                     id.range(),
                                 ) =>
                             {

@@ -913,10 +913,14 @@ impl Bindings {
     /// Whether the definition of `name` at `range` rebinds an implicit module global, like
     /// `__package__ = ...` at the top level of a module. The implicit global, which has no source
     /// range, is then the first definition of the name in the scope.
-    pub fn rebinds_implicit_global(&self, name: &Name, range: TextRange) -> bool {
-        ImplicitGlobal::implicit_globals(false).any(|global| global.name() == name)
-            && self.scope_trace.as_ref().is_some_and(|trace| {
-                trace.first_definition_range(name, range.start()) == Some(TextRange::default())
+    pub fn rebinds_implicit_global(&self, name: &str, range: TextRange) -> bool {
+        ImplicitGlobal::implicit_globals(false)
+            .find(|global| global.name().as_str() == name)
+            .is_some_and(|global| {
+                self.scope_trace.as_ref().is_some_and(|trace| {
+                    trace.first_definition_range(global.name(), range.start())
+                        == Some(TextRange::default())
+                })
             })
     }
 

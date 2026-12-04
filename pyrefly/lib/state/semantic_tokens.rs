@@ -109,17 +109,22 @@ static PRINTF_PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
     .expect("printf placeholder regex must be valid")
 });
 
-/// Adds the DEFAULT_LIBRARY modifier if the module is a standard library module
-/// (builtins, typing, typing_extensions), and the `builtin` modifier, like Pylance's, if the
-/// module is `builtins`.
+/// Whether the module is a standard library module that gets the DEFAULT_LIBRARY modifier
+/// (builtins, typing, typing_extensions).
+pub(crate) fn is_default_library(module: ModuleName) -> bool {
+    ["builtins", "typing", "typing_extensions"].contains(&module.as_str())
+}
+
+/// Adds the DEFAULT_LIBRARY modifier if the module is a standard library module, and the
+/// `builtin` modifier, like Pylance's, if the module is `builtins`.
 pub(crate) fn maybe_add_default_library_modifier(
     module: ModuleName,
     modifiers: &mut Vec<SemanticTokenModifiers>,
 ) {
-    if ["builtins", "typing", "typing_extensions"].contains(&module.as_str()) {
+    if is_default_library(module) {
         modifiers.push(SemanticTokenModifiers::DefaultLibrary);
     }
-    if module == ModuleName::builtins() {
+    if module.as_str() == "builtins" {
         modifiers.push(BUILTIN_MODIFIER.clone());
     }
 }
@@ -833,7 +838,8 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.push_string_range(content_range, modifiers, &token_content_ranges);
                 }
                 _ => {
-                    if self.overridden_operators.contains(&token.range())
+                    if (kind.as_binary_operator().is_some()
+                        && self.overridden_operators.contains(&token.range()))
                         || punctuation_ranges
                             .iter()
                             .any(|special| special.range.contains_range(token.range()))
