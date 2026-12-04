@@ -459,6 +459,85 @@ fn test_completion_with_autoimport() {
 }
 
 #[test]
+fn test_completion_resolve_autoimport_documentation() {
+    let root = get_test_files_root();
+    let root_path = root.path().join("tests_requiring_config");
+    let file = root_path.join("foo.py");
+    let mut interaction = LspInteraction::new_with_args(LspInteractionArgs {
+        args: LspArgs {
+            indexing_mode: IndexingMode::LazyBlocking,
+            ..LspInteractionArgs::default().args
+        },
+        ..Default::default()
+    });
+    interaction.set_root(root_path.clone());
+    interaction
+        .initialize(InitializeSettings::default())
+        .unwrap();
+    interaction.client.did_open("foo.py");
+
+    // Completes `text` and returns the auto-import item `label` after resolving it.
+    let resolve = |version: i32, text: &str, label: &str, kind: CompletionItemKind| {
+        interaction
+            .client
+            .send_notification::<DidChangeTextDocumentNotification>(json!({
+                "textDocument": {
+                    "uri": Uri::from_file_path(&file).unwrap().to_string(),
+                    "languageId": "python",
+                    "version": version
+                },
+                "contentChanges": [{"text": text}],
+            }));
+        let captured = RefCell::new(None);
+        interaction
+            .client
+            .completion("foo.py", 0, text.len() as u32)
+            .expect_completion_response_with(|list| {
+                *captured.borrow_mut() = list
+                    .items
+                    .iter()
+                    .find(|item| {
+                        item.label == label
+                            && item.kind == Some(kind)
+                            && item.additional_text_edits.is_some()
+                    })
+                    .cloned();
+                captured.borrow().is_some()
+            })
+            .unwrap();
+        let resolved = RefCell::new(None);
+        interaction
+            .client
+            .send_request::<CompletionResolveRequest>(json!(captured.into_inner()))
+            .expect_response_with(|item: CompletionItem| {
+                *resolved.borrow_mut() = Some(item);
+                true
+            })
+            .unwrap();
+        resolved
+            .into_inner()
+            .expect("expected a resolved completion item")
+    };
+
+    let function = resolve(
+        2,
+        "documented_function_for_autoimport_resolve",
+        "documented_function_for_autoimport_resolve_test",
+        CompletionItemKind::Function,
+    );
+    assert_eq!(function.documentation, None);
+    let module = resolve(
+        3,
+        "documented_autoimport_provi",
+        "documented_autoimport_provider",
+        CompletionItemKind::Module,
+    );
+    assert_eq!(module.documentation, None);
+
+    interaction.shutdown().unwrap();
+}
+
+#[test]
 fn test_completion_autoimport_disabled() {
     let root = get_test_files_root();
     let root_path = root.path().join("tests_requiring_config");
