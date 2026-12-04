@@ -69,6 +69,8 @@ const BUILTIN_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("builtin"));
 const INVALID_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("invalid"));
+const OVERRIDDEN_MODIFIER: SemanticTokenModifiers =
+    SemanticTokenModifiers::Custom(Cow::Borrowed("overridden"));
 const BYTE_STRING_MODIFIER: SemanticTokenModifiers =
     SemanticTokenModifiers::Custom(Cow::Borrowed("byteString"));
 const ESCAPE_SEQUENCE_MODIFIER: SemanticTokenModifiers =
@@ -210,6 +212,7 @@ impl SemanticTokensLegends {
             DECORATOR_MODIFIER.clone(),
             BUILTIN_MODIFIER.clone(),
             INVALID_MODIFIER.clone(),
+            OVERRIDDEN_MODIFIER.clone(),
         ]
     }
 
@@ -584,6 +587,8 @@ pub struct SemanticTokenBuilder<'a> {
     disabled_ranges: Vec<TextRange>,
     /// The ranges of the names that decorators call, like `cache` in `@functools.cache`.
     decorator_names: HashSet<TextRange>,
+    /// The ranges of operators that call a dunder method defined outside `builtins`.
+    overridden_operators: HashSet<TextRange>,
 }
 
 impl<'a> SemanticTokenBuilder<'a> {
@@ -607,6 +612,7 @@ impl<'a> SemanticTokenBuilder<'a> {
             limit_range,
             disabled_ranges,
             decorator_names: HashSet::new(),
+            overridden_operators: HashSet::new(),
         }
     }
 
@@ -662,6 +668,21 @@ impl<'a> SemanticTokenBuilder<'a> {
                 }
             }
             self.push_if_in_range(segment, SemanticTokenTypes::String, segment_modifiers);
+        }
+    }
+
+    /// Add an `operator` token with the `overridden` modifier, like Pylance's, for each operator
+    /// that calls a dunder method defined outside `builtins`. A client that augments syntax
+    /// tokens colors operators itself, but it does not know which ones are overridden. Call this
+    /// before `process_syntax_tokens`, which then skips these operators.
+    pub fn process_overridden_operators(&mut self, ranges: impl IntoIterator<Item = TextRange>) {
+        for range in ranges {
+            self.overridden_operators.insert(range);
+            self.push_if_in_range(
+                range,
+                SemanticTokenTypes::Operator,
+                vec![OVERRIDDEN_MODIFIER.clone()],
+            );
         }
     }
 
@@ -811,9 +832,10 @@ impl<'a> SemanticTokenBuilder<'a> {
                     self.push_string_range(content_range, modifiers, &token_content_ranges);
                 }
                 _ => {
-                    if punctuation_ranges
-                        .iter()
-                        .any(|special| special.range.contains_range(token.range()))
+                    if self.overridden_operators.contains(&token.range())
+                        || punctuation_ranges
+                            .iter()
+                            .any(|special| special.range.contains_range(token.range()))
                     {
                         continue;
                     }

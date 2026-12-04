@@ -5559,9 +5559,9 @@ token-type: variable, token-modifiers: [declaration, readonly]
     );
 }
 
-// BUG: An operator that calls a dunder method defined outside `builtins`, like `/` on a `Path`,
-// should get an `operator` token with an `overridden` modifier, like Pylance's, even when the client
-// augments syntax tokens.
+// An operator that calls a dunder method defined outside `builtins`, like `/` on a `Path`, gets an
+// `operator` token with an `overridden` modifier, like Pylance's, even when the client augments
+// syntax tokens.
 #[test]
 fn overridden_operator_test() {
     let code = r#"
@@ -5606,11 +5606,17 @@ token-type: variable, token-modifiers: [declaration]
 line: 4, column: 4, length: 4, text: Path
 token-type: class
 
+line: 4, column: 14, length: 1, text: /
+token-type: operator, token-modifiers: [overridden]
+
 line: 5, column: 0, length: 1, text: v
 token-type: variable, token-modifiers: [declaration]
 
 line: 5, column: 4, length: 1, text: V
 token-type: class
+
+line: 5, column: 8, length: 1, text: +
+token-type: operator, token-modifiers: [overridden]
 
 line: 5, column: 10, length: 1, text: V
 token-type: class
@@ -5662,6 +5668,110 @@ token-type: variable
 
 line: 2, column: 0, length: 7, text: __doc__
 token-type: variable
+"#,
+    );
+}
+
+// With syntax tokens, an overridden operator gets one `operator` token, with the `overridden`
+// modifier.
+#[test]
+fn overridden_operator_with_syntax_tokens_test() {
+    let code = r#"
+class V:
+    def __add__(self, other: "V") -> "V": ...
+v = V() + V()
+"#;
+    assert_full_semantic_tokens_with_syntax(
+        &[("main", code)],
+        true,
+        r#"
+# main.py
+line: 1, column: 0, length: 5, text: class
+token-type: keyword
+
+line: 1, column: 6, length: 1, text: V
+token-type: class, token-modifiers: [declaration, definition]
+
+line: 1, column: 7, length: 1, text: :
+token-type: operator
+
+line: 2, column: 4, length: 3, text: def
+token-type: keyword
+
+line: 2, column: 8, length: 7, text: __add__
+token-type: method, token-modifiers: [declaration, definition, magicFunction]
+
+line: 2, column: 15, length: 1, text: (
+token-type: operator
+
+line: 2, column: 16, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 2, column: 20, length: 1, text: ,
+token-type: operator
+
+line: 2, column: 22, length: 5, text: other
+token-type: parameter, token-modifiers: [declaration]
+
+line: 2, column: 27, length: 1, text: :
+token-type: operator
+
+line: 2, column: 29, length: 1, text: "
+token-type: string
+
+line: 2, column: 30, length: 1, text: V
+token-type: class
+
+line: 2, column: 31, length: 1, text: "
+token-type: string
+
+line: 2, column: 32, length: 1, text: )
+token-type: operator
+
+line: 2, column: 34, length: 2, text: ->
+token-type: operator
+
+line: 2, column: 37, length: 1, text: "
+token-type: string
+
+line: 2, column: 38, length: 1, text: V
+token-type: class
+
+line: 2, column: 39, length: 1, text: "
+token-type: string
+
+line: 2, column: 40, length: 1, text: :
+token-type: operator
+
+line: 2, column: 42, length: 3, text: ...
+token-type: operator
+
+line: 3, column: 0, length: 1, text: v
+token-type: variable, token-modifiers: [declaration]
+
+line: 3, column: 2, length: 1, text: =
+token-type: operator
+
+line: 3, column: 4, length: 1, text: V
+token-type: class
+
+line: 3, column: 5, length: 1, text: (
+token-type: operator
+
+line: 3, column: 6, length: 1, text: )
+token-type: operator
+
+line: 3, column: 8, length: 1, text: +
+token-type: operator, token-modifiers: [overridden]
+
+line: 3, column: 10, length: 1, text: V
+token-type: class
+
+line: 3, column: 11, length: 1, text: (
+token-type: operator
+
+line: 3, column: 12, length: 1, text: )
+token-type: operator
 "#,
     );
 }

@@ -13,12 +13,19 @@ use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::short_identifier::ShortIdentifier;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::types::Type;
+use pyrefly_util::visit::Visit as _;
+use ruff_python_ast::Expr;
+use ruff_python_ast::ExprBinOp;
 use ruff_python_ast::ExprContext;
 use ruff_python_ast::ExprName;
+use ruff_python_ast::ModModule;
+use ruff_python_ast::name::Name;
+use ruff_python_ast::token::Tokens;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use starlark_map::Hashed;
 
+use crate::alt::answers_solver::AnswersSolver;
 use crate::binding::binding::Key;
 use crate::binding::binding::KeyClass;
 use crate::state::ide::find_definition_key_from;
@@ -30,6 +37,7 @@ use crate::state::semantic_tokens::SemanticTokensLegends;
 use crate::state::semantic_tokens::disabled_ranges_for_module;
 use crate::state::semantic_tokens::maybe_add_default_library_modifier;
 use crate::state::state::Transaction;
+use crate::state::state::TransactionHandle;
 
 /// Add the `async`, `static`, and `abstract` modifiers of a function or method type.
 fn add_function_modifiers(ty: &Type, modifiers: &mut Vec<SemanticTokenModifiers>) {
@@ -46,6 +54,56 @@ fn add_function_modifiers(ty: &Type, modifiers: &mut Vec<SemanticTokenModifiers>
         .into_iter()
         .filter_map(|(is_set, modifier)| is_set.then_some(modifier)),
     );
+}
+
+/// Whether the operator of `binop` calls a dunder method defined outside `builtins`, like
+/// `Path.__truediv__`. The left operand's method decides when it has one; otherwise the right
+/// operand's reflected method does.
+fn is_overridden_operator(
+    solver: &AnswersSolver<TransactionHandle<'_>>,
+    binop: &ExprBinOp,
+) -> bool {
+    let answers = solver.current();
+    let defined_outside_builtins = |operand: &Expr, dunder: &'static str| {
+        let ty = answers.get_type_trace(operand.range())?;
+        let members = solver.lookup_attribute_members(&ty, &Name::new_static(dunder))?;
+        (!members.is_empty()).then(|| {
+            members
+                .iter()
+                .any(|member| member.defining_class.module_name() != ModuleName::builtins())
+        })
+    };
+    defined_outside_builtins(&binop.left, binop.op.dunder())
+        .or_else(|| defined_outside_builtins(&binop.right, binop.op.reflected_dunder()))
+        .unwrap_or(false)
+}
+
+/// The ranges of the operators in `ast` that call a dunder method defined outside `builtins`.
+fn overridden_operator_ranges(
+    solver: &AnswersSolver<TransactionHandle<'_>>,
+    ast: &ModModule,
+    tokens: &Tokens,
+) -> Vec<TextRange> {
+    fn visit(
+        expr: &Expr,
+        solver: &AnswersSolver<TransactionHandle<'_>>,
+        tokens: &Tokens,
+        ranges: &mut Vec<TextRange>,
+    ) {
+        if let Expr::BinOp(binop) = expr
+            && is_overridden_operator(solver, binop)
+            && let Some(token) = tokens
+                .in_range(TextRange::new(binop.left.end(), binop.right.start()))
+                .iter()
+                .find(|token| token.kind().as_binary_operator() == Some(binop.op))
+        {
+            ranges.push(token.range());
+        }
+        expr.recurse(&mut |expr| visit(expr, solver, tokens, ranges));
+    }
+    let mut ranges = Vec::new();
+    ast.visit(&mut |expr| visit(expr, solver, tokens, &mut ranges));
+    ranges
 }
 
 impl Transaction<'_> {
@@ -74,6 +132,9 @@ impl Transaction<'_> {
                 disabled_ranges,
             );
             if let Some(tokens) = parsed.tokens() {
+                builder.process_overridden_operators(overridden_operator_ranges(
+                    &solver, &ast, &tokens,
+                ));
                 if include_syntax_tokens {
                     builder.process_syntax_tokens(&tokens, &ast);
                 } else {
