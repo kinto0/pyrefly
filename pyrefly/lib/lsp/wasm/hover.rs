@@ -19,6 +19,7 @@ use lsp_types::Range;
 use lsp_types::Uri;
 use pyrefly_build::handle::Handle;
 use pyrefly_python::ast::Ast;
+use pyrefly_python::docstring::DocRanges;
 use pyrefly_python::docstring::Docstring;
 use pyrefly_python::docstring::parse_parameter_documentation;
 use pyrefly_python::dunder;
@@ -1485,6 +1486,16 @@ fn docstring_for_func_def(
     handle: &Handle,
     func_id: &FuncDefId,
 ) -> Option<Docstring> {
+    let (doc_ranges, module) = func_def_doc_ranges(transaction, handle, func_id)?;
+    Some(Docstring(doc_ranges.docstring()?, module))
+}
+
+/// The documentation ranges of the function that `func_id` identifies, and its module.
+pub(crate) fn func_def_doc_ranges(
+    transaction: &Transaction<'_>,
+    handle: &Handle,
+    func_id: &FuncDefId,
+) -> Option<(DocRanges, Module)> {
     let definition_handle = transaction.imported_handle(
         handle,
         func_id.qname.module_name(),
@@ -1502,8 +1513,7 @@ fn docstring_for_func_def(
             }
             _ => None,
         })?;
-    let range = function_doc_ranges(function).docstring()?;
-    Some(Docstring(range, module))
+    Some((function_doc_ranges(function), module))
 }
 
 /// Class docstring for a constructor call whose `__init__` or `__new__` has none.
