@@ -640,6 +640,14 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             if self.is_toplevel_gradual(left) {
                 return left.clone();
             }
+            // For TypeVars, subtract from the concrete constraints
+            // so that e.g. isinstance(x, (int, float)) with T(int, str, float)
+            // narrows the else branch to str instead of leaving it as T.
+            if let Type::Quantified(q) = left {
+                let concrete = q.upper_bound(self, self.heap);
+                let subtraction = self.subtract(&concrete, right);
+                return self.intersect_with_fallback(left, &subtraction, IntersectFallback::Right);
+            }
             if self.is_typed_dict(left) && !self.is_typed_dict(right) {
                 // Use runtime representation of TypedDict for subtraction w/ non-TypedDicts
                 // Normally, TypedDict is not assignable to dict to avoid unsafe aliasing
@@ -1084,20 +1092,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     let (vs, right) = self
                         .solver()
                         .fresh_quantified(&tparams, right, self.uniques);
-                    // For TypeVars, subtract from the concrete constraints
-                    // so that e.g. isinstance(x, (int, float)) with T(int, str, float)
-                    // narrows the else branch to str instead of leaving it as T.
-                    result = if let Type::Quantified(q) = &result {
-                        let concrete = q.upper_bound(self, self.heap);
-                        let subtraction = self.subtract(&concrete, &right);
-                        self.intersect_with_fallback(
-                            &result,
-                            &subtraction,
-                            IntersectFallback::Right,
-                        )
-                    } else {
-                        self.subtract(&result, &right)
-                    };
+                    result = self.subtract(&result, &right);
                     // These are safe to ignore, as the only possible specialization errors are handled elsewhere:
                     // * If `left` is an invalid specialization, the error has already been reported at its definition site.
                     // * Unsafe runtime protocol overlaps are separately checked for in special_calls.rs.

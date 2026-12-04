@@ -4496,6 +4496,18 @@ def test3(x: V) -> V:
 "#,
 );
 
+// Regression test for https://github.com/pyrefly-org/pyrefly/issues/5188
+testcase!(
+    test_typevar_issubclass_narrow_else,
+    r#"
+def f[T: (int, str)](t: type[T]) -> T:
+    if issubclass(t, int):
+        return t()
+    elif issubclass(t, str):
+        return t()
+"#,
+);
+
 // Regression test for https://github.com/pyrefly-org/pyrefly/issues/2607
 testcase!(
     test_narrow_sequence_to_tuple_return,
