@@ -2007,6 +2007,17 @@ def f[T: (int, str)](x: T) -> T:
     "#,
 );
 
+testcase!(
+    test_assign_concrete_type_after_typevar_narrow,
+    r#"
+def f[T: (int, str)](x: T) -> T:
+    y: T = x
+    if isinstance(x, str):
+        y = ""
+    return y
+    "#,
+);
+
 // `x` may be a `B` even when `T` is `A`, so narrowing does not determine `T`.
 testcase!(
     test_typevar_narrow_with_overlapping_constraints,

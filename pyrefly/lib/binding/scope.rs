@@ -2207,6 +2207,11 @@ impl Scopes {
         (!self.is_mutable_capture(name)).then_some(class_index)
     }
 
+    /// The flow keys of the current function's parameters that are currently narrowed.
+    pub fn narrowed_parameters(&self) -> Box<[Idx<Key>]> {
+        self.current().narrowed_parameters()
+    }
+
     pub fn in_function_scope(&self) -> bool {
         self.iter_rev()
             .any(|scope| matches!(scope.kind, ScopeKind::Function(_) | ScopeKind::Method(_)))

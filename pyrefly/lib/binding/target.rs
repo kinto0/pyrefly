@@ -810,6 +810,11 @@ impl<'a> BindingsBuilder<'a> {
                 range,
             }))
         } else {
+            let narrowed_params = if ann.is_some() {
+                self.scopes.narrowed_parameters()
+            } else {
+                Box::new([])
+            };
             Binding::NameAssign(Box::new(NameAssign {
                 name: name.id.clone(),
                 name_range: name.range,
@@ -826,6 +831,7 @@ impl<'a> BindingsBuilder<'a> {
                 receiver_idx,
                 attrs_field_specifier,
                 last_value_or_narrow,
+                narrowed_params,
             }))
         };
         self.insert_binding_idx(def_idx, binding);

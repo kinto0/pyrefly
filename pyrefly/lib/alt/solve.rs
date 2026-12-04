@@ -3590,6 +3590,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     expr,
                     None,
                     None,
+                    &[],
                     Some(TypeFormContext::TypeAlias),
                     errors,
                 );
@@ -4589,6 +4590,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         expr: &Expr,
         attrs_field_specifier: Option<AttrsSpecifier>,
         last_value_or_narrow: Option<Idx<Key>>,
+        narrowed_params: &[Idx<Key>],
         type_form_context: Option<TypeFormContext<'_>>,
         errors: &ErrorCollector,
     ) -> (Option<&AnnotationWithTarget>, Type) {
@@ -4677,15 +4679,22 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     }
                     got
                 } else {
-                    let hint = annot_ty.as_ref().map(|t| (t, tcc));
-                    let options = match hint {
-                        Some((want, context)) => {
-                            ExprOptions::check(want, errors, errors, context, None)
-                        }
-                        None => ExprOptions::infer(errors, None),
-                    };
-                    self.expr_with_options(expr, options.with_type_form_context(type_form_context))
-                        .into_ty()
+                    self.check_with_narrowed_params(
+                        annot_ty.as_ref(),
+                        narrowed_params,
+                        |want, errors| {
+                            let options = match want {
+                                Some(want) => ExprOptions::check(want, errors, errors, tcc, None),
+                                None => ExprOptions::infer(errors, None),
+                            };
+                            self.expr_with_options(
+                                expr,
+                                options.with_type_form_context(type_form_context),
+                            )
+                            .into_ty()
+                        },
+                        errors,
+                    )
                 };
                 let ty = match style {
                     AnnotationStyle::Direct => {
@@ -4771,6 +4780,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         class_key: Option<Idx<KeyClass>>,
         attrs_field_specifier: Option<AttrsSpecifier>,
         last_value_or_narrow: Option<Idx<Key>>,
+        narrowed_params: &[Idx<Key>],
         errors: &ErrorCollector,
     ) -> Type {
         let (annot, ty) = self.name_assign_infer(
@@ -4781,6 +4791,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
             expr,
             attrs_field_specifier,
             last_value_or_narrow,
+            narrowed_params,
             None,
             errors,
         );
@@ -7713,6 +7724,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 x.class_key,
                 x.attrs_field_specifier,
                 x.last_value_or_narrow,
+                &x.narrowed_params,
                 errors,
             ),
             Binding::TypeVar(x) => {

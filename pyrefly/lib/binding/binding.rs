@@ -2527,6 +2527,9 @@ pub struct NameAssign {
     pub attrs_field_specifier: Option<AttrsSpecifier>,
     /// If this name was redefined or narrowed prior to this assignment, the previous definition or narrow.
     pub last_value_or_narrow: Option<Idx<Key>>,
+    /// For an annotated assignment, the parameters of the enclosing function that are narrowed
+    /// at this assignment.
+    pub narrowed_params: Box<[Idx<Key>]>,
 }
 
 impl NameAssign {
