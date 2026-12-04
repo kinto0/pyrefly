@@ -292,17 +292,71 @@ def main(c: C) -> None:
 );
 
 testcase!(
-    test_subscript_assign_symmetric_user_class_narrows,
+    bug = "A user class's `__setitem__` need not store the value that `__getitem__` returns",
+    test_subscript_assign_user_class_does_not_narrow,
     r#"
-from typing import assert_type
+from typing import Literal, assert_type
 
-class Sym:
-    def __setitem__(self, k: str, v: int) -> None: ...
-    def __getitem__(self, k: str) -> int: ...
+class CustomArray:
+    def __init__(self) -> None:
+        self.internal: dict[int, int] = {}
 
-def main(c: Sym) -> None:
-    c['a'] = 5
-    assert_type(c['a'], int)
+    def __getitem__(self, key: int, /) -> int:
+        return self.internal[key]
+
+    def __setitem__(self, key: int, value: int, /) -> None:
+        self.internal[key] = 2
+
+def main(a: CustomArray) -> None:
+    a[0] = 5
+    assert_type(a[0], Literal[5])
+"#,
+);
+
+testcase!(
+    bug = "A user class's `__setitem__` need not store the value that `__getitem__` returns",
+    test_subscript_assign_user_class_self_or_typevar_does_not_narrow,
+    r#"
+from typing import Literal, assert_type
+
+class CustomArray:
+    def __getitem__(self, key: int, /) -> int: ...
+    def __setitem__(self, key: int, value: int, /) -> None: ...
+
+    def reset(self) -> None:
+        self[0] = 5
+        assert_type(self[0], Literal[5])
+
+def f[T: CustomArray](a: T) -> None:
+    a[0] = 5
+    assert_type(a[0], Literal[5])
+"#,
+);
+
+testcase!(
+    bug = "`Counter` and `deque` store values unmodified, so they should narrow",
+    test_subscript_assign_collections_container_narrows,
+    r#"
+from collections import ChainMap, Counter, OrderedDict, defaultdict, deque
+from typing import Literal, assert_type
+
+def main(
+    dd: defaultdict[str, int],
+    od: OrderedDict[str, int],
+    c: Counter[str],
+    cm: ChainMap[str, int],
+    dq: deque[int],
+) -> None:
+    dd["a"] = 1
+    assert_type(dd["a"], Literal[1])
+    od["a"] = 1
+    assert_type(od["a"], Literal[1])
+    c["a"] = 1
+    assert_type(c["a"], int)
+    cm["a"] = 1
+    assert_type(cm["a"], Literal[1])
+    dq[0] = 1
+    assert_type(dq[0], int)
 "#,
 );
 
