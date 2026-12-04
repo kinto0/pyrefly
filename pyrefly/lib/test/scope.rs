@@ -2206,3 +2206,124 @@ testcase!(
     class_scope_in_stub_file_env(),
     "import foo",
 );
+
+// CPython validates these directives even when their entire suite is pruned.
+testcase!(
+    bug = "Pruning hides lexical directive errors",
+    test_lexical_capture_pruned_directive_order,
+    r#"
+import sys
+x = 0
+
+def outer():
+    x = 0
+    if sys.version_info < (3, 0):
+        def read_before_global():
+            print(x)
+            global x
+        def read_before_nonlocal():
+            print(x)
+            nonlocal x
+        def conflicting_directives():
+            global x
+            nonlocal x
+        def reverse_conflict():
+            nonlocal x
+            global x
+        def after_read():
+            global x
+            print(x)
+            global x
+        def unrelated_scope():
+            def inner():
+                global x
+            nonlocal x
+        def comprehension_scope():
+            [x for _ in ()]
+            global x
+        def comprehension_first_iterable():
+            [item for item in x]
+            global x
+"#,
+);
+
+testcase!(
+    bug = "Pruned assignments and declarations evade capture validation",
+    test_lexical_capture_pruned_assignments,
+    r#"
+x = 0
+def outer():
+    y = 0
+    def global_after_dead_assignment():
+        if False:
+            x = 1  # E: This code is unreachable
+        global x
+    def nonlocal_after_dead_assignment():
+        if False:
+            y = 1  # E: This code is unreachable
+        nonlocal y
+    if False:
+        def entirely_dead():  # E: This code is unreachable
+            x = 1
+            global x
+    def dead_declaration():
+        x = 1
+        while False:
+            global x  # E: This code is unreachable  # E: `x` was assigned in the current scope before the global declaration
+"#,
+);
+
+testcase!(
+    bug = "Pruned nonlocal directives evade enclosing-binding validation",
+    test_lexical_capture_pruned_nonlocal,
+    r#"
+module_name = 0
+def outer():
+    if False:
+        def missing():  # E: This code is unreachable
+            nonlocal absent
+        def module_only():
+            nonlocal module_name
+        class C:
+            class_name = 0
+            def class_only(self):
+                nonlocal class_name
+    def inner():
+        if False:
+            nonlocal absent  # E: This code is unreachable
+"#,
+);
+
+testcase!(
+    bug = "Pruned enclosing bindings can satisfy nonlocal at compile time",
+    test_lexical_capture_dead_binding_control,
+    r#"
+def outer():
+    if False:
+        value = 1  # E: This code is unreachable
+    def inner():
+        nonlocal value  # E: Could not find name `value`
+"#,
+);
+
+testcase!(
+    test_lexical_capture_valid_controls,
+    r#"
+x = 0
+def outer(value):
+    class C:
+        value = 1
+        def method(self):
+            nonlocal value
+    def inner():
+        nonlocal value
+        value = 2
+    def global_assignment():
+        global x
+        x = 1
+    if False:
+        def dead_valid():  # E: This code is unreachable
+            nonlocal value
+            global no_runtime_value
+"#,
+);
