@@ -5,8 +5,10 @@
 
 
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 from parameterized import parameterized
 from pyrefly.scripts.version_helpers import (
@@ -15,6 +17,8 @@ from pyrefly.scripts.version_helpers import (
     main,
     parse_semver,
     previous_minor,
+    set_crates_version,
+    to_crates,
     to_marketplace,
     to_pypi,
 )
@@ -223,6 +227,113 @@ class ToPypiTest(unittest.TestCase):
     def test_invalid_raises(self, _name: str, version: str) -> None:
         with self.assertRaises(ValueError):
             to_pypi(version)
+
+
+class ToCratesTest(unittest.TestCase):
+    @parameterized.expand(
+        [
+            ("stable_minor", "1.6.0", "0.0.1006000"),
+            ("stable_patch", "1.4.1", "0.0.1004001"),
+            ("stable_high", "2.999.999", "0.0.2999999"),
+            ("dev", "1.6.0-dev.2", "0.0.1006000-dev.2"),
+        ]
+    )
+    def test_mapping(self, _name: str, version: str, expected: str) -> None:
+        self.assertEqual(to_crates(version), expected)
+
+    @parameterized.expand(
+        [
+            ("garbage", "not-a-version"),
+            ("major_zero", "0.59.1"),
+            ("minor_overflow", "1.1000.0"),
+            ("patch_overflow", "1.2.1000"),
+        ]
+    )
+    def test_invalid_raises(self, _name: str, version: str) -> None:
+        with self.assertRaises(ValueError):
+            to_crates(version)
+
+
+class SetCratesVersionTest(unittest.TestCase):
+    def _write(self, root: Path, path: str, text: str) -> None:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text)
+
+    def test_rewrites_published_crates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write(
+                root,
+                "pyrefly/Cargo.toml",
+                """[package]
+name = "pyrefly"
+version = "1.6.0-dev.2"
+
+[dependencies]
+pyrefly_util = { path = "../crates/pyrefly_util", default-features = false }
+
+[dev-dependencies]
+pyrefly_lsp_test = { path = "../crates/pyrefly_lsp_test" }
+""",
+            )
+            self._write(
+                root,
+                "crates/pyrefly_util/Cargo.toml",
+                """[package]
+name = "pyrefly_util"
+version = "1.6.0-dev.2"
+""",
+            )
+            unpublished = """[package]
+name = "pyrefly_lsp_test"
+version = "1.6.0-dev.2"
+publish = false
+
+[dependencies]
+pyrefly = { path = "../../pyrefly" }
+"""
+            self._write(root, "crates/pyrefly_lsp_test/Cargo.toml", unpublished)
+
+            set_crates_version("1.6.0-dev.2", root)
+
+            self.assertEqual(
+                (root / "pyrefly/Cargo.toml").read_text(),
+                """[package]
+name = "pyrefly"
+version = "0.0.1006000-dev.2"
+
+[dependencies]
+pyrefly_util = { version = "=0.0.1006000-dev.2", path = "../crates/pyrefly_util", default-features = false }
+
+[dev-dependencies]
+pyrefly_lsp_test = { path = "../crates/pyrefly_lsp_test" }
+""",
+            )
+            self.assertEqual(
+                (root / "crates/pyrefly_util/Cargo.toml").read_text(),
+                """[package]
+name = "pyrefly_util"
+version = "0.0.1006000-dev.2"
+""",
+            )
+            self.assertEqual(
+                (root / "crates/pyrefly_lsp_test/Cargo.toml").read_text(),
+                unpublished,
+            )
+
+    def test_version_mismatch_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write(
+                root,
+                "pyrefly/Cargo.toml",
+                """[package]
+name = "pyrefly"
+version = "1.5.0"
+""",
+            )
+            with self.assertRaises(ValueError):
+                set_crates_version("1.6.0-dev.2", root)
 
 
 class CliTest(unittest.TestCase):

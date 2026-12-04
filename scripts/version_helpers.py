@@ -14,11 +14,15 @@ pre-release identifiers:
   - M.m.0-dev.N with m >= 1:     M.(m-1).(9000 + N)
   - M.0.0-dev.N with M > 1:      (M-1).999.(9000 + N)  (major boundary)
 
+crates.io gets `0.0.N` with `N = 1_000_000 * M + 1_000 * m + p`, to signal that
+the library API is unstable. Dev releases keep their `-dev.N` suffix.
+
 Used as a CLI from the release workflows:
 
     python3 scripts/version_helpers.py to-marketplace 1.2.0-dev.4
     python3 scripts/version_helpers.py to-pypi        1.2.0-dev.4
     python3 scripts/version_helpers.py is-prerelease  1.2.0-dev.4
+    python3 scripts/version_helpers.py set-crates-version 1.2.0-dev.4
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from pathlib import Path
 
 _SEMVER_RE: re.Pattern[str] = re.compile(
     r"^(\d+)\.(\d+)\.(\d+)(?:-dev\.(\d+))?$",
@@ -184,6 +189,61 @@ def to_pypi(version: str) -> str:
     return f"{major}.{minor}.{patch}.dev{dev_n}"
 
 
+def to_crates(version: str) -> str:
+    """Convert a pyrefly semver to its crates.io form.
+
+    >>> to_crates("1.4.1")
+    '0.0.1004001'
+    >>> to_crates("1.2.0-dev.4")
+    '0.0.1002000-dev.4'
+    """
+    major, minor, patch, dev_n = parse_semver(version)
+    if major < 1 or minor >= 1000 or patch >= 1000:
+        raise ValueError(
+            f"Cannot map {version!r} to crates.io: major must be >= 1, and "
+            "minor and patch must be < 1000.",
+        )
+    suffix = "" if dev_n is None else f"-dev.{dev_n}"
+    return f"0.0.{1_000_000 * major + 1_000 * minor + patch}{suffix}"
+
+
+def set_crates_version(version: str, root: Path) -> None:
+    """Rewrite the manifests of the workspace's published crates for crates.io.
+
+    Sets each crate's version to `to_crates(version)`, and pins each path
+    dependency on another published crate to that version, since `cargo publish`
+    requires a version on every dependency. Dev-dependencies on unpublished
+    crates keep no version, so that `cargo publish` drops them.
+    """
+    crates_version = to_crates(version)
+    manifests: dict[str, tuple[Path, str]] = {}
+    for path in [*root.glob("crates/*/Cargo.toml"), root / "pyrefly/Cargo.toml"]:
+        text = path.read_text()
+        if re.search(r"^publish = false$", text, re.M):
+            continue
+        name = re.search(r'^name = "(.+)"$', text, re.M)
+        assert name is not None, f"{path} has no package name"
+        manifests[name.group(1)] = (path, text)
+    names = "|".join(manifests)
+    for path, text in manifests.values():
+        text, count = re.subn(
+            rf'^version = "{re.escape(version)}"$',
+            f'version = "{crates_version}"',
+            text,
+            count=1,
+            flags=re.M,
+        )
+        if count != 1:
+            raise ValueError(f"{path} does not have version {version!r}")
+        text = re.sub(
+            rf"^({names}) = {{ path = ",
+            rf'\1 = {{ version = "={crates_version}", path = ',
+            text,
+            flags=re.M,
+        )
+        path.write_text(text)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -210,6 +270,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_pre.add_argument("version")
 
+    p_crates = sub.add_parser(
+        "set-crates-version",
+        help="Rewrite the published crates' Cargo.toml files for crates.io.",
+    )
+    p_crates.add_argument("version")
+
     args = parser.parse_args(argv)
 
     try:
@@ -223,6 +289,9 @@ def main(argv: list[str] | None = None) -> int:
             result = is_prerelease(args.version)
             print("true" if result else "false")
             return 0 if result else 1
+        if args.command == "set-crates-version":
+            set_crates_version(args.version, Path(__file__).parent.parent)
+            return 0
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
