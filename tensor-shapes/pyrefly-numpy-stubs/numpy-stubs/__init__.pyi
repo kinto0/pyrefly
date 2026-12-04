@@ -1897,6 +1897,7 @@ def array[Shape: _Shape, DType](
     order: str | None = None,
     subok: py_bool = ...,
     ndmin: Literal[0] = 0,
+    ndmax: int = 0,
     like: None = None,
 ) -> ndarray[Shape, DType]: ...
 @overload
@@ -1908,6 +1909,7 @@ def array[Shape: _Shape](
     order: str | None = None,
     subok: py_bool = ...,
     ndmin: Literal[0] = 0,
+    ndmax: int = 0,
     like: None = None,
 ) -> ndarray[Shape]: ...
 @overload
@@ -1919,6 +1921,7 @@ def array[Shape: _Shape = []](
     order: str | None = None,
     subok: py_bool = ...,
     ndmin: Literal[0] = 0,
+    ndmax: Literal[0] = 0,
     like: None = None,
 ) -> ndarray[Shape]: ...
 @overload
@@ -1930,6 +1933,7 @@ def array(
     order: str | None = None,
     subok: py_bool = ...,
     ndmin: int = ...,
+    ndmax: int = 0,
     like: None = None,
 ) -> ndarray[IntTuple]: ...
 @overload
@@ -1941,6 +1945,7 @@ def array(
     order: str | None = None,
     subok: py_bool = ...,
     ndmin: int = ...,
+    ndmax: int = 0,
     like: Any,
 ) -> Any: ...
 @overload
