@@ -116,7 +116,7 @@ pub(crate) fn is_default_library(module: ModuleName) -> bool {
 }
 
 /// Adds the DEFAULT_LIBRARY modifier if the module is a standard library module, and the
-/// `builtin` modifier, like Pylance's, if the module is `builtins`.
+/// `builtin` modifier if the module is `builtins`.
 pub(crate) fn maybe_add_default_library_modifier(
     module: ModuleName,
     modifiers: &mut Vec<SemanticTokenModifiers>,
@@ -677,8 +677,8 @@ impl<'a> SemanticTokenBuilder<'a> {
         }
     }
 
-    /// Add an `operator` token with the `overridden` modifier, like Pylance's, for each operator
-    /// that calls a dunder method defined outside `builtins`. A client that augments syntax
+    /// Add an `operator` token with the `overridden` modifier for each operator that
+    /// calls a dunder method defined outside `builtins`. A client that augments syntax
     /// tokens colors operators itself, but it does not know which ones are overridden. Call this
     /// before `process_syntax_tokens`, which then skips these operators.
     pub fn process_overridden_operators(&mut self, ranges: impl IntoIterator<Item = TextRange>) {

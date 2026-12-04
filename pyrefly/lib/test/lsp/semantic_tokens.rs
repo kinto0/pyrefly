@@ -4366,7 +4366,7 @@ token-type: variable, token-modifiers: [declaration]
     );
 }
 
-// `cls` has its own modifier, like Pylance's `clsParameter` token type.
+// `cls` has its own `clsParameter` modifier.
 #[test]
 fn cls_parameter_test() {
     let code = r#"
@@ -4465,7 +4465,7 @@ token-type: type
     );
 }
 
-// A dunder method has the `magicFunction` modifier, like Pylance's `magicFunction` token type.
+// A dunder method has the `magicFunction` modifier.
 #[test]
 fn dunder_method_test() {
     let code = r#"
@@ -5294,8 +5294,8 @@ token-type: method
     );
 }
 
-// Every `def` and `class` statement has the `declaration` modifier, like Pylance's, so that every
-// overload and property setter is a declaration. An assignment has it only when it is the first
+// Every `def` and `class` statement has the `declaration` modifier, so that every overload
+// and property setter is a declaration. An assignment has it only when it is the first
 // definition of the name in its scope.
 #[test]
 fn function_redefinition_declaration_test() {
@@ -5325,7 +5325,7 @@ token-type: function, token-modifiers: [declaration, definition]
 }
 
 // An invalid escape sequence, like `\P` in `"C:\Program Files"`, gets a token with an `invalid`
-// modifier, like Pylance's, so that a theme can flag it. A byte string has no `\N`, `\u`, or `\U`
+// modifier, so that a theme can flag it. A byte string has no `\N`, `\u`, or `\U`
 // escapes, and a raw string has no escapes.
 #[test]
 fn invalid_escape_sequence_test() {
@@ -5408,7 +5408,7 @@ token-type: string
 }
 
 // A module-level name bound to a bound method, like `random.choice` (`choice = _inst.choice`), is a
-// function, since it is called like one (pylance-release#6866).
+// function, since it is called like one.
 #[test]
 fn module_bound_method_test() {
     let lib = r#"
@@ -5486,8 +5486,7 @@ token-type: function
     );
 }
 
-// A `def` or `class` statement has the standard `definition` modifier beside `declaration`
-// (pylance-release#8052).
+// A `def` or `class` statement has the standard `definition` modifier beside `declaration`.
 #[test]
 fn definition_modifier_test() {
     let code = r#"
@@ -5518,7 +5517,7 @@ token-type: variable, token-modifiers: [declaration]
     );
 }
 
-// A name in an `__all__` string gets the token of the name it exports (pylance-release#2290).
+// A name in an `__all__` string gets the token of the name it exports.
 #[test]
 fn dunder_all_names_test() {
     let code = r#"
@@ -5560,7 +5559,7 @@ token-type: variable, token-modifiers: [declaration, readonly]
 }
 
 // An operator that calls a dunder method defined outside `builtins`, like `/` on a `Path`, gets an
-// `operator` token with an `overridden` modifier, like Pylance's, even when the client augments
+// `operator` token with an `overridden` modifier, even when the client augments
 // syntax tokens.
 #[test]
 fn overridden_operator_test() {
