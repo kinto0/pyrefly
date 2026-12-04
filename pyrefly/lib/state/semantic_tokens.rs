@@ -90,15 +90,16 @@ const TEMPLATE_STRING_MODIFIER: SemanticTokenModifiers =
 
 // Mirrors the escape forms consumed by Ruff's string parser. Raw strings bypass these,
 // and byte strings use the subset without Unicode escapes. Any other backslash and the
-// character after it form an invalid escape, which Python keeps as written.
+// character after it form an invalid escape, which Python keeps as written. A backslash
+// before a line break continues the line, which is not an escape sequence.
 static STRING_ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"\\(?:\r\n?|\n|[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|N\{[^}\r\n]+\})|(?<invalid>\\.)"#,
+        r#"\\(?:[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|N\{[^}\r\n]+\})|(?<invalid>\\[^\r\n])"#,
     )
     .expect("string escape regex must be valid")
 });
 static BYTE_STRING_ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"\\(?:\r\n?|\n|[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2})|(?<invalid>\\.)"#)
+    Regex::new(r#"\\(?:[\\'"abfnrtv]|[0-7]{1,3}|x[0-9A-Fa-f]{2})|(?<invalid>\\[^\r\n])"#)
         .expect("byte string escape regex must be valid")
 });
 static PRINTF_PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {

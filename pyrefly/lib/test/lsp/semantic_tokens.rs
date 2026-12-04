@@ -5627,8 +5627,7 @@ token-type: variable, token-modifiers: [declaration]
     );
 }
 
-// BUG: A backslash that continues a line inside a string is not an escape sequence, so it should get
-// no token.
+// A backslash that continues a line inside a string is not an escape sequence, so it gets no token.
 #[test]
 fn string_line_continuation_test() {
     let code = "s = f\"\"\"\\\n{1}\n\"\"\"\nt = \"a\\\nb\"\n";
@@ -5639,14 +5638,8 @@ fn string_line_continuation_test() {
 line: 0, column: 0, length: 1, text: s
 token-type: variable, token-modifiers: [declaration]
 
-line: 0, column: 8, length: 1, text: \
-token-type: string, token-modifiers: [escapeSequence]
-
 line: 3, column: 0, length: 1, text: t
 token-type: variable, token-modifiers: [declaration]
-
-line: 3, column: 6, length: 1, text: \
-token-type: string, token-modifiers: [escapeSequence]
 "#,
     );
 }
