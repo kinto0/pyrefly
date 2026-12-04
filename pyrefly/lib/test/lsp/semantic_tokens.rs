@@ -5195,8 +5195,7 @@ token-type: enum
     );
 }
 
-// BUG: A method that an untyped decorator wraps is a method at its definition, but a function at
-// `Foo().d()`.
+// A method that an untyped decorator wraps is a method at its definition and at `Foo().d()`.
 #[test]
 fn decorated_method_reference_test() {
     let code = r#"
@@ -5250,7 +5249,7 @@ line: 8, column: 0, length: 3, text: Foo
 token-type: class
 
 line: 8, column: 6, length: 1, text: d
-token-type: function
+token-type: method
 "#,
     );
 }

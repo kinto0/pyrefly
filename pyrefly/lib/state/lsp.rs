@@ -505,6 +505,9 @@ pub(crate) fn attribute_symbol_kind_from_type(ty: &Type) -> SymbolKind {
                 SymbolKind::Attribute
             }
         }
+        // A function bound to a receiver is a method, even when an untyped decorator replaced
+        // the `def` with a nested function whose metadata names no class.
+        Type::BoundMethod(_) => SymbolKind::Method,
         ty if ty.is_toplevel_callable() => {
             // A callable attribute is a method unless its metadata proves it is a free
             // function. A callable with no function metadata, such as a `Callable`-typed
