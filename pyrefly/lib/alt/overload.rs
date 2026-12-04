@@ -1156,6 +1156,11 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                 if let Some(split_point) = split_point {
                     let _ = matched_overloads.split_off(split_point);
                 }
+                // Additional filter (non-spec-compliant): a materialization that selects an
+                // overload returning `Never` does not return, so it adds nothing to the result.
+                if !spec_compliant && matched_overloads.iter().any(|o| !o.res.is_never()) {
+                    matched_overloads.retain(|o| !o.res.is_never());
+                }
             }
             let selected_overload = self.disambiguate_overload_results(
                 &matched_overloads

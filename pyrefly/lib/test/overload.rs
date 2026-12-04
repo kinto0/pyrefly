@@ -3351,10 +3351,9 @@ def g(x: Any):
 
 // https://github.com/pyrefly-org/pyrefly/issues/5847
 testcase!(
-    bug = "An overload that returns `Never` should not make the call ambiguous",
     test_never_overload_any_ambiguity,
     r#"
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Never, assert_type, overload
 
 @overload
@@ -3366,10 +3365,10 @@ def f(x: object) -> Never: ...
 def f(x) -> Any: ...
 
 def g(x: Any):
-    assert_type(f(x), Any)
+    assert_type(f(x), int)
 
 def h(a: datetime, b: datetime):
-    assert_type(a - b, Any)
+    assert_type(a - b, timedelta)
     "#,
 );
 
