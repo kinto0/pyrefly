@@ -5,10 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use std::cell::RefCell;
 use std::time::Duration;
 use std::time::Instant;
 
 use lsp_types::DidChangeTextDocumentNotification;
+use lsp_types::InlayHint;
+use lsp_types::InlayHintResolveRequest;
+use lsp_types::MarkupContent;
+use lsp_types::MarkupKind;
+use lsp_types::Tooltip;
 use lsp_types::Uri;
 use pyrefly_lsp_test::object_model::InitializeSettings;
 use pyrefly_lsp_test::object_model::LspInteraction;
@@ -1040,6 +1046,7 @@ fn test_inlay_hint_parameter_documentation() {
         .client
         .did_open("inlay_hint_parameter_doc_test.py");
 
+    let captured = RefCell::new(None);
     interaction
         .client
         .inlay_hint("inlay_hint_parameter_doc_test.py", 0, 0, 100, 0)
@@ -1047,9 +1054,19 @@ fn test_inlay_hint_parameter_documentation() {
             let Some([hint]) = result.as_deref() else {
                 return false;
             };
-            check_inlay_hint_label_values(hint, &[("name= ", false)])
-                && hint.tooltip.is_none()
-                && hint.data.is_none()
+            *captured.borrow_mut() = Some(hint.clone());
+            check_inlay_hint_label_values(hint, &[("name= ", false)]) && hint.tooltip.is_none()
+        })
+        .unwrap();
+    interaction
+        .client
+        .send_request::<InlayHintResolveRequest>(json!(captured.into_inner()))
+        .expect_response_with(|hint: InlayHint| {
+            hint.tooltip
+                == Some(Tooltip::MarkupContent(MarkupContent {
+                    kind: MarkupKind::Markdown,
+                    value: "**Parameter `name`**\nThe name of the person.".to_owned(),
+                }))
         })
         .unwrap();
 

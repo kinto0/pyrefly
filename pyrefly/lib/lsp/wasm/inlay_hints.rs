@@ -25,6 +25,8 @@ use ruff_python_ast::name::Name;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::binding::binding::Binding;
 use crate::binding::binding::ClassFieldDefinition;
@@ -33,6 +35,7 @@ use crate::binding::binding::Key;
 use crate::binding::binding::KeyClassField;
 use crate::binding::binding::UnpackedPosition;
 use crate::binding::bindings::Bindings;
+use crate::lsp::wasm::hover::format_parameter_docs;
 use crate::state::annotation_renderer::AnnotationRenderer;
 use crate::state::lsp::AllOffPartial;
 use crate::state::lsp::AnnotationKind;
@@ -51,6 +54,21 @@ pub struct InlayHintData {
     pub label_parts: Vec<(String, Option<TextRangeWithModule>)>,
     /// Edits to apply when inserting the hint, or `None` when it is display-only.
     pub edits: Option<InlayHintEdits>,
+    /// The parameter that a parameter-name hint names, or `None` for other hints.
+    pub parameter: Option<ParameterHint>,
+}
+
+/// Identifies the parameter behind a parameter-name hint, so that `inlayHint/resolve` can add
+/// its documentation as the tooltip. Inlay hints leave that documentation out because one
+/// request covers every call in the file.
+#[derive(Serialize, Deserialize)]
+pub struct ParameterHint {
+    /// The start offset of the callee expression.
+    callee_start: u32,
+    /// The end offset of the callee expression.
+    callee_end: u32,
+    /// The name of the parameter.
+    name: Name,
 }
 
 pub struct InlayHintEdits {
@@ -208,6 +226,7 @@ impl<'a> Transaction<'a> {
                     position,
                     label_parts,
                     edits,
+                    parameter: None,
                 }
             };
         // `None` keeps every hint. An empty cursor includes the insertion point at
@@ -396,14 +415,15 @@ impl<'a> Transaction<'a> {
             res.extend(
                 self.add_inlay_hints_for_positional_function_args(handle)
                     .into_iter()
-                    .filter(|(pos, _)| in_selection(TextRange::empty(*pos)))
-                    .map(|(pos, text)| InlayHintData {
+                    .filter(|(pos, _, _)| in_selection(TextRange::empty(*pos)))
+                    .map(|(pos, text, parameter)| InlayHintData {
                         position: pos,
                         label_parts: vec![(text.clone(), None)],
                         edits: Some(InlayHintEdits {
                             annotation: text,
                             imports: Vec::new(),
                         }),
+                        parameter: Some(parameter),
                     }),
             );
         }
@@ -461,11 +481,24 @@ impl<'a> Transaction<'a> {
         function_calls
     }
 
+    /// The documentation of the parameter behind a parameter-name hint.
+    pub fn parameter_hint_documentation(
+        &self,
+        handle: &Handle,
+        hint: &ParameterHint,
+    ) -> Option<String> {
+        let callee_range = TextRange::new(hint.callee_start.into(), hint.callee_end.into());
+        let doc = self
+            .parameter_documentation_for_callee(handle, callee_range)?
+            .remove(hint.name.as_str())?;
+        Some(format_parameter_docs(&[(hint.name.to_string(), doc)]))
+    }
+
     fn add_inlay_hints_for_positional_function_args(
         &self,
         handle: &Handle,
-    ) -> Vec<(TextSize, String)> {
-        let mut param_hints: Vec<(TextSize, String)> = Vec::new();
+    ) -> Vec<(TextSize, String, ParameterHint)> {
+        let mut param_hints: Vec<(TextSize, String, ParameterHint)> = Vec::new();
 
         if let Some(mod_module) = self.get_ast(handle) {
             let function_calls = Self::collect_function_calls_from_ast(mod_module);
@@ -520,6 +553,11 @@ impl<'a> Transaction<'a> {
                                 param_hints.push((
                                     arg.range().start(),
                                     format!("{}= ", param_match.display_name()),
+                                    ParameterHint {
+                                        callee_start: call.func.range().start().to_u32(),
+                                        callee_end: call.func.range().end().to_u32(),
+                                        name: param_match.name.clone(),
+                                    },
                                 ));
                             }
                         }
@@ -528,7 +566,7 @@ impl<'a> Transaction<'a> {
             }
         }
 
-        param_hints.sort_by_key(|(pos, _)| *pos);
+        param_hints.sort_by_key(|(pos, _, _)| *pos);
         param_hints
     }
 

@@ -124,9 +124,11 @@ use lsp_types::InitializeRequest;
 use lsp_types::InitializedNotification;
 use lsp_types::InlayHint;
 use lsp_types::InlayHintLabelPart;
+use lsp_types::InlayHintOptions;
 use lsp_types::InlayHintParams;
 use lsp_types::InlayHintProvider;
 use lsp_types::InlayHintRequest;
+use lsp_types::InlayHintResolveRequest;
 use lsp_types::Label;
 use lsp_types::Location;
 use lsp_types::MarkupContent;
@@ -198,6 +200,7 @@ use lsp_types::TextDocumentSync;
 use lsp_types::TextDocumentSyncKind;
 use lsp_types::TextDocumentSyncOptions;
 use lsp_types::TextEdit;
+use lsp_types::Tooltip;
 use lsp_types::TypeDefinitionParams;
 use lsp_types::TypeDefinitionProvider;
 use lsp_types::TypeDefinitionRequest;
@@ -364,6 +367,7 @@ use crate::lsp::wasm::document::apply_change_events;
 use crate::lsp::wasm::hover::HoverOptions;
 use crate::lsp::wasm::hover::HoverResult;
 use crate::lsp::wasm::hover::get_hover_with_verbosity;
+use crate::lsp::wasm::inlay_hints::ParameterHint;
 use crate::lsp::wasm::notebook::DidChangeNotebookDocumentNotification;
 use crate::lsp::wasm::notebook::DidChangeNotebookDocumentParams;
 use crate::lsp::wasm::notebook::DidCloseNotebookDocumentNotification;
@@ -1181,6 +1185,13 @@ mod tests {
     }
 }
 
+/// The data of a parameter-name inlay hint, with the document that the hint is in.
+#[derive(Serialize, Deserialize)]
+struct InlayHintResolveData {
+    uri: Uri,
+    parameter: ParameterHint,
+}
+
 /// The data of an auto-import completion item, with the document that the item completes in.
 #[derive(Serialize, Deserialize)]
 struct CompletionResolveData {
@@ -1751,7 +1762,10 @@ pub fn capabilities(
         hover_provider: Some(HoverProvider::Bool(!client_uses_custom_hover_provider(
             initialization_params,
         ))),
-        inlay_hint_provider: Some(InlayHintProvider::Bool(true)),
+        inlay_hint_provider: Some(InlayHintProvider::InlayHintOptions(InlayHintOptions {
+            resolve_provider: Some(true),
+            ..Default::default()
+        })),
         document_symbol_provider: Some(DocumentSymbolProvider::Bool(true)),
         workspace_symbol_provider: Some(WorkspaceSymbolProvider::Bool(true)),
         folding_range_provider: Some(FoldingRangeProvider::Bool(true)),
@@ -2750,6 +2764,15 @@ impl Server {
                             }
                         };
                         self.send_response(new_response(x.id, Ok(response)));
+                    }
+                } else if let Some(params) = as_request::<InlayHintResolveRequest>(&x) {
+                    if let Some(params) = self
+                        .extract_request_params_or_send_err_response::<InlayHintResolveRequest>(
+                            params, &x.id,
+                        )
+                    {
+                        let hint = self.inlay_hint_resolve(&transaction, params);
+                        self.send_response(new_response(x.id, Ok(hint)));
                     }
                 } else if let Some(params) = as_request::<OverrideCodeLensRequest>(&x) {
                     if let Some(params) = self
@@ -5382,6 +5405,26 @@ impl Server {
         }))
     }
 
+    /// Adds the parameter documentation that inlay hints leave out of parameter-name hints.
+    fn inlay_hint_resolve(&self, transaction: &Transaction<'_>, mut hint: InlayHint) -> InlayHint {
+        if let Some(data) = &hint.data
+            && let Ok(InlayHintResolveData { uri, parameter }) =
+                InlayHintResolveData::deserialize(data)
+            && let Ok(handle) =
+                self.make_handle_if_enabled(&uri, Some(InlayHintRequest::METHOD.as_str()))
+        {
+            hint.tooltip = transaction
+                .parameter_hint_documentation(&handle, &parameter)
+                .map(|value| {
+                    Tooltip::MarkupContent(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value,
+                    })
+                });
+        }
+        hint
+    }
+
     /// Adds the documentation that completion leaves out of auto-import items.
     fn completion_resolve(
         &self,
@@ -6265,7 +6308,13 @@ impl Server {
                         tooltip: None,
                         padding_left: None,
                         padding_right: None,
-                        data: None,
+                        data: hint_data.parameter.map(|parameter| {
+                            serde_json::to_value(InlayHintResolveData {
+                                uri: uri.clone(),
+                                parameter,
+                            })
+                            .expect("a URI and parameter hint data should serialize to JSON")
+                        }),
                     })
                 } else {
                     None

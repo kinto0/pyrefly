@@ -57,7 +57,7 @@ fn test_initialize_basic() {
             },
             "hoverProvider": true,
             "implementationProvider": true,
-            "inlayHintProvider": true,
+            "inlayHintProvider": {"resolveProvider": true},
             "notebookDocumentSync":{"notebookSelector":[{"cells":[{"language":"python"}]}]},
             "documentSymbolProvider": true,
             "foldingRangeProvider":true,
