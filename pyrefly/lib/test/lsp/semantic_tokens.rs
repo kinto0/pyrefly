@@ -5105,8 +5105,8 @@ fn test_semantic_tokens_delta_from_older_result() {
     );
 }
 
-// BUG: The callee of a special form read through its module, like `typing.TypeVar(...)`, should be
-// a class, like `TypeVar` imported by name.
+// The callee of a special form read through its module, like `typing.TypeVar(...)`, is a class,
+// like `TypeVar` imported by name.
 #[test]
 fn special_form_callee_test() {
     let code = r#"
@@ -5136,7 +5136,7 @@ line: 3, column: 4, length: 6, text: typing
 token-type: namespace, token-modifiers: [defaultLibrary]
 
 line: 3, column: 11, length: 7, text: TypeVar
-token-type: property
+token-type: class, token-modifiers: [defaultLibrary]
 
 line: 4, column: 0, length: 1, text: P
 token-type: typeParameter, token-modifiers: [declaration]
@@ -5145,7 +5145,7 @@ line: 4, column: 4, length: 6, text: typing
 token-type: namespace, token-modifiers: [defaultLibrary]
 
 line: 4, column: 11, length: 9, text: ParamSpec
-token-type: property
+token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 0, length: 1, text: N
 token-type: class, token-modifiers: [declaration]
@@ -5154,7 +5154,7 @@ line: 5, column: 4, length: 6, text: typing
 token-type: namespace, token-modifiers: [defaultLibrary]
 
 line: 5, column: 11, length: 7, text: NewType
-token-type: property
+token-type: class, token-modifiers: [defaultLibrary]
 
 line: 5, column: 24, length: 3, text: int
 token-type: class, token-modifiers: [builtin, defaultLibrary]
@@ -5166,7 +5166,7 @@ line: 6, column: 5, length: 6, text: typing
 token-type: namespace, token-modifiers: [defaultLibrary]
 
 line: 6, column: 12, length: 10, text: NamedTuple
-token-type: property
+token-type: class, token-modifiers: [defaultLibrary]
 
 line: 6, column: 36, length: 3, text: int
 token-type: class, token-modifiers: [builtin, defaultLibrary]
@@ -5178,7 +5178,7 @@ line: 7, column: 5, length: 6, text: typing
 token-type: namespace, token-modifiers: [defaultLibrary]
 
 line: 7, column: 12, length: 9, text: TypedDict
-token-type: property
+token-type: class, token-modifiers: [defaultLibrary]
 
 line: 7, column: 34, length: 3, text: int
 token-type: class, token-modifiers: [builtin, defaultLibrary]
@@ -5190,7 +5190,7 @@ line: 8, column: 4, length: 4, text: enum
 token-type: namespace
 
 line: 8, column: 9, length: 4, text: Enum
-token-type: property
+token-type: enum
 "#,
     );
 }

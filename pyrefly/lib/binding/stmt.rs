@@ -617,6 +617,16 @@ impl<'a> BindingsBuilder<'a> {
         }
     }
 
+    /// Infer the callee of a special form like `typing.TypeVar(...)` or `typing.NamedTuple(...)`.
+    /// The special form's own binding solves the call without inferring the callee, so without
+    /// this the callee has no type for IDE features such as hover and semantic tokens.
+    fn infer_special_export_callee(&mut self, callee: &Expr) {
+        self.insert_binding(
+            KeyExpect::TypeCheckExpr(callee.range()),
+            BindingExpect::TypeCheckExpr(callee.clone()),
+        );
+    }
+
     fn assign_type_var(&mut self, name: &ExprName, call: &mut ExprCall, kind: QuantifiedKind) {
         // Type var declarations are static types only; skip them for first-usage type inference.
         let static_type_usage = &mut Usage::Static(StaticUsage::Value, Evaluation::Eager);
@@ -1176,6 +1186,7 @@ impl<'a> BindingsBuilder<'a> {
                     if let Expr::Call(call) = &mut *x.value
                         && let Some(special) = self.as_special_export(&call.func)
                     {
+                        self.infer_special_export_callee(&call.func);
                         if let Some(kind) = special_type_var_kind(special) {
                             self.assign_type_var(name, call, kind);
                             return;
@@ -1341,6 +1352,7 @@ impl<'a> BindingsBuilder<'a> {
                         && let Expr::Call(call) = value.as_mut()
                         && let Some(special) = self.as_special_export(&call.func)
                     {
+                        self.infer_special_export_callee(&call.func);
                         match special {
                             SpecialExport::TypeVar
                             | SpecialExport::IntVar
