@@ -10,6 +10,86 @@ use pyrefly_python::sys_info::PythonVersion;
 use crate::test::util::TestEnv;
 use crate::testcase;
 
+testcase!(
+    bug = "Compile-time placement checks skip inactive code",
+    test_compile_time_placement_in_inactive_code,
+    r#"
+import sys
+
+if sys.version_info < (3, 0):
+    class C:
+        return
+
+    async def outer():
+        def nested():
+            await foo()
+
+    def async_statements_in_sync_function():
+        async for item in ():
+            pass
+        async with context():
+            pass
+        [item async for item in ()]
+
+    unused = (yield 1)
+    other = (yield from [])
+
+    def valid_deferred_await():
+        return (await foo() for _ in ())
+"#,
+);
+
+testcase!(
+    bug = "Unevaluated legacy annotations can make a function a generator",
+    test_legacy_annotation_yield_in_inactive_function,
+    TestEnv::new_with_version(PythonVersion::new(3, 12, 0)),
+    r#"
+import sys
+from typing import Annotated
+
+if sys.version_info < (3, 0):
+    async def local_annotation():
+        x: Annotated[int, (yield 1)]
+        return 42
+
+    async def valid_unevaluated_yield_from():
+        x: Annotated[int, (yield from ())]
+        return
+
+    async def eager_header():
+        def inner(x: Annotated[int, (yield 1)]):
+            pass
+        return 42
+"#,
+);
+
+testcase!(
+    test_eager_annotation_await_placement,
+    TestEnv::new_with_version(PythonVersion::new(3, 12, 0)),
+    r#"
+from typing import Annotated
+
+async def produce() -> int:
+    return 0
+
+x: Annotated[int, (await produce())]  # E: `await` can only be used inside an async function
+
+class C:
+    x: Annotated[int, (await produce())]  # E: `await` can only be used inside an async function
+"#,
+);
+
+testcase!(
+    test_nested_async_comprehension_python_310,
+    TestEnv::new_with_version(PythonVersion::new(3, 10, 0)),
+    r#"
+from typing import AsyncIterator
+
+def f(xs: AsyncIterator[int]):
+    return ([x async for x in xs] for _ in ())  # E: `async` can only be used inside an async function
+"#,
+);
+
 // LateFutureImport: `from __future__ import` statements must appear at the beginning of the file,
 // after the module docstring and any comments, but before any other code.
 testcase!(
