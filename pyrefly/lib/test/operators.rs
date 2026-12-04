@@ -2319,12 +2319,12 @@ from typing import reveal_type
 def increment[T: (int, str)](x: T) -> T:
     if isinstance(x, int) and not x:
         reveal_type(x + 1)  # E: revealed type: Literal[1]
-        return x + 1  # E: Returned type `Literal[1]` is not assignable to declared return type `T`
+        return x + 1
     return x
 
 def bits[T: (bool, str)](x: T, y: T) -> T:
     if isinstance(x, bool) and isinstance(y, bool) and not x:
-        return x | y  # E: Returned type `bool` is not assignable to declared return type `T`
+        return x | y
     return x
 "#,
 );

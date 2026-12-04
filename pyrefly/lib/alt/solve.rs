@@ -4996,6 +4996,55 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
     }
 
+    /// Run `check` against `want`. If that fails, but a parameter in `narrowed_params` shows that
+    /// a constrained type variable `T` must be solved to the constraint `C`, retry against `want`
+    /// with `T` replaced by `C`. If the retry succeeds, the value has type `want`.
+    fn check_with_narrowed_params(
+        &self,
+        want: Option<&Type>,
+        narrowed_params: &[Idx<Key>],
+        check: impl Fn(Option<&Type>, &ErrorCollector) -> Type,
+        errors: &ErrorCollector,
+    ) -> Type {
+        let Some(want) = want.filter(|_| !narrowed_params.is_empty()) else {
+            return check(want, errors);
+        };
+        let first_errors = self.error_collector();
+        let ty = check(Some(want), &first_errors);
+        if first_errors.is_empty() {
+            return ty;
+        }
+        let mut solutions = SmallMap::new();
+        for idx in narrowed_params {
+            let param = self.get_idx(*idx);
+            let Some((q, Some(narrowed))) = param.ty().as_quantified() else {
+                continue;
+            };
+            let Restriction::Constraints(constraints) = q.restriction() else {
+                continue;
+            };
+            // A value of type `N & T` is an instance of `T`'s solution, so the solution overlaps `N`.
+            if let [c] = constraints
+                .iter()
+                .filter(|c| !self.is_provably_disjoint(narrowed, c))
+                .collect::<Vec<_>>()[..]
+            {
+                solutions.insert(q.clone(), c.clone());
+            }
+        }
+        if !solutions.is_empty() {
+            let mut pinned = want.clone();
+            pinned.subst_mut_fn(&mut |q| solutions.get(q).cloned());
+            let retry_errors = self.error_collector();
+            check(Some(&pinned), &retry_errors);
+            if retry_errors.is_empty() {
+                return want.clone();
+            }
+        }
+        errors.extend(first_errors);
+        ty
+    }
+
     /// Handle `Binding::ReturnExplicit` - process explicit return statement.
     /// The `#[inline(never)]` annotation is intentional to reduce stack frame size.
     #[inline(never)]
@@ -5070,7 +5119,12 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                     .with_annotation(annot_range, "declared return type".to_owned())
             };
             if let Some(expr) = &x.expr {
-                let return_ty = self.expr_check(expr, hint.as_ref().map(|t| (t, tcc)), errors);
+                let return_ty = self.check_with_narrowed_params(
+                    hint.as_ref(),
+                    &x.narrowed_params,
+                    |want, errors| self.expr_check(expr, want.map(|t| (t, tcc)), errors),
+                    errors,
+                );
                 self.check_any_return(
                     x.annot.is_some(),
                     hint.as_ref(),

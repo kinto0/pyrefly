@@ -1995,15 +1995,28 @@ def g[T: (int, str)](x: T) -> T:
     "#,
 );
 
+// https://github.com/pyrefly-org/pyrefly/issues/3783
 testcase!(
-    bug = "Return type T is narrowed to int, so returning 0 should be allowed",
     test_return_concrete_type_after_typevar_narrow,
     r#"
 def f[T: (int, str)](x: T) -> T:
     if isinstance(x, int):
-        return 0  # E: `Literal[0]` is not assignable to declared return type `T`
+        return 0
     else:
         return x
+    "#,
+);
+
+// `x` may be a `B` even when `T` is `A`, so narrowing does not determine `T`.
+testcase!(
+    test_typevar_narrow_with_overlapping_constraints,
+    r#"
+class A: ...
+class B(A): ...
+def f[T: (A, B)](x: T) -> T:
+    if isinstance(x, A):
+        return A()  # E: `A` is not assignable to declared return type `T`
+    return x
     "#,
 );
 
