@@ -6809,8 +6809,6 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
                         Some(
                             KnownClass::List
                                 | KnownClass::Dict
-                                | KnownClass::ByteArray
-                                | KnownClass::MemoryView
                                 | KnownClass::CollectionsChainMap
                                 | KnownClass::CollectionsCounter
                                 | KnownClass::CollectionsOrderedDict
