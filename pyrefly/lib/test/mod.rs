@@ -21,6 +21,7 @@ mod class_keywords;
 mod class_overrides;
 mod class_subtyping;
 mod class_super;
+mod compile_ruff;
 mod constructors;
 mod contextual;
 mod cycles;

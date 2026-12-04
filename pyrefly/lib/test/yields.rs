@@ -436,6 +436,28 @@ if sys.version_info < (3, 0):
 );
 
 testcase!(
+    test_async_generator_compile_syntax_scope_boundaries,
+    r#"
+from typing import AsyncGenerator
+
+async def return_before_yield() -> AsyncGenerator[int, None]:
+    if False:
+        return 1  # E: This code is unreachable  # E: Return statement with value is not allowed in async generator
+    yield 1
+
+async def yield_in_outer_iterable() -> AsyncGenerator[tuple[int, ...], tuple[int, ...]]:
+    items = [item for item in (yield (1,))]
+    return items  # E: Return statement with value is not allowed in async generator
+
+async def yield_in_nested_scopes() -> int:
+    callback = lambda: (yield from [1])
+    async def nested() -> AsyncGenerator[int, None]:
+        yield 1
+    return 42
+"#,
+);
+
+testcase!(
     test_missing_return,
     r#"
 from typing import Generator
