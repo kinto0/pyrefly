@@ -735,6 +735,15 @@ class ndarray(Generic[_ShapeT_co, _DTypeT_co]):
     def __len__[N: IntVar, Rest: _Shape = []](
         self: ndarray[[N, *Rest]],
     ) -> Int[N]: ...
+    # A field may have its own subarray shape, so field access is gradual.
+    @overload
+    def __getitem__(
+        self: ndarray[_ShapeT_co, _dtype[void]], key: py_str, /
+    ) -> ndarray: ...
+    @overload
+    def __getitem__(
+        self: ndarray[_ShapeT_co, _dtype[void]], key: list[py_str], /
+    ) -> ndarray[_ShapeT_co, _dtype[void]]: ...
     # A gradual rank can match these fixed ranks; scalar-only returns would be unsafe.
     @overload
     def __getitem__[N: IntVar, ScalarT: generic](
@@ -788,7 +797,10 @@ class ndarray(Generic[_ShapeT_co, _DTypeT_co]):
     # Assignment preserves the receiver's shape; value broadcasting is gradual.
     @overload
     def __setitem__(
-        self: ndarray[_ShapeT_co, _dtype[void]], key: py_str, value: ArrayLike, /
+        self: ndarray[_ShapeT_co, _dtype[void]],
+        key: py_str | list[py_str],
+        value: ArrayLike,
+        /,
     ) -> None: ...
     @overload
     def __setitem__(self, key: _ArrayIndex, value: ArrayLike, /) -> None: ...

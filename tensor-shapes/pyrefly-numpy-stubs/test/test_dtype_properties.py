@@ -513,11 +513,11 @@ def test_dtype_str_attribute() -> None:
 
 
 def test_structured_array_field_assignment() -> None:
-    # Field-name assignment on a structured array; the overlay models index keys.
     values = np.zeros(3, dtype=[("x", "f4"), ("y", "f4")])
 
     values["x"] = np.ones(3)
     assert_shape(values.shape, (3,))
+    assert values["x"].tolist() == [1.0, 1.0, 1.0]
 
 
 def test_dtype_hasobject() -> None:
