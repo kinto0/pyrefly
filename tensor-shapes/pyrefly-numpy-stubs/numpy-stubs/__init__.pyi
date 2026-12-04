@@ -1250,6 +1250,7 @@ class ndarray(Generic[_ShapeT_co, _DTypeT_co]):
         order: Any = None,
         *,
         stable: py_bool | None = None,
+        descending: py_bool | None = None,
     ) -> None: ...
     def to_device(
         self, device: Literal["cpu"], /, *, stream: Any = None

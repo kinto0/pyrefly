@@ -13,7 +13,7 @@ from shape_extensions import assert_shape, IntTuple
 
 def test_ndarray_sort_descending() -> None:
     array = np.array((1, 3, 2))
-    array.sort(descending=True)  # E: Unexpected keyword argument `descending`
+    array.sort(descending=True)
     assert_shape(array.shape, IntTuple, runtime=(3,))
     assert array.tolist() == [3, 2, 1]
 
