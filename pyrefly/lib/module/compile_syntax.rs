@@ -83,6 +83,8 @@ enum Scope {
     Comprehension {
         allows_await: bool,
         allows_async_comprehension: bool,
+        is_async: bool,
+        nested_explicit_async: Vec<TextRange>,
     },
 }
 
@@ -144,22 +146,34 @@ impl<'ast> CompileTimeChecks<'_> {
         };
         let explicit_async = generators.iter().any(|comp| comp.is_async);
         let enclosing_is_async = self.scope.allows_async_comprehension();
-        if !self.local_annotation && !is_generator && !enclosing_is_async && explicit_async {
-            self.error(
-                range,
-                ErrorKind::InvalidSyntax,
-                "`async` can only be used inside an async function",
-            );
+        if !self.local_annotation && !is_generator && explicit_async {
+            if !self.version.at_least(3, 11)
+                && let Scope::Comprehension {
+                    nested_explicit_async,
+                    ..
+                } = &mut self.scope
+            {
+                // The parent's own await may occur after this nested expression.
+                nested_explicit_async.push(range);
+            } else if !enclosing_is_async {
+                self.error(
+                    range,
+                    ErrorKind::InvalidSyntax,
+                    "`async` can only be used inside an async function",
+                );
+            }
         }
         // Only the first iterable is evaluated in the enclosing scope.
         self.visit_expr(&first.iter);
-        self.with_scope(
+        let scope = self.with_scope(
             Scope::Comprehension {
                 allows_await: enclosing_is_async || is_generator,
                 // Before 3.11 a generator's deferred await does not by itself
                 // permit an eager async comprehension within that generator.
                 allows_async_comprehension: enclosing_is_async
                     || (is_generator && (explicit_async || self.version.at_least(3, 11))),
+                is_async: explicit_async,
+                nested_explicit_async: Vec::new(),
             },
             |this| {
                 this.visit_expr(&first.target);
@@ -172,6 +186,20 @@ impl<'ast> CompileTimeChecks<'_> {
                 visit_element(this);
             },
         );
+        if let Scope::Comprehension {
+            is_async: false,
+            nested_explicit_async,
+            ..
+        } = scope
+        {
+            for range in nested_explicit_async {
+                self.error(
+                    range,
+                    ErrorKind::InvalidSyntax,
+                    "`async` can only be used inside an async function",
+                );
+            }
+        }
     }
 }
 
@@ -306,12 +334,19 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
                 }
                 walk_expr(self, expr);
             }
-            Expr::Await(_) if !self.local_annotation && !self.scope.allows_await() => {
-                self.error(
-                    expr.range(),
-                    ErrorKind::InvalidSyntax,
-                    "`await` can only be used inside an async function",
-                );
+            Expr::Await(_) => {
+                if !self.local_annotation {
+                    if let Scope::Comprehension { is_async, .. } = &mut self.scope {
+                        *is_async = true;
+                    }
+                    if !self.scope.allows_await() {
+                        self.error(
+                            expr.range(),
+                            ErrorKind::InvalidSyntax,
+                            "`await` can only be used inside an async function",
+                        );
+                    }
+                }
                 walk_expr(self, expr);
             }
             Expr::Lambda(lambda) => {
