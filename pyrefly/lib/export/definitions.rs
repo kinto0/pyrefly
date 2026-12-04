@@ -111,6 +111,9 @@ pub struct Definition {
     pub needs_anywhere: bool,
     /// The documentation of a class or function definition.
     pub doc_ranges: DocRanges,
+    /// The range of the textually first site that defines this name. Unlike `range`, which follows
+    /// the preferred style, this does not depend on the kinds of the definitions.
+    pub first_range: TextRange,
     /// The range of the textually last site that assigns or rebinds this name, including an
     /// `import foo.bar` that rebinds an alias bound by `import foo as <alias>`. When there is
     /// only one definition, this equals `range`. Used to determine if a variable is
@@ -198,7 +201,10 @@ impl Definition {
             self.style = other;
             self.range = range;
         }
-        // Track the textually last assignment site.
+        // Track the textually first and last definition sites.
+        if range.start() < self.first_range.start() {
+            self.first_range = range;
+        }
         if range.start() > self.last_range.start() {
             self.last_range = range;
         }
@@ -469,6 +475,7 @@ impl Definitions {
                     style: DefinitionStyle::ImplicitGlobal,
                     needs_anywhere: false,
                     doc_ranges: DocRanges::default(),
+                    first_range: TextRange::default(),
                     last_range: TextRange::default(),
                     main_guard_only: false,
                     sites: DefinitionSites::NoValue,
@@ -620,6 +627,7 @@ impl DefinitionsBuilder {
                     style,
                     needs_anywhere: false,
                     doc_ranges,
+                    first_range: range,
                     last_range: range,
                     main_guard_only: in_main_guard,
                     sites,

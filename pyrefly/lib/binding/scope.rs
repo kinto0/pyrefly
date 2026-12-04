@@ -248,6 +248,10 @@ struct Static(SmallMap<Name, StaticInfo>);
 struct StaticInfo {
     range: TextRange,
     style: StaticStyle,
+    /// The range of the textually first definition of this name. `range` follows the preferred
+    /// definition style instead, so it is not the first definition when a name has definitions
+    /// of different kinds, like a `def` and an assignment.
+    first_range: TextRange,
     /// The range of the textually last assignment to this name. Used to check
     /// whether a captured variable is reassigned after a nested function definition.
     last_range: TextRange,
@@ -462,6 +466,7 @@ impl Static {
         name: Hashed<Name>,
         range: TextRange,
         style: StaticStyle,
+        first_range: TextRange,
         last_range: TextRange,
         sites: DefinitionSites,
     ) {
@@ -476,6 +481,7 @@ impl Static {
                 e.insert(StaticInfo {
                     range,
                     style,
+                    first_range,
                     last_range,
                     char_len,
                     char_mask,
@@ -484,7 +490,10 @@ impl Static {
             }
             Entry::Occupied(mut e) => {
                 let found = e.get_mut();
-                // Track the textually last assignment site.
+                // Track the textually first and last definition sites.
+                if first_range.start() < found.first_range.start() {
+                    found.first_range = first_range;
+                }
                 if last_range.start() > found.last_range.start() {
                     found.last_range = last_range;
                 }
@@ -574,6 +583,7 @@ impl Static {
             // Note that this really is an upsert: there might already be a parameter of the
             // same name in this scope.
             let range = definition.range;
+            let first_range = definition.first_range;
             let last_range = definition.last_range;
             let sites = definition.sites;
             let style = StaticStyle::of_definition(
@@ -584,7 +594,7 @@ impl Static {
                 module_info.name(),
                 get_annotation_idx,
             );
-            self.upsert(name, range, style, last_range, sites);
+            self.upsert(name, range, style, first_range, last_range, sites);
         }
         for (module, range, wildcard) in all_wildcards {
             // Builtins are a fallback, so they should never shadow an existing definition.
@@ -599,6 +609,7 @@ impl Static {
                     name.cloned(),
                     range,
                     StaticStyle::MergeableImport,
+                    range,
                     range,
                     DefinitionSites::SomeValue,
                 )
@@ -625,6 +636,7 @@ impl Static {
                 Hashed::new(name.id.clone()),
                 name.range,
                 StaticStyle::SingleDef(None),
+                name.range,
                 name.range,
                 DefinitionSites::SomeValue,
             )
@@ -1981,7 +1993,7 @@ impl ScopeTreeNode {
         self.children
             .iter()
             .find_map(|node| node.first_definition_range(name, position))
-            .or_else(|| self.scope.stat.0.get(name).map(|info| info.range))
+            .or_else(|| self.scope.stat.0.get(name).map(|info| info.first_range))
     }
 }
 
@@ -3256,6 +3268,7 @@ impl Scopes {
             range,
             StaticStyle::ImplicitBuiltinImport(module),
             range,
+            range,
             DefinitionSites::SomeValue,
         );
         Key::Import(Box::new((name.into_key().clone(), range)))
@@ -3583,6 +3596,7 @@ impl Scopes {
             Hashed::new(name.id.clone()),
             name.range,
             style,
+            name.range,
             name.range,
             DefinitionSites::SomeValue,
         )
@@ -4770,6 +4784,7 @@ impl Scopes {
                             Ok(Box::new(StaticInfo {
                                 range: TextRange::default(),
                                 style: StaticStyle::ImplicitBuiltinImport(module),
+                                first_range: TextRange::default(),
                                 last_range: TextRange::default(),
                                 char_len,
                                 char_mask,

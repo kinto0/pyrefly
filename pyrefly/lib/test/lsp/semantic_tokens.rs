@@ -5291,8 +5291,9 @@ token-type: method
     );
 }
 
-// BUG: Only the first definition of a name in its scope should have the `declaration` modifier, but
-// a `def` and an assignment of the same name both have it.
+// Every `def` and `class` statement has the `declaration` modifier, like Pylance's, so that every
+// overload and property setter is a declaration. An assignment has it only when it is the first
+// definition of the name in its scope.
 #[test]
 fn function_redefinition_declaration_test() {
     let code = r#"
@@ -5309,7 +5310,7 @@ line: 1, column: 4, length: 1, text: f
 token-type: function, token-modifiers: [declaration]
 
 line: 2, column: 0, length: 1, text: f
-token-type: function, token-modifiers: [declaration]
+token-type: function
 
 line: 3, column: 0, length: 1, text: g
 token-type: function, token-modifiers: [declaration]
