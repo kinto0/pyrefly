@@ -5856,6 +5856,11 @@ The value.
 ```python
 (function) alias: def greet(name: str) -> None: ...
 ```
+---
+Greets.  
+  
+Args:  
+&nbsp;&nbsp;&nbsp;&nbsp;name: The name.
 
 7 | alias(name="x")
            ^

@@ -1881,7 +1881,12 @@ pub fn get_hover_with_verbosity(
             class_docstring_for_constructor(transaction, handle, callee_range, position)
         })
         .or_else(|| field_docstring_at_definition(ast.as_deref()?, module_info?, position))
-        .or_else(|| inherited_method_docstring(transaction, handle, &type_, name.as_deref()?));
+        .or_else(|| inherited_method_docstring(transaction, handle, &type_, name.as_deref()?))
+        .or_else(|| {
+            // A function alias (`alias = greet`) has the type of the function it names.
+            let func_id = type_.toplevel_func_metadata()?.kind.as_func_def_id()?;
+            docstring_for_func_def(transaction, handle, func_id).and_then(nonempty_docstring)
+        });
 
     let name = name.or_else(|| identifier_text_at(transaction, handle, position));
 
