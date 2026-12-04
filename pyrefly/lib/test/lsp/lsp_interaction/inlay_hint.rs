@@ -1017,3 +1017,41 @@ fn test_inlay_hint_issue_4611_instance_method_alignment() {
 
     interaction.shutdown().unwrap();
 }
+
+#[test]
+fn test_inlay_hint_parameter_documentation() {
+    let root = get_test_files_root();
+    let mut interaction = LspInteraction::new();
+    interaction.set_root(root.path().to_path_buf());
+    interaction
+        .initialize(InitializeSettings {
+            configuration: Some(Some(json!([{
+                "pyrefly": {"analysis": {"inlayHints": {
+                    "callArgumentNames": "all",
+                    "functionReturnTypes": false,
+                    "pytestParameters": false,
+                    "variableTypes": false,
+                }}},
+            }]))),
+            ..Default::default()
+        })
+        .unwrap();
+    interaction
+        .client
+        .did_open("inlay_hint_parameter_doc_test.py");
+
+    interaction
+        .client
+        .inlay_hint("inlay_hint_parameter_doc_test.py", 0, 0, 100, 0)
+        .expect_response_with(|result| {
+            let Some([hint]) = result.as_deref() else {
+                return false;
+            };
+            check_inlay_hint_label_values(hint, &[("name= ", false)])
+                && hint.tooltip.is_none()
+                && hint.data.is_none()
+        })
+        .unwrap();
+
+    interaction.shutdown().unwrap();
+}
