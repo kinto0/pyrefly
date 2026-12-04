@@ -20,6 +20,9 @@ use starlark_map::small_set::SmallSet;
 use crate::config::error_kind::ErrorKind;
 use crate::error::collector::ErrorCollector;
 
+#[cfg(test)]
+pub(super) mod source;
+
 /// Runs Ruff's semantic syntax checks over the nodes a caller hands it, collects
 /// everything Ruff reports, and emits the diagnostics Pyrefly enables.
 ///
@@ -56,28 +59,31 @@ impl RuffSyntaxChecks {
 
     /// Emit everything collected so far.
     pub(crate) fn finish(&self, errors: &ErrorCollector) {
-        let collected = self.errors.take();
-        // Ruff also reports `NonModuleImportStar` for a `lazy from x import *` outside module
-        // scope, which always gets `LazyImportNotAllowed` for the same statement. CPython reports
-        // only the `lazy` error.
-        let invalid_lazy_imports: SmallSet<TextRange> = collected
-            .iter()
-            .filter(|error| {
-                matches!(
-                    error.kind,
-                    SemanticSyntaxErrorKind::LazyImportNotAllowed { .. }
-                )
-            })
-            .map(|error| error.range)
-            .collect();
-        for error in collected {
-            let duplicate = matches!(error.kind, SemanticSyntaxErrorKind::NonModuleImportStar(_))
-                && invalid_lazy_imports.contains(&error.range);
-            if !duplicate && should_emit_semantic_syntax_error(&error) {
-                errors
-                    .error_builder(error.range, ErrorKind::InvalidSyntax, error.to_string())
-                    .emit();
-            }
+        emit(self.errors.take(), errors);
+    }
+}
+
+fn emit(collected: Vec<SemanticSyntaxError>, errors: &ErrorCollector) {
+    // Ruff also reports `NonModuleImportStar` for a `lazy from x import *` outside module
+    // scope, which always gets `LazyImportNotAllowed` for the same statement. CPython reports
+    // only the `lazy` error.
+    let invalid_lazy_imports: SmallSet<TextRange> = collected
+        .iter()
+        .filter(|error| {
+            matches!(
+                error.kind,
+                SemanticSyntaxErrorKind::LazyImportNotAllowed { .. }
+            )
+        })
+        .map(|error| error.range)
+        .collect();
+    for error in collected {
+        let duplicate = matches!(error.kind, SemanticSyntaxErrorKind::NonModuleImportStar(_))
+            && invalid_lazy_imports.contains(&error.range);
+        if !duplicate && should_emit_semantic_syntax_error(&error) {
+            errors
+                .error_builder(error.range, ErrorKind::InvalidSyntax, error.to_string())
+                .emit();
         }
     }
 }

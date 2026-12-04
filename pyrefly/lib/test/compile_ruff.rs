@@ -11,6 +11,65 @@ use pyrefly_python::sys_info::PythonVersion;
 use crate::test::util::TestEnv;
 use crate::testcase;
 
+// A string annotation denotes an expression only the binder decodes.
+testcase!(
+    test_ruff_decoded_string_annotation,
+    r#"
+from typing import Annotated
+def keywords(**kwargs) -> int: ...
+x: "Annotated[int, (lambda p, p: p)]"  # E: Duplicate parameter "p"
+y: "Annotated[int, keywords(k=1, k=2)]"  # E: Duplicate keyword argument `k`
+z: "Annotated[int, [(q := 1) for q in ()]]"  # E: assignment expression cannot rebind comprehension variable
+"#,
+);
+
+testcase!(
+    test_ruff_decoded_annotation_positions,
+    r#"
+from typing import Annotated
+class C:
+    attr: "Annotated[int, (lambda p, p: p)]"  # E: Duplicate parameter "p"
+def f(arg: "Annotated[int, (lambda q, q: q)]") -> "Annotated[int, (lambda r, r: r)]":  # E: Duplicate parameter "q"  # E: Duplicate parameter "r"
+    local: "Annotated[int, (lambda s, s: s)]" = 0  # E: Duplicate parameter "s"
+    return 0
+"#,
+);
+
+testcase!(
+    test_ruff_decoded_annotation_with_escape,
+    r#"
+from typing import Annotated
+x: "Annotated[int, (lambda p,\tp: p)]"  # E: Duplicate parameter "p"
+"#,
+);
+
+testcase!(
+    test_ruff_undecoded_annotation_strings,
+    r#"
+from typing import Annotated
+x: "Annotated[int, " "(lambda p, p: p)]"  # E: Expected a type form
+y: "Annotated[int, '(lambda q, q: q)']"
+if False:
+    z: "Annotated[int, (lambda r, r: r)]"  # E: This code is unreachable
+"#,
+);
+
+// Keep duplicate-keyword validation for compiled type parameter bounds, but not
+// for ordinary annotations stringized by the future import.
+testcase!(
+    bug = "Ruff skips compiled alias bounds in pruned code",
+    test_ruff_pruned_annotation_keyword_calls,
+    TestEnv::new_with_version(PythonVersion::new(3, 12, 0)),
+    r#"
+from __future__ import annotations
+import sys
+
+if sys.version_info < (3, 0):
+    def f(arg: g(x=1, x=2)): pass
+    type A[T: g(x=1, x=2)] = T
+"#,
+);
+
 testcase!(
     bug = "Ruff compile-time checks skip statically pruned statements",
     test_ruff_pruned_statements,
