@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use itertools::Itertools;
 use lsp_types::SemanticToken;
 use lsp_types::SemanticTokenModifiers;
 use pyrefly_build::handle::Handle;
@@ -95,14 +96,28 @@ impl Transaction<'_> {
                     };
                     let (token_type, mut modifiers) =
                         kind.to_lsp_semantic_token_type_with_modifiers();
-                    if let Some(module) = symbol.defining_module {
+                    let ty = solver.current().get_type_trace(attr.range());
+                    // A method is defined where the class that declares it is, like `str.join` in
+                    // `builtins`. A field that holds a function, like `self.handler = print`, is
+                    // defined where its class is, not where the function is.
+                    let defining_module = symbol.defining_module.or_else(|| {
+                        ty.as_ref()?.toplevel_func_metadata()?;
+                        let base = solver.current().get_type_trace(attr.value.range())?;
+                        solver
+                            .lookup_attribute_members(&base, &attr.attr.id)?
+                            .iter()
+                            .map(|member| member.defining_class.module_name())
+                            .all_equal_value()
+                            .ok()
+                    });
+                    if let Some(module) = defining_module {
                         maybe_add_default_library_modifier(module, &mut modifiers);
                     }
                     if symbol.is_readonly {
                         modifiers.push(SemanticTokenModifiers::Readonly);
                     }
-                    if let Some(ty) = solver.current().get_type_trace(attr.range()) {
-                        add_function_modifiers(&ty, &mut modifiers);
+                    if let Some(ty) = &ty {
+                        add_function_modifiers(ty, &mut modifiers);
                     }
                     if attr.ctx == ExprContext::Store
                         && solver.bindings().is_attribute_declaration(attr.attr.range)

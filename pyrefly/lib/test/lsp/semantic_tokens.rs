@@ -1588,7 +1588,61 @@ line: 2, column: 25, length: 1, text: x
 token-type: variable
 
 line: 2, column: 31, length: 5, text: items
-token-type: method
+token-type: method, token-modifiers: [builtin, defaultLibrary]
+"#,
+    );
+}
+
+// An inherited method of a builtin class has the library modifiers. A field that holds a builtin
+// function does not, because its class declares it.
+#[test]
+fn library_method_test() {
+    let code = r#"
+class C(list[int]):
+    def __init__(self) -> None:
+        self.handler = print
+C().append(1)
+C().handler()
+"#;
+    assert_full_semantic_tokens(
+        &[("main", code)],
+        r#"
+# main.py
+line: 1, column: 6, length: 1, text: C
+token-type: class, token-modifiers: [declaration]
+
+line: 1, column: 8, length: 4, text: list
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 1, column: 13, length: 3, text: int
+token-type: class, token-modifiers: [builtin, defaultLibrary]
+
+line: 2, column: 8, length: 8, text: __init__
+token-type: method, token-modifiers: [declaration, magicFunction]
+
+line: 2, column: 17, length: 4, text: self
+token-type: parameter, token-modifiers: [declaration, selfParameter]
+
+line: 3, column: 8, length: 4, text: self
+token-type: parameter, token-modifiers: [selfParameter]
+
+line: 3, column: 13, length: 7, text: handler
+token-type: function, token-modifiers: [declaration]
+
+line: 3, column: 23, length: 5, text: print
+token-type: function, token-modifiers: [builtin, defaultLibrary]
+
+line: 4, column: 0, length: 1, text: C
+token-type: class
+
+line: 4, column: 4, length: 6, text: append
+token-type: method, token-modifiers: [builtin, defaultLibrary]
+
+line: 5, column: 0, length: 1, text: C
+token-type: class
+
+line: 5, column: 4, length: 7, text: handler
+token-type: function
 "#,
     );
 }
