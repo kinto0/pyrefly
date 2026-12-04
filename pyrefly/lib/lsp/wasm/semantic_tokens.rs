@@ -176,6 +176,23 @@ impl Transaction<'_> {
                         .is_some_and(|member| is_readonly_property(&member))
                 },
             );
+            // A string in `__all__` names a module-level name, so it gets that name's token.
+            for (_, name, content_range) in self.get_exports_data(handle).dunder_all_names() {
+                if let Some(content_range) = content_range
+                    && let Some((def_handle, _, export)) = self.resolve_named_import(
+                        handle,
+                        handle.module(),
+                        name.clone(),
+                        FindPreference::default(),
+                    )
+                    && let Some(symbol_kind) = export.symbol_kind
+                {
+                    let (token_type, mut modifiers) =
+                        symbol_kind.to_lsp_semantic_token_type_with_modifiers();
+                    maybe_add_default_library_modifier(def_handle.module(), &mut modifiers);
+                    builder.push_if_in_range(content_range, token_type, modifiers);
+                }
+            }
             legends.convert_tokens_into_lsp_semantic_tokens(
                 &builder.all_tokens_sorted(),
                 module_info,

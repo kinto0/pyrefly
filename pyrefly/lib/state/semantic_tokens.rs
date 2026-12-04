@@ -610,7 +610,7 @@ impl<'a> SemanticTokenBuilder<'a> {
         }
     }
 
-    fn push_if_in_range(
+    pub(crate) fn push_if_in_range(
         &mut self,
         range: TextRange,
         token_type: SemanticTokenTypes,

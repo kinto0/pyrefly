@@ -5518,8 +5518,7 @@ token-type: variable, token-modifiers: [declaration]
     );
 }
 
-// BUG: A name in an `__all__` string should get the token of the name it exports
-// (pylance-release#2290).
+// A name in an `__all__` string gets the token of the name it exports (pylance-release#2290).
 #[test]
 fn dunder_all_names_test() {
     let code = r#"
@@ -5536,8 +5535,17 @@ CONST = 1
 line: 1, column: 0, length: 7, text: __all__
 token-type: variable, token-modifiers: [declaration]
 
+line: 1, column: 12, length: 4, text: func
+token-type: function
+
+line: 1, column: 20, length: 9, text: SomeClass
+token-type: class
+
 line: 2, column: 0, length: 7, text: __all__
 token-type: variable
+
+line: 2, column: 13, length: 5, text: CONST
+token-type: variable, token-modifiers: [readonly]
 
 line: 3, column: 4, length: 4, text: func
 token-type: function, token-modifiers: [declaration, definition]
