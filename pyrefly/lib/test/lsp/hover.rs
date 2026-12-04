@@ -5680,7 +5680,7 @@ print(bound)
 11 |     callback = Child.f
          ^
 ```python
-(function) callback: def f(self: Child) -> None: ...
+(method) callback: def f(self: Child) -> None: ...
 ```
 ---
 Field docstring.
@@ -5688,7 +5688,7 @@ Field docstring.
 14 |     f = Child.f
          ^
 ```python
-(function) f: def f(self: Child) -> None: ...
+(method) f: def f(self: Child) -> None: ...
 ```
 ---
 Same-name field docstring.

@@ -2484,7 +2484,17 @@ impl<'a> Transaction<'a> {
         {
             let symbol_kind = match (symbol_kind, info.ty()) {
                 (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Method,
-                (SymbolKind::Variable, ty) if ty.is_toplevel_callable() => SymbolKind::Function,
+                // An alias of a method, like `alias = method` in a class body, is a method.
+                (SymbolKind::Variable, ty) if ty.is_toplevel_callable() => {
+                    if ty
+                        .toplevel_func_metadata()
+                        .is_some_and(|meta| meta.kind.class().is_some())
+                    {
+                        SymbolKind::Method
+                    } else {
+                        SymbolKind::Function
+                    }
+                }
                 // An alias of a class is a class, even with a constant name like `WIDGET = W`.
                 (
                     SymbolKind::Variable | SymbolKind::Constant | SymbolKind::Class,

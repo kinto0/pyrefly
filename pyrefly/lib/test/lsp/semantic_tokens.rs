@@ -5254,8 +5254,7 @@ token-type: method
     );
 }
 
-// BUG: An alias of a method in a class body is a function at its definition, but a method at
-// `Foo().alias()`.
+// An alias of a method in a class body is a method at its definition and at `Foo().alias()`.
 #[test]
 fn class_body_method_alias_test() {
     let code = r#"
@@ -5278,7 +5277,7 @@ line: 2, column: 10, length: 4, text: self
 token-type: parameter, token-modifiers: [declaration, selfParameter]
 
 line: 3, column: 4, length: 5, text: alias
-token-type: function, token-modifiers: [declaration]
+token-type: method, token-modifiers: [declaration]
 
 line: 3, column: 12, length: 1, text: m
 token-type: method
