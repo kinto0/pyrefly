@@ -292,10 +292,9 @@ def main(c: C) -> None:
 );
 
 testcase!(
-    bug = "A user class's `__setitem__` need not store the value that `__getitem__` returns",
     test_subscript_assign_user_class_does_not_narrow,
     r#"
-from typing import Literal, assert_type
+from typing import assert_type
 
 class CustomArray:
     def __init__(self) -> None:
@@ -309,15 +308,14 @@ class CustomArray:
 
 def main(a: CustomArray) -> None:
     a[0] = 5
-    assert_type(a[0], Literal[5])
+    assert_type(a[0], int)
 "#,
 );
 
 testcase!(
-    bug = "A user class's `__setitem__` need not store the value that `__getitem__` returns",
     test_subscript_assign_user_class_self_or_typevar_does_not_narrow,
     r#"
-from typing import Literal, assert_type
+from typing import assert_type
 
 class CustomArray:
     def __getitem__(self, key: int, /) -> int: ...
@@ -325,16 +323,15 @@ class CustomArray:
 
     def reset(self) -> None:
         self[0] = 5
-        assert_type(self[0], Literal[5])
+        assert_type(self[0], int)
 
 def f[T: CustomArray](a: T) -> None:
     a[0] = 5
-    assert_type(a[0], Literal[5])
+    assert_type(a[0], int)
 "#,
 );
 
 testcase!(
-    bug = "`Counter` and `deque` store values unmodified, so they should narrow",
     test_subscript_assign_collections_container_narrows,
     r#"
 from collections import ChainMap, Counter, OrderedDict, defaultdict, deque
@@ -352,11 +349,11 @@ def main(
     od["a"] = 1
     assert_type(od["a"], Literal[1])
     c["a"] = 1
-    assert_type(c["a"], int)
+    assert_type(c["a"], Literal[1])
     cm["a"] = 1
     assert_type(cm["a"], Literal[1])
     dq[0] = 1
-    assert_type(dq[0], int)
+    assert_type(dq[0], Literal[1])
 "#,
 );
 

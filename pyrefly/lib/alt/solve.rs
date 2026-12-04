@@ -6792,16 +6792,34 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     }
 
     /// Whether post-assignment narrowing of `arm[k]` to the assigned value is
-    /// sound for this union arm. Defers to the per-class cached
-    /// `KeyClassSubscriptSymmetry` answer for `ClassType` arms. `Any` is never narrowed.
+    /// sound for this union arm. An arbitrary `__setitem__` need not store the
+    /// value that a later `__getitem__` returns, even when their signatures
+    /// agree, so among classes we only narrow the standard library containers
+    /// known to store values unmodified, and TypedDicts. Any other type, including
+    /// `Any`, a type variable, and a user class reached through `Self`, is not narrowed.
     fn subscript_assign_arm_allows_narrowing(&self, arm: &Type) -> bool {
         match arm {
-            Type::Any(_) => false,
             // A TypedDict's `__setitem__` writes exactly the field type its `__getitem__`
             // reads, so an assignment always narrows.
-            Type::ClassType(cls) if self.is_typed_dict_class(cls.class_object()) => true,
-            Type::ClassType(cls) => self.get_subscript_symmetry_for_class(cls.class_object()),
-            _ => true,
+            Type::AnonymousTypedDict(_) | Type::PartialTypedDict(_) => true,
+            Type::ClassType(cls) | Type::SelfType(cls) => {
+                self.is_typed_dict_class(cls.class_object())
+                    || matches!(
+                        cls.known(),
+                        Some(
+                            KnownClass::List
+                                | KnownClass::Dict
+                                | KnownClass::ByteArray
+                                | KnownClass::MemoryView
+                                | KnownClass::CollectionsChainMap
+                                | KnownClass::CollectionsCounter
+                                | KnownClass::CollectionsOrderedDict
+                                | KnownClass::CollectionsDefaultDict
+                                | KnownClass::CollectionsDeque
+                        )
+                    )
+            }
+            _ => false,
         }
     }
 
