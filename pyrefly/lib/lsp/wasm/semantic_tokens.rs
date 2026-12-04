@@ -197,7 +197,20 @@ impl Transaction<'_> {
                     let (def_module, symbol_kind) = if let Some((def_handle, export)) =
                         self.key_to_export_with_solver(&solver, handle, key, find_preference)
                     {
-                        (def_handle.module(), export.symbol_kind?)
+                        // An assignment to an implicit module global, like `__package__ = ...`,
+                        // is still the global that the runtime provides.
+                        let def_module = match key {
+                            Key::Definition(id)
+                                if solver.bindings().rebinds_implicit_global(
+                                    &Name::new(&module_info.contents()[id.range()]),
+                                    id.range(),
+                                ) =>
+                            {
+                                ModuleName::builtins()
+                            }
+                            _ => def_handle.module(),
+                        };
+                        (def_module, export.symbol_kind?)
                     } else if matches!(
                         find_definition_key_from(solver.bindings(), key),
                         Some(Key::ImplicitGlobal(_))

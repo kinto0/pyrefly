@@ -5644,23 +5644,31 @@ token-type: variable, token-modifiers: [declaration]
     );
 }
 
-// BUG: An assignment to an implicit module global, like `__package__ = ...`, should have the
-// `builtin` and `defaultLibrary` modifiers, like a read of it.
+// An assignment to an implicit module global, like `__package__ = ...`, has the `builtin` and
+// `defaultLibrary` modifiers, like a read of it. A local of the same name in a function does not.
 #[test]
 fn implicit_global_assignment_test() {
     let code = r#"
 __package__ = None
 __doc__ = "x"
+def f() -> None:
+    __doc__ = "y"
 "#;
     assert_full_semantic_tokens(
         &[("main", code)],
         r#"
 # main.py
 line: 1, column: 0, length: 11, text: __package__
-token-type: variable
+token-type: variable, token-modifiers: [builtin, defaultLibrary]
 
 line: 2, column: 0, length: 7, text: __doc__
-token-type: variable
+token-type: variable, token-modifiers: [builtin, defaultLibrary]
+
+line: 3, column: 4, length: 1, text: f
+token-type: function, token-modifiers: [declaration, definition]
+
+line: 4, column: 4, length: 7, text: __doc__
+token-type: variable, token-modifiers: [declaration]
 "#,
     );
 }
