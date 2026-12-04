@@ -5832,6 +5832,9 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
     }
 
+    /// Looks up the first member named `name` in the MRO of `cls`, including an instance-only
+    /// attribute that a method assigns through `self`. For access on the class object, such as
+    /// `C.x`, use `get_class_object_member`, which skips such attributes.
     pub(crate) fn get_class_member(&self, cls: &Class, name: &Name) -> Option<Cow<'_, ClassField>> {
         self.get_class_member_with_defining_class(cls, name)
             .map(|member| member.value)
@@ -6191,6 +6194,22 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         }
     }
 
+    /// Looks up `name` for access on the class object, such as `C.x`. For access through an
+    /// instance and for other member lookups, use `get_class_member`.
+    ///
+    /// An attribute that a method assigns through `self` lives on the instance, so this lookup
+    /// skips it and finds the first class-level member in the MRO. If no class-level member
+    /// exists, it returns the instance-only member, so that the access can report it.
+    fn get_class_object_member(&self, cls: &Class, name: &Name) -> Option<Cow<'_, ClassField>> {
+        self.get_field_from_mro(cls, name, &|cls, name| {
+            self.get_field_from_current_class_only(cls, name)
+                .filter(|field| field.initialization() != ClassFieldInitialization::Method)
+        })
+        .filter(|member| !member.value.is_init_var())
+        .map(|member| member.value)
+        .or_else(|| self.get_class_member(cls, name))
+    }
+
     /// Gets an attribute from a class definition.
     ///
     /// Returns `None` if there is no such attribute, otherwise an `Attribute` object
@@ -6199,7 +6218,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
     /// Access is disallowed for instance-only attributes and for attributes whose
     /// type contains a class-scoped type parameter - e.g., `class A[T]: x: T`.
     pub fn get_class_attribute(&self, cls: &ClassBase, name: &Name) -> Option<ClassAttribute> {
-        self.get_class_member(cls.class_object(), name)
+        self.get_class_object_member(cls.class_object(), name)
             .map(|field| self.as_class_attribute(name, field.as_ref(), cls))
     }
 
@@ -6209,7 +6228,7 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         class: &ClassType,
         name: &Name,
     ) -> Option<ClassAttribute> {
-        self.get_class_member(class.class_object(), name)
+        self.get_class_object_member(class.class_object(), name)
             .map(|field| {
                 self.as_class_attribute(
                     name,

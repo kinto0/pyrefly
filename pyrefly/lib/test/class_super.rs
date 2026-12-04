@@ -198,10 +198,8 @@ class Child(Parent):
     def __init__(self) -> None:
         self.meth2 = super().meth1  # E: `() -> int` is not assignable to attribute `meth2` with type `() -> str`
 
-# At runtime, this is a call to the inherited `Parent.meth2` classmethod.
-# We don't have a good way of modeling this, so we treat this as an (illegal) class access of the
-# `Child.meth2` instance attribute.
-Child.meth2()  # E: Instance-only attribute `meth2` of class `Child` is not visible on the class
+# This is a call to the inherited `Parent.meth2` classmethod.
+assert_type(Child.meth2(), str)
 
 # At runtime, this is a call to the `Child.meth2` instance attribute, which returns ` int` because
 # it was assigned to `Parent.meth1`. However, we rejected the assignment above due to incompatible
