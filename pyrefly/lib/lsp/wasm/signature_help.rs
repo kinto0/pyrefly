@@ -7,7 +7,9 @@
 
 use std::collections::HashMap;
 use std::iter::once;
+use std::sync::Arc;
 
+use dupe::Dupe;
 use itertools::Itertools;
 use lsp_types::ActiveParameter;
 use lsp_types::Documentation;
@@ -25,6 +27,7 @@ use pyrefly_python::docstring::parse_parameter_documentation;
 use pyrefly_python::module::Module;
 use pyrefly_types::display::LspDisplayMode;
 use pyrefly_types::display::TypeDisplayContext;
+use pyrefly_types::function::FuncDefId;
 use pyrefly_util::prelude::VecExt;
 use pyrefly_util::visit::Visit;
 use ruff_python_ast::Expr;
@@ -49,6 +52,9 @@ use crate::types::types::Type;
 pub(crate) struct CallSignature {
     pub callable: Type,
     pub receiver: TraceReceiver,
+    /// The definition of this overload, whose own docs take precedence over the callee docs.
+    /// `None` if the call has a single signature.
+    pub overload: Option<Arc<FuncDefId>>,
 }
 
 /// Information about a call site at the cursor position, returned by
@@ -249,6 +255,7 @@ impl Transaction<'_> {
             let callables = overloads.into_map(|trace| CallSignature {
                 callable: Type::Callable(Box::new(trace.callable)),
                 receiver: trace.receiver,
+                overload: trace.func_def_id,
             });
             Some(CallInfo {
                 callables,
@@ -266,9 +273,16 @@ impl Transaction<'_> {
                     let callables: Vec<CallSignature> = overload
                         .signatures
                         .into_iter()
-                        .map(|s| CallSignature {
-                            callable: s.as_type(),
-                            receiver: TraceReceiver::Unknown,
+                        .map(|s| {
+                            let callable = s.as_type();
+                            CallSignature {
+                                overload: callable
+                                    .toplevel_func_metadata()
+                                    .and_then(|metadata| metadata.kind.as_func_def_id())
+                                    .map(|id| Arc::new(id.clone())),
+                                callable,
+                                receiver: TraceReceiver::Unknown,
+                            }
                         })
                         .collect();
                     CallInfo {
@@ -283,6 +297,7 @@ impl Transaction<'_> {
                         callables: vec![CallSignature {
                             callable: coerced,
                             receiver: TraceReceiver::Unknown,
+                            overload: None,
                         }],
                         chosen_overload_index: Some(0),
                         active_argument,
@@ -398,18 +413,23 @@ impl Transaction<'_> {
         }
 
         if let Some((doc_ranges, module)) = self.callee_type_doc_ranges(handle, callee_range) {
-            let docstring_docs = doc_ranges
-                .docstring()
-                .map(|range| parse_parameter_documentation(module.code_at(range)));
-            for (name, doc) in doc_ranges
-                .parameter_docs(&module)
-                .chain(docstring_docs.into_iter().flatten())
-            {
+            for (name, doc) in Self::parameter_docs_of(&doc_ranges, &module) {
                 docs.entry(name).or_insert(doc);
             }
         }
 
         if docs.is_empty() { None } else { Some(docs) }
+    }
+
+    /// Parameter docs of one function, read from its docstring and from `Doc` metadata in its
+    /// parameter annotations. `Doc` text takes precedence.
+    fn parameter_docs_of(doc_ranges: &DocRanges, module: &Module) -> HashMap<String, String> {
+        let mut docs = doc_ranges
+            .docstring()
+            .map(|range| parse_parameter_documentation(module.code_at(range)))
+            .unwrap_or_default();
+        docs.extend(doc_ranges.parameter_docs(module));
+        docs
     }
 
     /// Doc ranges of the function that the callee at `callee_range` evaluates to, and its module.
@@ -584,7 +604,20 @@ impl Transaction<'_> {
                         |CallSignature {
                              callable: t,
                              receiver,
+                             overload,
                          }| {
+                            let overload_docs =
+                                overload.and_then(|id| func_def_doc_ranges(self, handle, &id));
+                            let overload_docstring =
+                                overload_docs.as_ref().and_then(|(doc_ranges, module)| {
+                                    Some(Docstring(doc_ranges.docstring()?, module.dupe()))
+                                });
+                            let overload_parameter_docs =
+                                overload_docs.map(|(doc_ranges, module)| {
+                                    let mut docs = parameter_docs.clone().unwrap_or_default();
+                                    docs.extend(Self::parameter_docs_of(&doc_ranges, &module));
+                                    docs
+                                });
                             let consumes_receiver = match receiver {
                                 TraceReceiver::Unknown => consumes_receiver,
                                 TraceReceiver::Present => true,
@@ -599,8 +632,8 @@ impl Transaction<'_> {
                                 &type_env,
                                 t,
                                 &active_argument,
-                                parameter_docs.as_ref(),
-                                function_docstring.as_ref(),
+                                overload_parameter_docs.as_ref().or(parameter_docs.as_ref()),
+                                overload_docstring.as_ref().or(function_docstring.as_ref()),
                                 consumes_receiver,
                             )
                         },

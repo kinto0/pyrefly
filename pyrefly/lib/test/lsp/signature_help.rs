@@ -1816,7 +1816,7 @@ alias()
   Int overload.
   - x: int: The value.
 - (x: str) -> str
-  Int overload.
+  Str overload.
   - x: str: The value.
 
 6 | shared()
@@ -1840,7 +1840,7 @@ Args:
   Int overload.
   - x: int: The value.
 - (x: str) -> str
-  Int overload.
+  Str overload.
   - x: str: The value.
 
 10 | alias()

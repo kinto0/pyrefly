@@ -198,7 +198,7 @@ pub struct OverloadTrace {
     pub(crate) callable: Callable,
     tparams: Option<Arc<TParams>>,
     pub(crate) receiver: TraceReceiver,
-    func_def_id: Option<Arc<FuncDefId>>,
+    pub(crate) func_def_id: Option<Arc<FuncDefId>>,
 }
 
 impl OverloadTrace {
