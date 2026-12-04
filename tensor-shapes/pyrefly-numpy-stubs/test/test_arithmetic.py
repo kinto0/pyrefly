@@ -14,8 +14,10 @@ from shape_extensions import assert_raises, assert_shape, IntTuple
 def test_ndarray_power_with_none_modulus() -> None:
     array = np.full((2, 3), 3)
     assert_shape(array.shape, (2, 3))
-    powered = array.__pow__(2, None)  # E: No matching overload
-    reflected = array.__rpow__(2, None)  # E: No matching overload
+    powered = array.__pow__(2, None)
+    reflected = array.__rpow__(2, None)
+    assert_shape(powered.shape, (2, 3))
+    assert_shape(reflected.shape, (2, 3))
     assert powered.tolist() == [[9, 9, 9], [9, 9, 9]]
     assert reflected.tolist() == [[8, 8, 8], [8, 8, 8]]
 

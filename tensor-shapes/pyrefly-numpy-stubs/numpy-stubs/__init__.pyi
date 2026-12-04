@@ -905,24 +905,28 @@ class ndarray(Generic[_ShapeT_co, _DTypeT_co]):
     def __abs__(self, /) -> ndarray[_ShapeT_co]: ...
     @overload
     def __pow__[OtherShape: _Shape = []](
-        self, other: ndarray[[*OtherShape]] | int | float
+        self, other: ndarray[[*OtherShape]] | int | float, mod: None = None, /
     ) -> ndarray[_broadcast_shape(_ShapeT_co, OtherShape), _DTypeT_co]: ...
     @overload
     def __pow__[ScalarT: _NumberScalar](
-        self, other: list[ScalarT] | list[list[ScalarT]]
+        self, other: list[ScalarT] | list[list[ScalarT]], mod: None = None, /
     ) -> ndarray: ...
     @overload
-    def __pow__(self, other: complex | number | bool_) -> ndarray[_ShapeT_co]: ...
+    def __pow__(
+        self, other: complex | number | bool_, mod: None = None, /
+    ) -> ndarray[_ShapeT_co]: ...
     @overload
     def __rpow__[OtherShape: _Shape = []](
-        self, other: ndarray[[*OtherShape]] | int | float
+        self, other: ndarray[[*OtherShape]] | int | float, mod: None = None, /
     ) -> ndarray[_broadcast_shape(_ShapeT_co, OtherShape), _DTypeT_co]: ...
     @overload
     def __rpow__[ScalarT: _NumberScalar](
-        self, other: list[ScalarT] | list[list[ScalarT]]
+        self, other: list[ScalarT] | list[list[ScalarT]], mod: None = None, /
     ) -> ndarray: ...
     @overload
-    def __rpow__(self, other: complex | number | bool_) -> ndarray[_ShapeT_co]: ...
+    def __rpow__(
+        self, other: complex | number | bool_, mod: None = None, /
+    ) -> ndarray[_ShapeT_co]: ...
     # Scalar results also satisfy Python's truth-valued comparison protocols.
     @overload
     def __lt__(self: ndarray[[]], other: Any, /) -> Any: ...
