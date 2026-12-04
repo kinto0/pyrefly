@@ -2257,7 +2257,7 @@ Completion Results:
 2 | from foo import func
                         ^
 Completion Results:
-- (Variable) deprecated
+- (Class) deprecated
 - (Function) func_ok
 - (Constant) __annotations__
 - (Constant) __builtins__
@@ -5797,8 +5797,10 @@ from foo import imperial
 2 | from foo import imperial
                             ^
 Completion Results:
-- (Variable) imperial_guard
+- (Function) imperial_guard
+Guards the empire.
 - (Function) imperial_march
+Plays the march.
 - (Constant) __annotations__
 - (Constant) __builtins__
 - (Constant) __cached__

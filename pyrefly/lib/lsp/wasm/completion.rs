@@ -994,9 +994,13 @@ impl Transaction<'_> {
         result: &mut Vec<RankedCompletion>,
     ) {
         let exports = self.get_exports(imp_handle);
-        for (name, export) in exports.iter() {
-            let (is_deprecated, kind) = match export {
-                ExportLocation::ThisModule(export) => (
+        for (name, location) in exports.iter() {
+            // Re-exports resolve to their definition, which holds their kind and docs.
+            let export_info = self
+                .export_from_location(imp_handle, name, location)
+                .map(|(handle, _, export)| (handle, export));
+            let (is_deprecated, kind) = match &export_info {
+                Some((_, export)) => (
                     export.deprecation.is_some(),
                     export
                         .symbol_kind
@@ -1004,11 +1008,12 @@ impl Transaction<'_> {
                             k.to_lsp_completion_item_kind()
                         }),
                 ),
-                ExportLocation::OtherModule(_, _) => (false, CompletionItemKind::Variable),
+                None => (false, CompletionItemKind::Variable),
             };
             result.push(RankedCompletion::new(CompletionItem {
                 label: name.to_string(),
                 kind: Some(kind),
+                documentation: self.get_documentation_from_export(export_info),
                 tags: if is_deprecated {
                     Some(vec![CompletionItemTag::Deprecated])
                 } else {

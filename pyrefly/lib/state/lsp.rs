@@ -5751,7 +5751,7 @@ impl<'a> Transaction<'a> {
         (results, is_incomplete)
     }
 
-    fn export_from_location(
+    pub(crate) fn export_from_location(
         &self,
         handle: &Handle,
         export_name: &Name,
