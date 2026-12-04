@@ -2031,6 +2031,23 @@ def f[T: (A, B)](x: T) -> T:
     "#,
 );
 
+// https://github.com/pyrefly-org/pyrefly/issues/5188
+testcase!(
+    test_return_concrete_type_after_typevar_issubclass,
+    r#"
+class A: ...
+class B(A): ...
+def f[T: (int, str)](t: type[T]) -> T:
+    if issubclass(t, int):
+        return 0
+    return t()
+def g[T: (A, B)](t: type[T]) -> T:
+    if issubclass(t, A):
+        return A()  # E: `A` is not assignable to declared return type `T`
+    return t()
+    "#,
+);
+
 testcase!(
     test_binop_on_two_typevars_after_narrow_one,
     r#"

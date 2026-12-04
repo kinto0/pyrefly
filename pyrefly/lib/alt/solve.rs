@@ -5028,13 +5028,18 @@ impl<'ctx, 'answer, Ans: LookupAnswer> AnswersSolver<'ctx, 'answer, Ans> {
         let mut solutions = SmallMap::new();
         for idx in narrowed_params {
             let param = self.get_idx(*idx);
-            let Some((q, Some(narrowed))) = param.ty().as_quantified() else {
+            // A value of type `N & T`, or a class of type `type[N & T]`, is an instance or subclass
+            // of `T`'s solution, so the solution overlaps `N`.
+            let param_ty = match param.ty() {
+                Type::Type(ty) => &**ty,
+                ty => ty,
+            };
+            let Some((q, Some(narrowed))) = param_ty.as_quantified() else {
                 continue;
             };
             let Restriction::Constraints(constraints) = q.restriction() else {
                 continue;
             };
-            // A value of type `N & T` is an instance of `T`'s solution, so the solution overlaps `N`.
             if let [c] = constraints
                 .iter()
                 .filter(|c| !self.is_provably_disjoint(narrowed, c))
