@@ -5772,6 +5772,89 @@ The server port.
 }
 
 #[test]
+fn from_import_with_documentation() {
+    let lib = r#"
+def imperial_guard() -> None:
+    """Guards the empire."""
+"#;
+    let foo = r#"
+from lib import imperial_guard as imperial_guard
+
+def imperial_march() -> None:
+    """Plays the march."""
+"#;
+    let main = r#"
+from foo import imperial
+#                       ^
+"#;
+    let report = get_batched_lsp_operations_report_allow_error(
+        &[("main", main), ("foo", foo), ("lib", lib)],
+        get_default_test_report(),
+    );
+    assert_eq!(
+        r#"
+# main.py
+2 | from foo import imperial
+                            ^
+Completion Results:
+- (Variable) imperial_guard
+- (Function) imperial_march
+- (Constant) __annotations__
+- (Constant) __builtins__
+- (Constant) __cached__
+- (Constant) __debug__
+- (Constant) __dict__
+- (Constant) __doc__
+- (Constant) __file__
+- (Constant) __loader__
+- (Constant) __name__
+- (Constant) __package__
+- (Constant) __path__
+- (Constant) __spec__
+
+
+# foo.py
+
+# lib.py
+"#
+        .trim(),
+        report.trim(),
+    );
+}
+
+#[test]
+fn completion_match_class_keyword_with_documentation() {
+    let code = r#"
+class A:
+    __match_args__ = ()
+    @property
+    def size(self) -> int:
+        """The size of the item."""
+        return 0
+
+x = object()
+match x:
+    case A(siz): ...
+#             ^
+"#;
+    let report =
+        get_batched_lsp_operations_report_allow_error(&[("main", code)], get_default_test_report());
+    assert_eq!(
+        r#"
+# main.py
+11 |     case A(siz): ...
+                   ^
+Completion Results:
+- (Variable) siz: Unknown
+- (Variable) size=: int with text edit: TextEdit(TextEdit { range: Range { start: Position { line: 10, character: 11 }, end: Position { line: 10, character: 14 } }, new_text: "size=" })
+- (Variable) __sizeof__=: () -> int with text edit: TextEdit(TextEdit { range: Range { start: Position { line: 10, character: 11 }, end: Position { line: 10, character: 14 } }, new_text: "__sizeof__=" })
+"#
+        .trim(),
+        report.trim(),
+    );
+}
+
+#[test]
 fn completion_with_imported_function_docstring() {
     let lib = r#"
 def bar():
