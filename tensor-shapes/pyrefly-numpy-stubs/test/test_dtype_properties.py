@@ -11,6 +11,21 @@ import numpy as np
 from shape_extensions import assert_raises, assert_shape, IntTuple
 
 
+def test_dtype_layout_attributes() -> None:
+    array = np.zeros((2,), dtype=np.int32)
+    assert_shape(array.shape, (2,))
+    scalar = array.dtype
+    record = np.dtype([("x", np.int32)])
+    subarray = np.dtype((np.int32, (2, 3)))
+
+    assert scalar.alignment > 0  # E: has no attribute `alignment`
+    assert isinstance(record.flags, int)  # E: has no attribute `flags`
+    assert not record.isalignedstruct  # E: has no attribute `isalignedstruct`
+    assert scalar.isnative  # E: has no attribute `isnative`
+    assert subarray.ndim == 2  # E: has no attribute `ndim`
+    assert subarray.base == scalar  # E: has no attribute `base`
+
+
 def check_number_is_not_gradual() -> None:
     assert_type(np.number, type[np.number])
 
