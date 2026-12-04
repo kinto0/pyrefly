@@ -110,7 +110,7 @@ pub fn module_parse(
         // stack, so there is nothing further we can say about it.
         module.body.clear();
     } else if errors.style() != ErrorStyle::Never {
-        compile_syntax::check(&module.body, errors);
+        compile_syntax::check(&module, version, source_type, errors);
     }
 
     (module, tokens, ignore)

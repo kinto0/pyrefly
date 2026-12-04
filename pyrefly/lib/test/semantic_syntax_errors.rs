@@ -40,7 +40,6 @@ if sys.version_info < (3, 0):
 );
 
 testcase!(
-    bug = "Unevaluated legacy annotations can make a function a generator",
     test_legacy_annotation_yield_in_inactive_function,
     TestEnv::new_with_version(PythonVersion::new(3, 12, 0)),
     r#"
@@ -50,7 +49,7 @@ from typing import Annotated
 if sys.version_info < (3, 0):
     async def local_annotation():
         x: Annotated[int, (yield 1)]
-        return 42
+        return 42  # E: Return statement with value is not allowed in async generator
 
     async def valid_unevaluated_yield_from():
         x: Annotated[int, (yield from ())]
@@ -59,7 +58,7 @@ if sys.version_info < (3, 0):
     async def eager_header():
         def inner(x: Annotated[int, (yield 1)]):
             pass
-        return 42
+        return 42  # E: Return statement with value is not allowed in async generator
 "#,
 );
 
