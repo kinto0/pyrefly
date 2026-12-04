@@ -395,6 +395,11 @@ const config: Config = {
                   component: '@site/src/pages/landingPage.tsx',
                   exact: true,
                 });
+                addRoute({
+                  path: '/tptm',
+                  component: '@site/src/pages/landingPage.tsx',
+                  exact: true,
+                });
                 // Short vanity URLs under /twt, one per campaign destination.
                 addRoute({
                   path: '/twt',
@@ -445,6 +450,16 @@ const config: Config = {
                 // points at it.
                 addRoute({
                   path: '/ai',
+                  component: '@site/src/components/landing-page/aiLandingPage.tsx',
+                  exact: true,
+                });
+                addRoute({
+                  path: '/ajc-news',
+                  component: '@site/src/components/landing-page/aiLandingPage.tsx',
+                  exact: true,
+                });
+                addRoute({
+                  path: '/ajc-lkdn',
                   component: '@site/src/components/landing-page/aiLandingPage.tsx',
                   exact: true,
                 });
