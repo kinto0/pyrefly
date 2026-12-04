@@ -62,6 +62,7 @@ pub mod trace;
 pub mod uniques;
 pub mod unix_path;
 pub mod upward_search;
+pub mod version;
 pub mod visit;
 pub mod watch_pattern;
 #[cfg(not(target_arch = "wasm32"))]

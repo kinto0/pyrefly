@@ -91,7 +91,11 @@ fn into_host(bytes: Vec<u8>) -> u64 {
 /// Returns the packed JSON response `{"ok": version}` with the Pyrefly version.
 #[unsafe(no_mangle)]
 pub extern "C" fn pyrefly_version() -> u64 {
-    into_host(json!({ "ok": pyrefly::VERSION }).to_string().into_bytes())
+    into_host(
+        json!({ "ok": pyrefly::VERSION.as_str() })
+            .to_string()
+            .into_bytes(),
+    )
 }
 
 /// Allocates `len` bytes for the host to write a request into.

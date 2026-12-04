@@ -59,9 +59,7 @@ mod test;
 pub mod tsp;
 
 pub(crate) use compat::*;
-
-/// The version of this Pyrefly build.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub use pyrefly_util::version::VERSION;
 
 /// This interface is NOT stable and should not be relied upon.
 /// It will change during minor version increments.

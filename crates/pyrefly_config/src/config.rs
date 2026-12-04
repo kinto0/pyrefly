@@ -56,6 +56,8 @@ use pyrefly_util::telemetry::SubTaskTelemetry;
 use pyrefly_util::telemetry::TelemetryEventKind;
 use pyrefly_util::telemetry::TelemetrySourceDbRebuildInstanceStats;
 use pyrefly_util::telemetry::TelemetrySourceDbRebuildStats;
+#[cfg(not(target_arch = "wasm32"))]
+use pyrefly_util::version::VERSION;
 use pyrefly_util::watch_pattern::WatchPattern;
 use serde::Deserialize;
 use serde::Deserializer;
@@ -2064,14 +2066,14 @@ impl ConfigFile {
                         )
                         && installed_version.parse::<Version>().ok()
                             != Some(
-                                env!("CARGO_PKG_VERSION")
+                                VERSION
                                     .parse::<Version>()
                                     .expect("Pyrefly's package version must be PEP 440 compatible"),
                             )
                     {
                         configure_errors.push(anyhow!(
                             "Pyrefly {} is running, but the Python environment of `{}` has Pyrefly {installed_version} installed, so results can differ from that version. Run the Pyrefly from that environment, or set `required-version` to allow other versions.",
-                            env!("CARGO_PKG_VERSION"),
+                            VERSION.as_str(),
                             interpreter.display()
                         ));
                     }
@@ -2341,7 +2343,7 @@ impl ConfigFile {
             if let Some(required_version) = &config.required_version {
                 match required_version.parse::<VersionSpecifiers>() {
                     Ok(specifiers) => {
-                        let running_version = env!("CARGO_PKG_VERSION");
+                        let running_version = VERSION.as_str();
                         let parsed_running_version = running_version
                             .parse::<Version>()
                             .expect("Pyrefly's package version must be PEP 440 compatible");
@@ -6639,7 +6641,7 @@ bad-override = "error"
         let root = TempDir::new().unwrap();
         let path = root.path().join(ConfigFile::PYREFLY_FILE_NAME);
         for (required_version, expect_error) in [
-            (format!("=={}", env!("CARGO_PKG_VERSION")), false),
+            (format!("=={}", VERSION.as_str()), false),
             ("<0".to_owned(), true),
             ("not a specifier".to_owned(), true),
         ] {

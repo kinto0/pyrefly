@@ -15,7 +15,6 @@ use clap::Command as ClapCommand;
 use clap::CommandFactory;
 use clap::Parser;
 use clap::Subcommand;
-use clap::crate_version;
 use clap_complete::Shell;
 use clap_complete::generate;
 use library::Command as StandardCommand;
@@ -27,6 +26,7 @@ use pyrefly::library::library::library::library;
 use pyrefly_util::args::get_args_expanded;
 use pyrefly_util::panic::exit_on_panic;
 use pyrefly_util::telemetry::NoTelemetry;
+use pyrefly_util::version::VERSION;
 
 // fbcode likes to set its own allocator in fbcode.default_allocator
 // So when we set our own allocator, buck build buck2 or buck2 build buck2 often breaks.
@@ -44,7 +44,7 @@ static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[derive(Debug, Parser)]
 #[command(name = "pyrefly")]
 #[command(about = "A fast Python type checker", long_about = None)]
-#[command(version)]
+#[command(version = VERSION.as_str())]
 struct Args {
     /// Common global arguments shared across commands.
     #[command(flatten)]
@@ -136,7 +136,7 @@ async fn run() -> anyhow::Result<ExitCode> {
         }
         Command::Standard(command) => {
             let (status, _) = command
-                .run(crate_version!(), &NoTelemetry, None, thread_count)
+                .run(&VERSION, &NoTelemetry, None, thread_count)
                 .await?;
             status
         }
