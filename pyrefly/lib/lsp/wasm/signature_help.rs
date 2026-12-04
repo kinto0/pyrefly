@@ -19,6 +19,7 @@ use lsp_types::SignatureHelp;
 use lsp_types::SignatureInformation;
 use pyrefly_build::handle::Handle;
 use pyrefly_python::ast::Ast;
+use pyrefly_python::docstring::DocRanges;
 use pyrefly_python::docstring::Docstring;
 use pyrefly_python::docstring::parse_parameter_documentation;
 use pyrefly_python::module::Module;
@@ -36,6 +37,7 @@ use ruff_text_size::TextSize;
 use vec1::Vec1;
 
 use crate::alt::answers::TraceReceiver;
+use crate::lsp::wasm::hover::func_def_doc_ranges;
 use crate::state::lsp::FindPreference;
 use crate::state::state::Transaction;
 use crate::types::callable::Param;
@@ -395,7 +397,35 @@ impl Transaction<'_> {
             docs.extend(item.doc_ranges.parameter_docs(&item.module));
         }
 
+        if let Some((doc_ranges, module)) = self.callee_type_doc_ranges(handle, callee_range) {
+            let docstring_docs = doc_ranges
+                .docstring()
+                .map(|range| parse_parameter_documentation(module.code_at(range)));
+            for (name, doc) in doc_ranges
+                .parameter_docs(&module)
+                .chain(docstring_docs.into_iter().flatten())
+            {
+                docs.entry(name).or_insert(doc);
+            }
+        }
+
         if docs.is_empty() { None } else { Some(docs) }
+    }
+
+    /// Doc ranges of the function that the callee at `callee_range` evaluates to, and its module.
+    /// Unlike definition lookup, this sees through a function alias (`alias = greet`) and finds
+    /// the implementation of an imported overloaded function.
+    fn callee_type_doc_ranges(
+        &self,
+        handle: &Handle,
+        callee_range: TextRange,
+    ) -> Option<(DocRanges, Module)> {
+        let callee_type = self.get_answers(handle)?.get_type_trace(callee_range)?;
+        let func_id = callee_type
+            .toplevel_func_metadata()?
+            .kind
+            .as_func_def_id()?;
+        func_def_doc_ranges(self, handle, func_id)
     }
 
     /// Extract the full docstring for a callee to display in signature help.
@@ -415,7 +445,11 @@ impl Transaction<'_> {
                     ..Default::default()
                 },
             )
-            .or_else(|| self.find_range_and_module(handle, position, FindPreference::default()))?;
+            .or_else(|| self.find_range_and_module(handle, position, FindPreference::default()))
+            .or_else(|| {
+                let (doc_ranges, module) = self.callee_type_doc_ranges(handle, callee_range)?;
+                Some((doc_ranges.docstring()?, module))
+            })?;
 
         Some(Docstring(docstring_range, module))
     }

@@ -1814,34 +1814,43 @@ alias()
         ^
 - (x: int) -> int
   Int overload.
-  - x: int: <none>
+  - x: int: The value.
 - (x: str) -> str
   Int overload.
-  - x: str: <none>
+  - x: str: The value.
 
 6 | shared()
            ^
 - (x: int) -> int
-  <none>
-  - x: int: <none>
+  Implementation.  
+  
+Args:  
+&nbsp;&nbsp;&nbsp;&nbsp;x: The value.
+  - x: int: The value.
 - (x: str) -> str
-  <none>
-  - x: str: <none>
+  Implementation.  
+  
+Args:  
+&nbsp;&nbsp;&nbsp;&nbsp;x: The value.
+  - x: str: The value.
 
 8 | renamed()
             ^
 - (x: int) -> int
   Int overload.
-  - x: int: <none>
+  - x: int: The value.
 - (x: str) -> str
   Int overload.
-  - x: str: <none>
+  - x: str: The value.
 
 10 | alias()
            ^
 - def greet(name: str) -> None: ...
-  <none>
-  - name: str: <none>
+  Greets.  
+  
+Args:  
+&nbsp;&nbsp;&nbsp;&nbsp;name: The name.
+  - name: str: The name.
 "#
         .trim(),
         report.trim(),

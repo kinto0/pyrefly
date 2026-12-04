@@ -5847,6 +5847,9 @@ alias(name="x")
 ```python
 (parameter) x: int
 ```
+---
+**Parameter `x`**
+The value.
 
 5 | alias(name="x")
       ^
@@ -5859,6 +5862,9 @@ alias(name="x")
 ```python
 name: str
 ```
+---
+**Parameter `name`**
+The name.
 "#
         .trim(),
         report.trim(),
