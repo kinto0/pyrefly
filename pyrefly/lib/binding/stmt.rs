@@ -1090,7 +1090,7 @@ impl<'a> BindingsBuilder<'a> {
     }
 
     fn stmt_impl(&mut self, x: Stmt, parent: &NestingContext) {
-        self.with_semantic_checker(|semantic, context| semantic.visit_stmt(&x, context));
+        self.ruff.visit_stmt(&x, self);
 
         let previous_stmt_expr = self.scopes.last_stmt_expr();
         // Clear last_stmt_expr at the start - will be set again if this is a StmtExpr

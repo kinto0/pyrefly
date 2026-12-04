@@ -9,6 +9,7 @@ pub mod bundled;
 mod compile_syntax;
 pub mod finder;
 pub mod parse;
+pub(crate) mod ruff_syntax;
 pub mod third_party;
 pub mod typeshed;
 pub mod typeshed_third_party;

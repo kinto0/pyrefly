@@ -435,9 +435,7 @@ impl BindingsBuilder<'_> {
         };
         for (index, argument) in arguments.iter_mut().enumerate() {
             if index == 0 && argument.is_lambda_expr() {
-                self.with_semantic_checker(|semantic, context| {
-                    semantic.visit_expr(argument, context)
-                });
+                self.ruff.visit_expr(argument, self);
                 let lambda = argument
                     .as_lambda_expr_mut()
                     .expect("is_lambda_expr established that this is a lambda");

@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-use std::cell::RefCell;
 use std::fmt;
 use std::fmt::Debug;
 use std::fmt::Display;
@@ -42,7 +41,6 @@ use ruff_python_ast::ExprName;
 use ruff_python_ast::Identifier;
 use ruff_python_ast::ModModule;
 use ruff_python_ast::Parameter;
-use ruff_python_ast::PythonVersion;
 use ruff_python_ast::Stmt;
 use ruff_python_ast::StmtClassDef;
 use ruff_python_ast::StmtFunctionDef;
@@ -50,10 +48,8 @@ use ruff_python_ast::TypeParam;
 use ruff_python_ast::TypeParams;
 use ruff_python_ast::name::Name;
 use ruff_python_parser::semantic_errors::LazyImportContext;
-use ruff_python_parser::semantic_errors::SemanticSyntaxChecker;
 use ruff_python_parser::semantic_errors::SemanticSyntaxContext;
 use ruff_python_parser::semantic_errors::SemanticSyntaxError;
-use ruff_python_parser::semantic_errors::SemanticSyntaxErrorKind;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 use ruff_text_size::TextSize;
@@ -144,6 +140,7 @@ use crate::export::exports::Exports;
 use crate::export::exports::LookupExport;
 use crate::export::special::SpecialExport;
 use crate::module::module_info::ModuleInfo;
+use crate::module::ruff_syntax::RuffSyntaxChecks;
 use crate::solver::solver::Solver;
 use crate::state::errors::ModuleRanges;
 use crate::state::loader::FindError;
@@ -579,8 +576,7 @@ pub struct BindingsBuilder<'a> {
     unused_imports: Vec<UnusedImport>,
     unused_variables: Vec<UnusedVariable>,
     django_relation_classes: Vec<DjangoRelationClass>,
-    semantic_checker: SemanticSyntaxChecker,
-    semantic_syntax_errors: RefCell<Vec<SemanticSyntaxError>>,
+    pub(crate) ruff: RuffSyntaxChecks,
     pytest_info: Option<crate::binding::pytest::PytestBindingInfo>,
     /// Names that a function or class body declares `global`.
     global_declarations: SmallSet<Name>,
@@ -1159,8 +1155,7 @@ impl Bindings {
             unused_imports: Vec::new(),
             unused_variables: Vec::new(),
             django_relation_classes: Vec::new(),
-            semantic_checker: SemanticSyntaxChecker::new(),
-            semantic_syntax_errors: RefCell::new(Vec::new()),
+            ruff: RuffSyntaxChecks::new(),
             pytest_info,
             global_declarations: SmallSet::new(),
             environment_definitions: SmallMap::new(),
@@ -1242,30 +1237,7 @@ impl Bindings {
         builder.record_unused_imports(unused_imports);
         let (scope_trace, unset_nodes) = builder.scopes.finish();
 
-        let semantic_errors = builder.semantic_syntax_errors.into_inner();
-        // Ruff also reports `NonModuleImportStar` for a `lazy from x import *` outside module
-        // scope, which always gets `LazyImportNotAllowed` for the same statement. CPython reports
-        // only the `lazy` error.
-        let invalid_lazy_imports: SmallSet<TextRange> = semantic_errors
-            .iter()
-            .filter(|error| {
-                matches!(
-                    error.kind,
-                    SemanticSyntaxErrorKind::LazyImportNotAllowed { .. }
-                )
-            })
-            .map(|error| error.range)
-            .collect();
-        for error in semantic_errors {
-            let duplicate = matches!(error.kind, SemanticSyntaxErrorKind::NonModuleImportStar(_))
-                && invalid_lazy_imports.contains(&error.range);
-            if !duplicate && Self::should_emit_semantic_syntax_error(&error) {
-                builder
-                    .errors
-                    .error_builder(error.range, ErrorKind::InvalidSyntax, error.to_string())
-                    .emit();
-            }
-        }
+        builder.ruff.finish(&builder.errors);
 
         let exported = exports.exports(lookup);
         let is_typing_extensions = module_info.name() == ModuleName::typing_extensions();
@@ -1386,60 +1358,6 @@ impl Bindings {
             })
             .collect();
         bindings
-    }
-
-    fn should_emit_semantic_syntax_error(error: &SemanticSyntaxError) -> bool {
-        match error.kind {
-            SemanticSyntaxErrorKind::BreakOutsideLoop
-            | SemanticSyntaxErrorKind::ContinueOutsideLoop
-            | SemanticSyntaxErrorKind::SingleStarredAssignment
-            | SemanticSyntaxErrorKind::DifferentMatchPatternBindings
-            | SemanticSyntaxErrorKind::IrrefutableCasePattern(_)
-            | SemanticSyntaxErrorKind::LateFutureImport
-            | SemanticSyntaxErrorKind::ReboundComprehensionVariable
-            | SemanticSyntaxErrorKind::DuplicateParameter(_)
-            | SemanticSyntaxErrorKind::DuplicateKeywordArgument(_)
-            | SemanticSyntaxErrorKind::NonlocalDeclarationAtModuleLevel
-            | SemanticSyntaxErrorKind::MultipleCaseAssignment(_)
-            | SemanticSyntaxErrorKind::DuplicateMatchKey(_)
-            | SemanticSyntaxErrorKind::DuplicateMatchClassAttribute(_)
-            | SemanticSyntaxErrorKind::DuplicateTypeParameter
-            | SemanticSyntaxErrorKind::NonModuleImportStar(_) => true,
-            // Before Python 3.15, the parser already reports every `lazy` import as unsupported
-            // syntax.
-            SemanticSyntaxErrorKind::LazyImportNotAllowed { .. }
-            | SemanticSyntaxErrorKind::LazyImportStar
-            | SemanticSyntaxErrorKind::LazyFutureImport => error.python_version >= PythonVersion::PY315,
-            // TODO: the following errors aren't being emitted even when enabled
-            // we should investigate that
-            SemanticSyntaxErrorKind::WriteToDebug(_)
-            | SemanticSyntaxErrorKind::MultipleStarredExpressions
-            // pyrefly already handles these errors - we should weigh the pros and cons of enabling them
-            | SemanticSyntaxErrorKind::InvalidExpression(_, _)
-            | SemanticSyntaxErrorKind::FutureFeatureNotDefined(_)
-            | SemanticSyntaxErrorKind::AsyncComprehensionInSyncComprehension(_)
-            | SemanticSyntaxErrorKind::InvalidStarExpression
-            | SemanticSyntaxErrorKind::AwaitOutsideAsyncFunction(_)
-            | SemanticSyntaxErrorKind::ReturnOutsideFunction
-            | SemanticSyntaxErrorKind::YieldFromInAsyncFunction
-            | SemanticSyntaxErrorKind::YieldOutsideFunction(_)
-            // The following errors involve modifying our scope implementation
-            | SemanticSyntaxErrorKind::LoadBeforeGlobalDeclaration { .. }
-            | SemanticSyntaxErrorKind::GlobalParameter(_)
-            | SemanticSyntaxErrorKind::LoadBeforeNonlocalDeclaration { .. }
-            | SemanticSyntaxErrorKind::NonlocalAndGlobal(_)
-            | SemanticSyntaxErrorKind::AnnotatedGlobal(_)
-            | SemanticSyntaxErrorKind::AnnotatedNonlocal(_)
-            | SemanticSyntaxErrorKind::NonlocalWithoutBinding(_)
-            // Newly added by the ruff upgrade; left disabled to preserve existing behavior.
-            // These need triage before enabling.
-            | SemanticSyntaxErrorKind::NamedExpressionInComprehensionIterable
-            | SemanticSyntaxErrorKind::NamedExpressionInClassBodyComprehension
-            | SemanticSyntaxErrorKind::TypeParameterDefaultOrder(_)
-            | SemanticSyntaxErrorKind::MultipleStarredNamesInSequencePattern
-            | SemanticSyntaxErrorKind::ReturnInGenerator
-            | SemanticSyntaxErrorKind::NonlocalParameter(_) => false,
-        }
     }
 }
 
@@ -3870,12 +3788,6 @@ impl<'a> BindingsBuilder<'a> {
         }
     }
 
-    pub fn with_semantic_checker(&mut self, f: impl FnOnce(&mut SemanticSyntaxChecker, &Self)) {
-        let mut checker = std::mem::take(&mut self.semantic_checker);
-        f(&mut checker, self);
-        self.semantic_checker = checker;
-    }
-
     pub fn type_alias_index(&mut self) -> TypeAliasIndex {
         let res = TypeAliasIndex(self.type_alias_count);
         self.type_alias_count += 1;
@@ -3907,7 +3819,7 @@ impl<'a> SemanticSyntaxContext for BindingsBuilder<'a> {
     }
 
     fn report_semantic_error(&self, error: SemanticSyntaxError) {
-        self.semantic_syntax_errors.borrow_mut().push(error);
+        self.ruff.report(error);
     }
 
     fn global(&self, name: &str) -> Option<TextRange> {

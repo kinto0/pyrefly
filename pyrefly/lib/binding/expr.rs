@@ -802,7 +802,7 @@ impl<'a> BindingsBuilder<'a> {
 
     /// Execute through the expr, ensuring every name has a binding.
     pub fn ensure_expr(&mut self, x: &mut Expr, usage: &mut Usage) {
-        self.with_semantic_checker(|semantic, context| semantic.visit_expr(x, context));
+        self.ruff.visit_expr(x, self);
 
         match x {
             Expr::Attribute(attr) => {
