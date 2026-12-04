@@ -5849,7 +5849,9 @@ match x:
 Completion Results:
 - (Variable) siz: Unknown
 - (Variable) size=: int with text edit: TextEdit(TextEdit { range: Range { start: Position { line: 10, character: 11 }, end: Position { line: 10, character: 14 } }, new_text: "size=" })
+The size of the item.
 - (Variable) __sizeof__=: () -> int with text edit: TextEdit(TextEdit { range: Range { start: Position { line: 10, character: 11 }, end: Position { line: 10, character: 14 } }, new_text: "__sizeof__=" })
+Size of object in memory, in bytes.
 "#
         .trim(),
         report.trim(),

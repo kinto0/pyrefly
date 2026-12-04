@@ -1309,6 +1309,7 @@ impl Transaction<'_> {
                             },
                         })),
                         label,
+                        documentation: self.get_docstring_for_attribute(handle, &attr),
                         detail: attr.ty.map(|ty| ty.display_with(&solver).to_string()),
                         kind: Some(CompletionItemKind::Variable),
                         tags: if attr.is_deprecated {
