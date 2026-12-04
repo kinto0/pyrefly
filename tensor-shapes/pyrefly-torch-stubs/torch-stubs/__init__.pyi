@@ -1718,11 +1718,82 @@ class Tensor[Shape: _Shape = _Shape](_TensorBase):
         ...
 
     @overload
+    def sum[
+        Shape: IntTuple,
+        Axis: Flag[builtins.int | tuple[builtins.int, ...] | None],
+        Keepdim: Flag[builtins.bool],
+    ](
+        self: Tensor[Shape],
+        *,
+        axis: Axis,
+        keepdim: Keepdim = False,
+        dtype: _DType | None = None,
+    ) -> Tensor[reduce_shape(Shape, Axis, Keepdim)]:
+        """Sum along axis or axes."""
+        ...
+
+    @overload
     def sum(
         self,
         dim: list[builtins.int],
         keepdim: builtins.bool = False,
         *,
+        dtype: _DType | None = None,
+    ) -> Tensor: ...
+    @overload
+    def sum(
+        self,
+        *,
+        axis: list[builtins.int],
+        keepdim: builtins.bool = False,
+        dtype: _DType | None = None,
+    ) -> Tensor: ...
+    # Declared here so that an unshaped `Tensor` also accepts `axis`; the stock
+    # `TensorBase.nansum` does not.
+    @overload
+    def nansum[
+        Shape: IntTuple,
+        Dim: Flag[builtins.int | tuple[builtins.int, ...] | None],
+        Keepdim: Flag[builtins.bool],
+    ](
+        self: Tensor[Shape],
+        dim: Dim = None,
+        keepdim: Keepdim = False,
+        *,
+        dtype: _DType | None = None,
+    ) -> Tensor[reduce_shape(Shape, Dim, Keepdim)]:
+        """Sum along dimension(s), treating NaN as zero."""
+        ...
+
+    @overload
+    def nansum[
+        Shape: IntTuple,
+        Axis: Flag[builtins.int | tuple[builtins.int, ...] | None],
+        Keepdim: Flag[builtins.bool],
+    ](
+        self: Tensor[Shape],
+        *,
+        axis: Axis,
+        keepdim: Keepdim = False,
+        dtype: _DType | None = None,
+    ) -> Tensor[reduce_shape(Shape, Axis, Keepdim)]:
+        """Sum along axis or axes, treating NaN as zero."""
+        ...
+
+    @overload
+    def nansum(
+        self,
+        dim: list[builtins.int],
+        keepdim: builtins.bool = False,
+        *,
+        dtype: _DType | None = None,
+    ) -> Tensor: ...
+    @overload
+    def nansum(
+        self,
+        *,
+        axis: list[builtins.int],
+        keepdim: builtins.bool = False,
         dtype: _DType | None = None,
     ) -> Tensor: ...
     @overload
