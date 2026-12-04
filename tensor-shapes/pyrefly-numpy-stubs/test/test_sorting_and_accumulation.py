@@ -11,6 +11,13 @@ import numpy as np
 from shape_extensions import assert_shape, IntTuple
 
 
+def test_ndarray_sort_descending() -> None:
+    array = np.array((1, 3, 2))
+    array.sort(descending=True)  # E: Unexpected keyword argument `descending`
+    assert_shape(array.shape, IntTuple, runtime=(3,))
+    assert array.tolist() == [3, 2, 1]
+
+
 def test_argsort_preserves_shape_along_axis() -> None:
     vector = np.ones(5)
     matrix = np.ones((2, 3))
