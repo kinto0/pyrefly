@@ -37,6 +37,24 @@ jobs:
     - name: Build the WASI sandbox
       run: cargo build -p pyrefly_wasm --lib --target wasm32-wasip1 --locked
 
+  # Packages and builds the crates as publish_to_pypi.yml publishes them to crates.io.
+  check_crates:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: stable
+    - name: set up rust cache
+      uses: Swatinem/rust-cache@v2
+      with:
+        prefix-key: pyrefly-crates
+    - name: Set crates.io versions
+      run: |
+        VERSION=$(sed -n -e 's/^VERSION = "\(.*\)"/\1/p' version.bzl)
+        python3 scripts/version_helpers.py set-crates-version "$VERSION"
+    - run: cargo publish --workspace --dry-run --allow-dirty
+
   test:
     runs-on: ${{ matrix.os }}
 
