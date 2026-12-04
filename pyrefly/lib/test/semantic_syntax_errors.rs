@@ -118,6 +118,58 @@ if sys.version_info < (3, 0):
 "#,
 );
 
+testcase!(
+    bug = "Compile-time pattern and type alias checks skip inactive code",
+    test_compile_time_pattern_and_alias_checks_in_inactive_code,
+    TestEnv::new_with_version(PythonVersion::new(3, 13, 0)),
+    r#"
+import sys
+
+if sys.version_info < (3, 0):
+    match 0:
+        case _ | 1:
+            pass
+
+    type Alias = (item := int)
+    type AliasWithDefault = (lambda item=(default := int): item)
+    type ValidAliasLambda = (lambda: (local := int))
+    type AliasWithYield = (yield 1)
+"#,
+);
+
+// A type parameter's bound, constraints and default belong to the alias, which
+// CPython closes to named expressions just as it closes the alias value.
+testcase!(
+    test_named_expression_in_type_alias_type_params,
+    TestEnv::new_with_version(PythonVersion::new(3, 13, 0)),
+    r#"
+type Bound[T: (bound := int)] = T  # E: Named expression cannot be used within a type alias
+type Constraints[T: ((first := int), str)] = T  # E: Named expression cannot be used within a type alias
+type Default[T = (default := int)] = T  # E: Named expression cannot be used within a type alias
+type TupleDefault[*Ts = (tuple_default := int)] = int  # E: Named expression cannot be used within a type alias  # E: Default for `TypeVarTuple` must be an unpacked tuple form or another `TypeVarTuple`, got `int`
+type ParamDefault[**P = (param_default := int)] = int  # E: Named expression cannot be used within a type alias  # E: Default for `ParamSpec` must be a parameter list, `...`, or another `ParamSpec`, got `int`
+"#,
+);
+
+// A type alias has its own scope, so an enclosing async function does not make
+// `await` or an async comprehension available to its value.
+testcase!(
+    test_async_expressions_in_type_alias,
+    r#"
+from typing import AsyncIterator
+
+async def produce() -> int: ...
+
+async def agen() -> AsyncIterator[int]:
+    yield 1
+
+async def f() -> None:
+    class C:
+        type Awaited = await produce()  # E: Expression cannot be used in annotations
+        type Comprehension = [x async for x in agen()]  # E: List comprehension cannot be used in annotations
+"#,
+);
+
 // LateFutureImport: `from __future__ import` statements must appear at the beginning of the file,
 // after the module docstring and any comments, but before any other code.
 testcase!(
