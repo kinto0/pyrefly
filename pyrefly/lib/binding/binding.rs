@@ -2309,6 +2309,8 @@ pub struct ReturnExplicit {
     pub is_async: bool,
     pub range: TextRange,
     pub is_unreachable: bool,
+    /// The parameters of the enclosing function that are narrowed at this return.
+    pub narrowed_params: Box<[Idx<Key>]>,
 }
 
 #[derive(Clone, Debug)]
@@ -2768,7 +2770,7 @@ pub enum Binding {
     ParamSpec(Box<(Option<Idx<KeyAnnotation>>, Identifier, Box<ExprCall>)>),
     TypeVarTuple(Box<(Option<Idx<KeyAnnotation>>, Identifier, Box<ExprCall>)>),
     /// An expression returned from a function.
-    ReturnExplicit(ReturnExplicit),
+    ReturnExplicit(Box<ReturnExplicit>),
     /// The implicit return from a function.
     ReturnImplicit(ReturnImplicit),
     /// The return type of a function.

@@ -1298,7 +1298,8 @@ fn is_test_setup_method(method_name: &Name) -> bool {
 /// The boolean flag is set when we know for sure the statement is definitely unreachable.
 #[derive(Default, Clone, Debug)]
 pub struct YieldsAndReturns {
-    pub returns: Vec<(Idx<Key>, StmtReturn, bool)>,
+    /// Each return's key, statement, reachability, and narrowed parameters.
+    pub returns: Vec<(Idx<Key>, StmtReturn, bool, Box<[Idx<Key>]>)>,
     pub yields: Vec<(Idx<KeyYield>, ExprYield, bool)>,
     pub yield_froms: Vec<(Idx<KeyYieldFrom>, ExprYieldFrom, bool)>,
     /// Whether this function syntactically contains `yield` or `yield from`.
@@ -1868,6 +1869,24 @@ impl Scope {
 
     fn module(range: TextRange) -> Self {
         Self::new(range, FlowBarrier::AllowFlowChecked, ScopeKind::Module)
+    }
+
+    /// The flow keys of this function's parameters that are currently narrowed.
+    fn narrowed_parameters(&self) -> Box<[Idx<Key>]> {
+        let parameters = match &self.kind {
+            ScopeKind::Function(scope) => &scope.parameters,
+            ScopeKind::Method(scope) => &scope.parameters,
+            _ => return Box::new([]),
+        };
+        parameters
+            .keys()
+            .filter_map(|name| match self.flow.get_info(name)?.narrow {
+                Some(FlowNarrow {
+                    idx: FlowIdx::Key(idx),
+                }) => Some(idx),
+                _ => None,
+            })
+            .collect()
     }
 
     fn parameters_mut(&mut self) -> Option<&mut SmallMap<Name, ParameterUsage>> {
@@ -4047,12 +4066,15 @@ impl Scopes {
     ) -> Result<(), (CurrentIdx, StmtReturn)> {
         let unset_nodes = &mut self.unset_nodes;
         for scope in self.scopes.iter_mut().map(|node| &mut node.scope).rev() {
+            let narrowed_params = scope.narrowed_parameters();
             match &mut scope.kind {
                 ScopeKind::Function(function) => {
-                    function
-                        .yields_and_returns
-                        .returns
-                        .push((ret.into_idx(), x, is_unreachable));
+                    function.yields_and_returns.returns.push((
+                        ret.into_idx(),
+                        x,
+                        is_unreachable,
+                        narrowed_params,
+                    ));
                     return Ok(());
                 }
                 ScopeKind::Method(method) => {
@@ -4098,10 +4120,12 @@ impl Scopes {
                         });
                         returns.unlisted = unlisted;
                     }
-                    method
-                        .yields_and_returns
-                        .returns
-                        .push((ret.into_idx(), x, is_unreachable));
+                    method.yields_and_returns.returns.push((
+                        ret.into_idx(),
+                        x,
+                        is_unreachable,
+                        narrowed_params,
+                    ));
                     return Ok(());
                 }
                 _ => {}
