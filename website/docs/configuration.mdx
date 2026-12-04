@@ -92,7 +92,9 @@ Pyrefly checks files in one of two modes:
   Pyrefly uses project mode when `pyrefly check` has no file or directory arguments. It
   finds the config from the current directory, or uses the default config if it finds none.
     - When a directory is an argument, such as in `pyrefly check packages/a`, Pyrefly finds
-      the config from that directory and checks only the project files under it. When there
+      the config from that directory and checks only the project files under it, so a
+      directory outside `project-includes` matches no files. To check the files of such a
+      directory, pass a glob such as `'tests/**'`. When there
       are multiple directory arguments with different configs, Pyrefly checks each file once,
       with the config of the directory argument whose config root is its nearest ancestor.
 - **Single-file** mode checks each file argument with its nearest config, but ignores the
@@ -191,20 +193,13 @@ import should be resolved from. See [`search-path`](#search-path) instead.
 
 - Type: list of [filesystem glob patterns](#filesystem-globbing)
 - Default: `["**/*.py*"]`
-- Flag equivalent: `FILES...` argument
+- Flag equivalent: none. A file argument to `pyrefly check` ignores `project-includes`,
+  but a directory argument checks only the files under it that `project-includes` match.
+  See [Type Checking Modes](#type-checking-modes).
 - Equivalent configs: `include` in Pyright, `files`/`modules`/`packages` in
   mypy
 - Notes:
-    - When overridden by passing in `FILES...`, we do not consult the
-      relevant config file for what to use for `project-excludes`.
-      If `project-excludes` should not use the default value, override it with the flag as
-      well. This is because
-      if multiple configs are loaded that conflict with `project-includes`, determining
-      how to resolve checkable files gets complicated, and might become confusing to
-      anyone attempting a type check if they're unaware of all the configs that will be
-      used in the type check. Also, we get into a chicken-and-egg problem, where we
-      don't know which files to exclude until we load all the configs we'll need,
-      which requires loading all files, and imposes a large performance burden.
+    - Before 1.5.0, a directory argument to `pyrefly check` ignored `project-includes`.
     - When a `project-includes` pattern does not match any files, we will return
       an error.
     - If you get an error about no matches for a directory when passing a glob as a CLI
