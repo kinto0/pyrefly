@@ -103,7 +103,6 @@ use crate::binding::binding::KeyClassDisjointBase;
 use crate::binding::binding::KeyClassField;
 use crate::binding::binding::KeyClassMetadata;
 use crate::binding::binding::KeyClassMro;
-use crate::binding::binding::KeyClassSubscriptSymmetry;
 use crate::binding::binding::KeyClassSynthesizedFields;
 use crate::binding::binding::KeyExport;
 use crate::binding::binding::KeyTParams;
@@ -230,12 +229,11 @@ impl ClassReads {
     const MRO: u32 = 1 << 5;
     const DISJOINT_BASE: u32 = 1 << 6;
     const ABSTRACT_CLASS_CHECK: u32 = 1 << 7;
-    const SUBSCRIPT_SYMMETRY: u32 = 1 << 8;
     /// The fields that the class declares.
-    const ROW: u32 = 1 << 9;
+    const ROW: u32 = 1 << 8;
     /// The class's definition facts (see `ClassDef::same_definition`).
-    const DEF: u32 = 1 << 10;
-    const DEPRECATION: u32 = 1 << 11;
+    const DEF: u32 = 1 << 9;
+    const DEPRECATION: u32 = 1 << 10;
     /// Set in the entry of a field name.
     const FIELD: u64 = 1 << 31;
 
@@ -548,9 +546,6 @@ impl ModuleDeps {
             AnyExportedKey::KeyAbstractClassCheck(KeyAbstractClassCheck(c)) => {
                 self.classes
                     .insert_kinds(c, ClassReads::ABSTRACT_CLASS_CHECK);
-            }
-            AnyExportedKey::KeyClassSubscriptSymmetry(KeyClassSubscriptSymmetry(c)) => {
-                self.classes.insert_kinds(c, ClassReads::SUBSCRIPT_SYMMETRY);
             }
         }
     }

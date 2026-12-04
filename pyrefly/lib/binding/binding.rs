@@ -130,7 +130,6 @@ assert_bytes!(KeyDjangoRelations, 0);
 assert_bytes!(KeyClassMro, 4);
 assert_bytes!(KeyClassDisjointBase, 4);
 assert_bytes!(KeyAbstractClassCheck, 4);
-assert_bytes!(KeyClassSubscriptSymmetry, 4);
 assert_words!(KeyLegacyTypeParam, 1);
 assert_words!(KeyYield, 1);
 assert_words!(KeyYieldFrom, 1);
@@ -151,7 +150,6 @@ assert_bytes!(BindingClassMro, 4);
 assert_bytes!(BindingClassChecks, 4);
 assert_bytes!(BindingClassDisjointBase, 4);
 assert_bytes!(BindingAbstractClassCheck, 4);
-assert_bytes!(BindingClassSubscriptSymmetry, 4);
 assert_words!(BindingClassField, 11);
 assert_words!(BindingClassSynthesizedFields, 2);
 assert_bytes!(BindingLegacyTypeParam, 32);
@@ -185,7 +183,6 @@ pub enum AnyIdx {
     KeyClassMro(Idx<KeyClassMro>),
     KeyClassDisjointBase(Idx<KeyClassDisjointBase>),
     KeyAbstractClassCheck(Idx<KeyAbstractClassCheck>),
-    KeyClassSubscriptSymmetry(Idx<KeyClassSubscriptSymmetry>),
     KeyLegacyTypeParam(Idx<KeyLegacyTypeParam>),
     KeyYield(Idx<KeyYield>),
     KeyYieldFrom(Idx<KeyYieldFrom>),
@@ -267,9 +264,6 @@ macro_rules! dispatch_anyidx {
             AnyIdx::KeyAbstractClassCheck(idx) => {
                 $self.$method::<$crate::binding::binding::KeyAbstractClassCheck>(*idx)
             }
-            AnyIdx::KeyClassSubscriptSymmetry(idx) => {
-                $self.$method::<$crate::binding::binding::KeyClassSubscriptSymmetry>(*idx)
-            }
             AnyIdx::KeyLegacyTypeParam(idx) => {
                 $self.$method::<$crate::binding::binding::KeyLegacyTypeParam>(*idx)
             }
@@ -346,9 +340,6 @@ macro_rules! dispatch_anyidx {
             AnyIdx::KeyAbstractClassCheck(idx) => {
                 $self.$method::<$crate::binding::binding::KeyAbstractClassCheck>(*idx, $($args),+)
             }
-            AnyIdx::KeyClassSubscriptSymmetry(idx) => {
-                $self.$method::<$crate::binding::binding::KeyClassSubscriptSymmetry>(*idx, $($args),+)
-            }
             AnyIdx::KeyLegacyTypeParam(idx) => {
                 $self.$method::<$crate::binding::binding::KeyLegacyTypeParam>(*idx, $($args),+)
             }
@@ -390,7 +381,6 @@ impl DisplayWith<Bindings> for AnyIdx {
             Self::KeyClassMro(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyClassDisjointBase(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyAbstractClassCheck(idx) => write!(f, "{}", ctx.display(*idx)),
-            Self::KeyClassSubscriptSymmetry(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyLegacyTypeParam(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyYield(idx) => write!(f, "{}", ctx.display(*idx)),
             Self::KeyYieldFrom(idx) => write!(f, "{}", ctx.display(*idx)),
@@ -414,7 +404,6 @@ pub enum AnyExportedKey {
     KeyClassMro(KeyClassMro),
     KeyClassDisjointBase(KeyClassDisjointBase),
     KeyAbstractClassCheck(KeyAbstractClassCheck),
-    KeyClassSubscriptSymmetry(KeyClassSubscriptSymmetry),
     KeyTypeAlias(KeyTypeAlias),
 }
 
@@ -903,28 +892,6 @@ impl Keyed for KeyAbstractClassCheck {
 impl Exported for KeyAbstractClassCheck {
     fn to_anykey(&self) -> AnyExportedKey {
         AnyExportedKey::KeyAbstractClassCheck(self.clone())
-    }
-}
-impl Keyed for KeyClassSubscriptSymmetry {
-    const EXPORTED: bool = true;
-    type Value = BindingClassSubscriptSymmetry;
-    type Answer = bool;
-    fn to_anyidx(idx: Idx<Self>) -> AnyIdx {
-        AnyIdx::KeyClassSubscriptSymmetry(idx)
-    }
-    fn range_with(idx: Idx<Self>, bindings: &Bindings) -> TextRange
-    where
-        BindingTable: TableKeyed<Self, Value = BindingEntry<Self>>,
-    {
-        bindings.idx_to_key(bindings.get(idx).class_idx).range()
-    }
-    fn try_to_anykey(&self) -> Option<AnyExportedKey> {
-        Some(AnyExportedKey::KeyClassSubscriptSymmetry(self.clone()))
-    }
-}
-impl Exported for KeyClassSubscriptSymmetry {
-    fn to_anykey(&self) -> AnyExportedKey {
-        AnyExportedKey::KeyClassSubscriptSymmetry(self.clone())
     }
 }
 impl Keyed for KeyLegacyTypeParam {
@@ -2088,15 +2055,6 @@ pub struct KeyAbstractClassCheck(pub ClassDefIndex);
 impl DisplayWith<ModuleInfo> for KeyAbstractClassCheck {
     fn fmt(&self, f: &mut fmt::Formatter<'_>, _ctx: &ModuleInfo) -> fmt::Result {
         write!(f, "KeyAbstractClassCheck(class{})", self.0)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct KeyClassSubscriptSymmetry(pub ClassDefIndex);
-
-impl DisplayWith<ModuleInfo> for KeyClassSubscriptSymmetry {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>, _ctx: &ModuleInfo) -> fmt::Result {
-        write!(f, "KeyClassSubscriptSymmetry(class{})", self.0)
     }
 }
 
@@ -4123,21 +4081,6 @@ impl DisplayWith<Bindings> for BindingAbstractClassCheck {
         write!(
             f,
             "BindingAbstractClassCheck({})",
-            ctx.display(self.class_idx)
-        )
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct BindingClassSubscriptSymmetry {
-    pub class_idx: Idx<KeyClass>,
-}
-
-impl DisplayWith<Bindings> for BindingClassSubscriptSymmetry {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>, ctx: &Bindings) -> fmt::Result {
-        write!(
-            f,
-            "BindingClassSubscriptSymmetry({})",
             ctx.display(self.class_idx)
         )
     }
