@@ -18,12 +18,17 @@ def test_dtype_layout_attributes() -> None:
     record = np.dtype([("x", np.int32)])
     subarray = np.dtype((np.int32, (2, 3)))
 
-    assert scalar.alignment > 0  # E: has no attribute `alignment`
-    assert isinstance(record.flags, int)  # E: has no attribute `flags`
-    assert not record.isalignedstruct  # E: has no attribute `isalignedstruct`
-    assert scalar.isnative  # E: has no attribute `isnative`
-    assert subarray.ndim == 2  # E: has no attribute `ndim`
-    assert subarray.base == scalar  # E: has no attribute `base`
+    assert_type(scalar.alignment, int)
+    assert_type(record.flags, int)
+    assert_type(record.isalignedstruct, bool)
+    assert_type(scalar.isnative, bool)
+    assert_type(subarray.ndim, int)
+    assert_type(subarray.base, np.dtype)
+    assert scalar.alignment > 0
+    assert not record.isalignedstruct
+    assert scalar.isnative
+    assert subarray.ndim == 2
+    assert subarray.base == scalar
 
 
 def check_number_is_not_gradual() -> None:
