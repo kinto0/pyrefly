@@ -9,6 +9,7 @@ use itertools::Itertools;
 use lsp_types::SemanticToken;
 use lsp_types::SemanticTokenModifiers;
 use pyrefly_build::handle::Handle;
+use pyrefly_python::module_name::ModuleName;
 use pyrefly_python::short_identifier::ShortIdentifier;
 use pyrefly_python::symbol_kind::SymbolKind;
 use pyrefly_types::types::Type;
@@ -141,8 +142,9 @@ impl Transaction<'_> {
                         Some(Key::ImplicitGlobal(_))
                     ) {
                         // An implicit module global, such as `__name__`, has no definition. It is
-                        // a constant, like the export of an implicit global.
-                        (handle.module(), SymbolKind::Constant)
+                        // a constant, like the export of an implicit global, and the runtime
+                        // provides it, like a name from `builtins`.
+                        (ModuleName::builtins(), SymbolKind::Constant)
                     } else {
                         return None;
                     };

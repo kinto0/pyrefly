@@ -4125,22 +4125,22 @@ if __name__ == "__main__":
         r#"
 # main.py
 line: 1, column: 0, length: 9, text: __debug__
-token-type: variable, token-modifiers: [readonly]
+token-type: variable, token-modifiers: [builtin, defaultLibrary, readonly]
 
 line: 2, column: 0, length: 8, text: __name__
-token-type: variable, token-modifiers: [readonly]
+token-type: variable, token-modifiers: [builtin, defaultLibrary, readonly]
 
 line: 3, column: 0, length: 8, text: __file__
-token-type: variable, token-modifiers: [readonly]
+token-type: variable, token-modifiers: [builtin, defaultLibrary, readonly]
 
 line: 4, column: 3, length: 8, text: __name__
-token-type: variable, token-modifiers: [readonly]
+token-type: variable, token-modifiers: [builtin, defaultLibrary, readonly]
 
 line: 5, column: 4, length: 5, text: print
 token-type: function, token-modifiers: [builtin, defaultLibrary]
 
 line: 5, column: 10, length: 8, text: __name__
-token-type: variable, token-modifiers: [readonly]
+token-type: variable, token-modifiers: [builtin, defaultLibrary, readonly]
 "#,
     );
 }
