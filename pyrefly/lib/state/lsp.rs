@@ -2378,6 +2378,9 @@ impl<'a> Transaction<'a> {
         {
             return Some(AttributeSymbol {
                 kind: match export.symbol_kind {
+                    // A module-level bound method, like `random.choice`, is called like a free
+                    // function.
+                    _ if matches!(ty, Type::BoundMethod(_)) => SymbolKind::Function,
                     Some(symbol_kind) if kind == SymbolKind::Attribute => symbol_kind,
                     _ => kind,
                 },
@@ -2483,7 +2486,9 @@ impl<'a> Transaction<'a> {
             && let Some(info) = answers.get_idx(bindings.key_to_idx(key))
         {
             let symbol_kind = match (symbol_kind, info.ty()) {
-                (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Method,
+                // A name bound to a bound method, like `choice = _inst.choice` in `random`, is
+                // called like a free function.
+                (SymbolKind::Variable, Type::BoundMethod(_)) => SymbolKind::Function,
                 // An alias of a method, like `alias = method` in a class body, is a method.
                 (SymbolKind::Variable, ty) if ty.is_toplevel_callable() => {
                     if ty

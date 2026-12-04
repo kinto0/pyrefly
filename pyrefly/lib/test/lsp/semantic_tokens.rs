@@ -920,7 +920,7 @@ line: 11, column: 7, length: 3, text: fun
 token-type: function
 
 line: 12, column: 0, length: 4, text: meth
-token-type: method, token-modifiers: [declaration]
+token-type: function, token-modifiers: [declaration]
 
 line: 12, column: 7, length: 3, text: Bar
 token-type: class
@@ -5407,8 +5407,8 @@ token-type: string
     );
 }
 
-// BUG: A module-level name bound to a bound method, like `random.choice` (`choice = _inst.choice`),
-// should be a function, since it is called like one (pylance-release#6866).
+// A module-level name bound to a bound method, like `random.choice` (`choice = _inst.choice`), is a
+// function, since it is called like one (pylance-release#6866).
 #[test]
 fn module_bound_method_test() {
     let lib = r#"
@@ -5455,7 +5455,7 @@ line: 3, column: 8, length: 6, text: Random
 token-type: class
 
 line: 4, column: 0, length: 6, text: choice
-token-type: method, token-modifiers: [declaration]
+token-type: function, token-modifiers: [declaration]
 
 line: 4, column: 9, length: 5, text: _inst
 token-type: variable
@@ -5472,16 +5472,16 @@ line: 2, column: 5, length: 3, text: lib
 token-type: namespace
 
 line: 2, column: 16, length: 6, text: choice
-token-type: method
+token-type: function
 
 line: 3, column: 0, length: 6, text: choice
-token-type: method
+token-type: function
 
 line: 4, column: 0, length: 3, text: lib
 token-type: namespace
 
 line: 4, column: 4, length: 6, text: choice
-token-type: method
+token-type: function
 "#,
     );
 }

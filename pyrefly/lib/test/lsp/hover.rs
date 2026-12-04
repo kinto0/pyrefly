@@ -5696,7 +5696,7 @@ Same-name field docstring.
 19 | print(bound)
            ^
 ```python
-(method) bound: def f(self: Child) -> None: ...
+(function) bound: def f(self: Child) -> None: ...
 ```"#
             .trim(),
         report.trim()
