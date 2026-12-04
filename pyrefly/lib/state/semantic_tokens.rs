@@ -1030,7 +1030,9 @@ impl<'a> SemanticTokenBuilder<'a> {
                 let (token_type, mut modifiers) =
                     get_name_kind(&Key::Definition(ShortIdentifier::new(&class_def.name)))
                         .unwrap_or((SemanticTokenTypes::Class, Vec::new()));
+                // A `def` or `class` statement both declares and defines its name.
                 modifiers.push(SemanticTokenModifiers::Declaration);
+                modifiers.push(SemanticTokenModifiers::Definition);
                 self.push_if_in_range(class_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &class_def.type_params {
                     for tp in &type_params.type_params {
@@ -1071,7 +1073,9 @@ impl<'a> SemanticTokenBuilder<'a> {
                 {
                     modifiers.push(SemanticTokenModifiers::Readonly);
                 }
+                // A `def` or `class` statement both declares and defines its name.
                 modifiers.push(SemanticTokenModifiers::Declaration);
+                modifiers.push(SemanticTokenModifiers::Definition);
                 self.push_if_in_range(function_def.name.range, token_type, modifiers);
                 if let Some(type_params) = &function_def.type_params {
                     for tp in &type_params.type_params {
