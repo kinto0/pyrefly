@@ -2288,6 +2288,25 @@ assert_type(c.y, str)
 );
 
 testcase!(
+    bug = "Class access should find the inherited class-level member",
+    test_class_access_of_inherited_member_reassigned_in_method,
+    r#"
+class Base:
+    x: int = 0
+    def __init__(self, value: int) -> None: ...
+    def foo(self) -> int: ...
+class C(Base):
+    def hook(self) -> None:
+        self.x = 1
+        self.foo = self.foo
+        self.__init__ = self.__init__
+C.x  # E: Instance-only attribute `x` of class `C` is not visible on the class
+C.foo(C(1))  # E: Instance-only attribute `foo` of class `C` is not visible on the class
+C.__init__(C(1), 1)  # E: No matching overload found for function `type.__init__`
+"#,
+);
+
+testcase!(
     test_match_method_against_callable,
     r#"
 from typing import Callable
