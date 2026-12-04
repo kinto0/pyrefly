@@ -110,6 +110,25 @@ ERROR src/m.py:1:* (glob)
 [1]
 ```
 
+## A directory that the config does not include matches no files
+
+The includes of the config still apply to the files under a given directory.
+`tests` is not in `project-includes`, so no file matches.
+
+```scrut {output_stream: stderr}
+$ cd $TMPDIR/includes && $PYREFLY check tests --python-version 3.13.0 --output-format=min-text
+No Python files matched pattern `*/includes/tests` (glob)
+[1]
+```
+
+A recursive glob checks each file under the directory in single-file mode.
+
+```scrut
+$ cd $TMPDIR/includes && $PYREFLY check 'tests/**' --python-version 3.13.0 --output-format=min-text
+ERROR tests/m.py:1:* (glob)
+[1]
+```
+
 ## `pyrefly check .` checks the same files as `pyrefly check`
 
 `packages/b` is below `.`, so the root config governs it, the same as in
