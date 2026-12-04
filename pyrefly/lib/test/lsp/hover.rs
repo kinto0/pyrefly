@@ -5786,3 +5786,81 @@ lib.CONST
         report.trim()
     );
 }
+
+#[test]
+fn hover_overload_and_alias_documentation() {
+    let lib = r#"
+from typing import overload
+
+@overload
+def shared(x: int) -> int: ...
+@overload
+def shared(x: str) -> str: ...
+def shared(x):
+    """Implementation.
+
+    Args:
+        x: The value.
+    """
+    return x
+
+def greet(name: str) -> None:
+    """Greets.
+
+    Args:
+        name: The name.
+    """
+
+alias = greet
+"#;
+    let code = r#"
+from lib import shared, alias
+shared(x=1)
+#      ^
+alias(name="x")
+# ^
+alias(name="x")
+#      ^
+"#;
+    let report = get_batched_lsp_operations_report_allow_error(
+        &[("lib", lib), ("main", code)],
+        |state: &State, handle: &Handle, position: TextSize| match get_hover(
+            &state.transaction(),
+            handle,
+            position,
+            false,
+        ) {
+            Some(Hover {
+                contents: Contents::MarkupContent(markup),
+                ..
+            }) => markup.value,
+            _ => "None".to_owned(),
+        },
+    );
+    assert_eq!(
+        r#"
+# lib.py
+
+# main.py
+3 | shared(x=1)
+           ^
+```python
+(parameter) x: int
+```
+
+5 | alias(name="x")
+      ^
+```python
+(function) alias: def greet(name: str) -> None: ...
+```
+
+7 | alias(name="x")
+           ^
+```python
+name: str
+```
+"#
+        .trim(),
+        report.trim(),
+    );
+}

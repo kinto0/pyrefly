@@ -1713,3 +1713,137 @@ Item()
         report.trim(),
     );
 }
+
+/// The documentation of every signature and of its parameters.
+fn get_documentation_report(state: &State, handle: &Handle, position: TextSize) -> String {
+    let Some(SignatureHelp { signatures, .. }) =
+        state.transaction().get_signature_help_at(handle, position)
+    else {
+        return "Signature Help: None".to_owned();
+    };
+    let text = |documentation: &Option<Documentation>| match documentation {
+        Some(Documentation::MarkupContent(content)) => content.value.trim().to_owned(),
+        Some(Documentation::String(s)) => s.trim().to_owned(),
+        None => "<none>".to_owned(),
+    };
+    signatures
+        .iter()
+        .map(|signature| {
+            let parameters = signature
+                .parameters
+                .iter()
+                .flatten()
+                .map(|param| {
+                    let ParameterInformationLabel::String(label) = &param.label else {
+                        unreachable!("signature help uses string labels")
+                    };
+                    format!("  - {label}: {}", text(&param.documentation))
+                })
+                .join("\n");
+            format!(
+                "- {}\n  {}\n{parameters}",
+                signature.label,
+                text(&signature.documentation)
+            )
+        })
+        .join("\n")
+}
+
+#[test]
+fn overload_and_alias_documentation_test() {
+    let lib = r#"
+from typing import overload
+
+@overload
+def own(x: int) -> int:
+    """Int overload."""
+@overload
+def own(x: str) -> str:
+    """Str overload."""
+def own(x):
+    """Implementation.
+
+    Args:
+        x: The value.
+    """
+    return x
+
+@overload
+def shared(x: int) -> int: ...
+@overload
+def shared(x: str) -> str: ...
+def shared(x):
+    """Implementation.
+
+    Args:
+        x: The value.
+    """
+    return x
+
+def greet(name: str) -> None:
+    """Greets.
+
+    Args:
+        name: The name.
+    """
+
+alias = greet
+"#;
+    let code = r#"
+from lib import own, shared, alias
+from lib import own as renamed
+own()
+#   ^
+shared()
+#      ^
+renamed()
+#       ^
+alias()
+#     ^
+"#;
+    let report = get_batched_lsp_operations_report_allow_error(
+        &[("lib", lib), ("main", code)],
+        get_documentation_report,
+    );
+    assert_eq!(
+        r#"
+# lib.py
+
+# main.py
+4 | own()
+        ^
+- (x: int) -> int
+  Int overload.
+  - x: int: <none>
+- (x: str) -> str
+  Int overload.
+  - x: str: <none>
+
+6 | shared()
+           ^
+- (x: int) -> int
+  <none>
+  - x: int: <none>
+- (x: str) -> str
+  <none>
+  - x: str: <none>
+
+8 | renamed()
+            ^
+- (x: int) -> int
+  Int overload.
+  - x: int: <none>
+- (x: str) -> str
+  Int overload.
+  - x: str: <none>
+
+10 | alias()
+           ^
+- def greet(name: str) -> None: ...
+  <none>
+  - name: str: <none>
+"#
+        .trim(),
+        report.trim(),
+    );
+}
