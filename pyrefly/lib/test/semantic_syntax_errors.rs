@@ -119,7 +119,6 @@ if sys.version_info < (3, 0):
 );
 
 testcase!(
-    bug = "Compile-time pattern and type alias checks skip inactive code",
     test_compile_time_pattern_and_alias_checks_in_inactive_code,
     TestEnv::new_with_version(PythonVersion::new(3, 13, 0)),
     r#"
@@ -127,13 +126,13 @@ import sys
 
 if sys.version_info < (3, 0):
     match 0:
-        case _ | 1:
+        case _ | 1:  # E: Only the last subpattern in MatchOr may be irrefutable
             pass
 
-    type Alias = (item := int)
-    type AliasWithDefault = (lambda item=(default := int): item)
+    type Alias = (item := int)  # E: Named expression cannot be used within a type alias
+    type AliasWithDefault = (lambda item=(default := int): item)  # E: Named expression cannot be used within a type alias
     type ValidAliasLambda = (lambda: (local := int))
-    type AliasWithYield = (yield 1)
+    type AliasWithYield = (yield 1)  # E: `yield` cannot be used within a type alias
 "#,
 );
 
@@ -165,8 +164,8 @@ async def agen() -> AsyncIterator[int]:
 
 async def f() -> None:
     class C:
-        type Awaited = await produce()  # E: Expression cannot be used in annotations
-        type Comprehension = [x async for x in agen()]  # E: List comprehension cannot be used in annotations
+        type Awaited = await produce()  # E: `await` cannot be used within a type alias  # E: Expression cannot be used in annotations
+        type Comprehension = [x async for x in agen()]  # E: `async` cannot be used within a type alias  # E: List comprehension cannot be used in annotations
 "#,
 );
 

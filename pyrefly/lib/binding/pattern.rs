@@ -45,7 +45,6 @@ use crate::binding::narrow::NarrowSource;
 use crate::binding::narrow::NarrowingSubject;
 use crate::binding::narrow::expr_to_subjects;
 use crate::binding::scope::FlowStyle;
-use crate::config::error_kind::ErrorKind;
 use crate::export::special::SpecialExport;
 use crate::types::facet::UnresolvedFacetChain;
 use crate::types::facet::UnresolvedFacetKind;
@@ -944,17 +943,9 @@ impl<'a> BindingsBuilder<'a> {
             Pattern::MatchOr(x) => {
                 let mut narrow_ops: Option<PatternNarrowOps> = None;
                 self.start_fork(x.range);
-                let n_subpatterns = x.patterns.len();
-                for (idx, pattern) in x.patterns.into_iter().enumerate() {
+                for pattern in x.patterns {
                     self.start_branch();
                     let range = pattern.range();
-                    if pattern.is_irrefutable() && idx != n_subpatterns - 1 {
-                        self.error(
-                            range,
-                            ErrorKind::BadMatch,
-                            "Only the last subpattern in MatchOr may be irrefutable".to_owned(),
-                        )
-                    }
                     let new_narrow_ops =
                         self.bind_pattern(match_subject.clone(), pattern, subject_idx);
                     // Narrow each alternative's captures before merging their bindings.

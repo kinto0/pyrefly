@@ -12,10 +12,12 @@ use pyrefly_python::sys_info::PythonVersion;
 use ruff_python_ast::Comprehension;
 use ruff_python_ast::Expr;
 use ruff_python_ast::ModModule;
+use ruff_python_ast::Pattern;
 use ruff_python_ast::PySourceType;
 use ruff_python_ast::Stmt;
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::visitor::walk_expr;
+use ruff_python_ast::visitor::walk_pattern;
 use ruff_python_ast::visitor::walk_stmt;
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
@@ -80,11 +82,13 @@ enum Scope {
     Class,
     SyncFunction,
     AsyncFunction(AsyncFunction),
+    TypeAlias,
     Comprehension {
         allows_await: bool,
         allows_async_comprehension: bool,
         is_async: bool,
         nested_explicit_async: Vec<TextRange>,
+        in_type_alias: bool,
     },
 }
 
@@ -96,6 +100,17 @@ impl Scope {
                 | Self::AsyncFunction(_)
                 | Self::Comprehension {
                     allows_async_comprehension: true,
+                    ..
+                }
+        )
+    }
+
+    fn in_type_alias(&self) -> bool {
+        matches!(
+            self,
+            Self::TypeAlias
+                | Self::Comprehension {
+                    in_type_alias: true,
                     ..
                 }
         )
@@ -159,7 +174,11 @@ impl<'ast> CompileTimeChecks<'_> {
                 self.error(
                     range,
                     ErrorKind::InvalidSyntax,
-                    "`async` can only be used inside an async function",
+                    if self.scope.in_type_alias() {
+                        "`async` cannot be used within a type alias"
+                    } else {
+                        "`async` can only be used inside an async function"
+                    },
                 );
             }
         }
@@ -174,6 +193,7 @@ impl<'ast> CompileTimeChecks<'_> {
                     || (is_generator && (explicit_async || self.version.at_least(3, 11))),
                 is_async: explicit_async,
                 nested_explicit_async: Vec::new(),
+                in_type_alias: self.scope.in_type_alias(),
             },
             |this| {
                 this.visit_expr(&first.target);
@@ -253,7 +273,14 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
                 }
                 self.with_scope(Scope::Class, |this| this.visit_body(&def.body));
             }
-            Stmt::TypeAlias(_) => {}
+            Stmt::TypeAlias(alias) => {
+                self.with_scope(Scope::TypeAlias, |this| {
+                    if let Some(params) = &alias.type_params {
+                        this.visit_type_params(params);
+                    }
+                    this.visit_expr(&alias.value);
+                });
+            }
             Stmt::AnnAssign(stmt) => {
                 if let Some(value) = &stmt.value {
                     self.visit_expr(value);
@@ -309,8 +336,34 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
         }
     }
 
+    fn visit_pattern(&mut self, pattern: &'ast Pattern) {
+        if let Pattern::MatchOr(or) = pattern
+            && let Some((_, alternatives)) = or.patterns.split_last()
+        {
+            for alternative in alternatives
+                .iter()
+                .filter(|pattern| pattern.is_irrefutable())
+            {
+                self.error(
+                    alternative.range(),
+                    ErrorKind::BadMatch,
+                    "Only the last subpattern in MatchOr may be irrefutable",
+                );
+            }
+        }
+        walk_pattern(self, pattern);
+    }
+
     fn visit_expr(&mut self, expr: &'ast Expr) {
         match expr {
+            Expr::Named(_) if self.scope.in_type_alias() => {
+                self.error(
+                    expr.range(),
+                    ErrorKind::InvalidSyntax,
+                    "Named expression cannot be used within a type alias",
+                );
+                walk_expr(self, expr);
+            }
             Expr::Yield(_) | Expr::YieldFrom(_) => {
                 let is_from = matches!(expr, Expr::YieldFrom(_));
                 let message = match &mut self.scope {
@@ -319,13 +372,16 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
                         is_from.then_some("Invalid `yield from` in async function")
                     }
                     Scope::SyncFunction => None,
-                    Scope::Module { .. } | Scope::Class | Scope::Comprehension { .. } => {
-                        Some(if is_from {
-                            "Invalid `yield from` outside of a function"
-                        } else {
-                            "Invalid `yield` outside of a function"
-                        })
-                    }
+                    scope if scope.in_type_alias() => Some(if is_from {
+                        "`yield from` cannot be used within a type alias"
+                    } else {
+                        "`yield` cannot be used within a type alias"
+                    }),
+                    _ => Some(if is_from {
+                        "Invalid `yield from` outside of a function"
+                    } else {
+                        "Invalid `yield` outside of a function"
+                    }),
                 };
                 if !self.local_annotation
                     && let Some(message) = message
@@ -343,7 +399,11 @@ impl<'ast> Visitor<'ast> for CompileTimeChecks<'_> {
                         self.error(
                             expr.range(),
                             ErrorKind::InvalidSyntax,
-                            "`await` can only be used inside an async function",
+                            if self.scope.in_type_alias() {
+                                "`await` cannot be used within a type alias"
+                            } else {
+                                "`await` can only be used inside an async function"
+                            },
                         );
                     }
                 }
